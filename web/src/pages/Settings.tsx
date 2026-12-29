@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ask, refresh, useData, type Person, type Project, type Token } from '../api'
+import { Bar } from '../Bar'
 import { LastCheck } from '../Hand'
 import { lang, setLang, t } from '../i18n'
 import { NothingRead } from '../NothingRead'
@@ -56,6 +57,7 @@ function ProjectForm() {
     value: p[k],
     onChange: (e: { target: { value: string } }) => setP({ ...p, [k]: e.target.value }),
   })
+  const dirty = (['name', 'key', 'repo', 'purpose', 'guide'] as const).some((k) => p[k] !== project[k])
   const sync = async () => {
     setBusy(true)
     const got = await run(() =>
@@ -79,6 +81,7 @@ function ProjectForm() {
   return (
     <>
       <form
+        id="project"
         className="grid grid-cols-1 gap-4"
         onSubmit={(e) => {
           e.preventDefault()
@@ -104,10 +107,12 @@ function ProjectForm() {
           })}
           {...text('repo')}
         />
-        <Button type="submit" variant="primary" className="justify-self-start">
+      </form>
+      <Bar state={dirty ? t('Not saved yet') : undefined}>
+        <Button size="lg" type="submit" form="project" variant="primary" disabled={!dirty}>
           {t('Save')}
         </Button>
-      </form>
+      </Bar>
       <Section title={t('Read in what the repository has')}>
         <p className="mb-3 text-body text-muted">
           {t(

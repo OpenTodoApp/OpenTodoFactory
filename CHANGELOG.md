@@ -32,6 +32,9 @@ project can turn on.
 - When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
   page on its way shows its outline.
 - The page of a decision is wider on a computer, so the pictures of its answers are larger; lines of text stay short.
+  Pick an answer and take it in the bar; the recommended one is picked already.
+- Every other page has its buttons in the same bar: features, decisions, documents, agents and the lists, and where you write
+  an idea, edit a change or set up a project, so Save stays in sight however long the text is.
 - An agent that asks about several entries gets those that are there, and reads which numbers are none and what they are
   instead. What begins or moves work still does all or nothing, and names every wrong number.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go

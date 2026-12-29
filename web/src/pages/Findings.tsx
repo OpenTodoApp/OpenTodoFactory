@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ask, useData, type Finding } from '../api'
-import { t } from '../i18n'
+import { Bar, Stands } from '../Bar'
+import { many, t } from '../i18n'
 import { Markdown } from '../md'
 import { Ago, Dialog, Empty, FINDING, Fold, IdeasTabs, Page, run, TextArea, useHere, Waiting, Who } from '../parts'
 import { Link, usePlace } from '../router'
@@ -29,29 +30,7 @@ export default function FindingsPage() {
     setOutcome('')
   }
   return (
-    <Page
-      title={t('Ideas')}
-      actions={
-        edit && (
-          <Button
-            disabled={job.running}
-            onClick={() =>
-              job.start(
-                'review',
-                [],
-                t(
-                  'Look over the OpenTodo Factory project “{project}” for contradictions, duplicates, gaps and opportunities: read the map and the features that matter most, then write what you find as findings with propose.',
-                  { project: project.slug },
-                ),
-              )
-            }
-          >
-            <Icon name="sparkles" />
-            {t('Look the project over')}
-          </Button>
-        )
-      }
-    >
+    <Page title={t('Ideas')}>
       <IdeasTabs at="findings" />
       <JobPanel job={job} />
       {!data && <Waiting error={error} />}
@@ -141,6 +120,36 @@ export default function FindingsPage() {
         >
           {closed ? t('Show the open ones') : t('Show the settled ones')}
         </Link>
+      )}
+      {edit && (
+        <Bar
+          state={
+            !closed &&
+            all.length > 0 && (
+              <Stands icon="lightbulb" hue="yellow">
+                {many('One thing stands out|{n} things stand out', all.length)}
+              </Stands>
+            )
+          }
+        >
+          <Button
+            size="lg"
+            disabled={job.running}
+            onClick={() =>
+              job.start(
+                'review',
+                [],
+                t(
+                  'Look over the OpenTodo Factory project “{project}” for contradictions, duplicates, gaps and opportunities: read the map and the features that matter most, then write what you find as findings with propose.',
+                  { project: project.slug },
+                ),
+              )
+            }
+          >
+            <Icon name="sparkles" />
+            {t('Look the project over')}
+          </Button>
+        </Bar>
       )}
       {settling && (
         <Dialog

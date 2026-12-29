@@ -11,6 +11,7 @@ import {
   type Revision,
   type Test,
 } from '../api'
+import { Bar, Stands } from '../Bar'
 import { Behaviours } from '../Behaviour'
 import { Decided, Pictures } from '../Decide'
 import { DropPictures } from '../Drop'
@@ -23,7 +24,6 @@ import {
   copy,
   Dialog,
   Fold,
-  Menu,
   Page,
   Ref,
   run,
@@ -69,47 +69,9 @@ export default function FeaturePage({ slug }: { slug: string }) {
   const here = `/${project.slug}/features/${f.slug}`
   const at = (id: string, name: string, count?: number) => ({ id, name, count, href: here + (id && '?tab=' + id) })
   const mine = changes?.filter((c) => c.features.includes(f.slug)) ?? []
+  const change = { name: t('Edit the description'), icon: 'notebook-pen', do: () => setOpen('edit') } as const
   return (
-    <Page
-      title={f.title}
-      lead={inline(f.purpose, true)}
-      crumbs={crumbs}
-      actions={
-        <>
-          {edit && (
-            <>
-              <Button onClick={() => go(`/${project.slug}/new?kind=feedback&feature=${f.slug}`)}>
-                <Icon name="message-square" />
-                {t('Give feedback')}
-              </Button>
-              <Button variant="primary" onClick={() => go(`/${project.slug}/edit/new?feature=${f.slug}`)}>
-                <Icon name="plus" />
-                {t('New change')}
-              </Button>
-            </>
-          )}
-          <Menu
-            label={t('More')}
-            items={[
-              {
-                name: t('Copy as Markdown'),
-                icon: 'copy',
-                do: () => void run(async () => copy(await ask<string>('GET', base + '/document'))),
-              },
-              { name: t('History'), icon: 'history', do: () => go(here + '?tab=history') },
-              edit && { name: t('Edit the description'), icon: 'notebook-pen', do: () => setOpen('edit') },
-              edit && { name: t('Delete'), icon: 'trash-2', danger: true, do: () => setOpen('delete') },
-            ]}
-          >
-            <Icon name="ellipsis" />
-          </Menu>
-        </>
-      }
-    >
-      <div className="-mt-2 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
-        <Chip hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Chip>
-        <TestsOf tests={f.tests} />
-      </div>
+    <Page title={f.title} lead={inline(f.purpose, true)} crumbs={crumbs}>
       <Tabs
         at={tab}
         tabs={[
@@ -147,11 +109,6 @@ export default function FeaturePage({ slug }: { slug: string }) {
       {tab === 'doc' && (
         <div className="grid grid-cols-1 gap-8">
           {f.doc.trim() ? <Markdown>{f.doc}</Markdown> : <Written base={base} />}
-          {edit && (
-            <Button size="sm" className="justify-self-start" onClick={() => setOpen('edit')}>
-              {t('Edit')}
-            </Button>
-          )}
           {f.docs.length > 0 && (
             <Section title={t('Pages about it')}>
               <ul className="grid grid-cols-1 gap-1">
@@ -195,6 +152,45 @@ export default function FeaturePage({ slug }: { slug: string }) {
         </div>
       )}
       {tab === 'history' && <History base={base} />}
+      <Bar
+        state={
+          <>
+            <Stands icon="layers" hue={FEATURE[f.state].hue}>
+              {t(FEATURE[f.state].name)}
+            </Stands>
+            <TestsOf tests={f.tests} />
+          </>
+        }
+        menu={[
+          {
+            name: t('Copy as Markdown'),
+            icon: 'copy',
+            do: () => void run(async () => copy(await ask<string>('GET', base + '/document'))),
+          },
+          { name: t('History'), icon: 'history', do: () => go(here + '?tab=history') },
+          edit && tab !== 'doc' && change,
+          edit && { name: t('Delete'), icon: 'trash-2', danger: true, do: () => setOpen('delete') },
+        ]}
+      >
+        {edit &&
+          (tab === 'doc' ? (
+            <Button size="lg" variant="primary" onClick={change.do}>
+              <Icon name="notebook-pen" />
+              {change.name}
+            </Button>
+          ) : (
+            <>
+              <Button size="lg" onClick={() => go(`/${project.slug}/new?kind=feedback&feature=${f.slug}`)}>
+                <Icon name="message-square" />
+                {t('Give feedback')}
+              </Button>
+              <Button size="lg" variant="primary" onClick={() => go(`/${project.slug}/edit/new?feature=${f.slug}`)}>
+                <Icon name="plus" />
+                {t('New change')}
+              </Button>
+            </>
+          ))}
+      </Bar>
       {open === 'edit' && <EditFeature f={f} base={base} onClose={() => setOpen(undefined)} />}
       <DropPictures of={f.slug} />
       {open === 'delete' && (

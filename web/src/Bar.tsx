@@ -119,7 +119,7 @@ export function Bar({
   field,
   children,
 }: {
-  state: ReactNode
+  state?: ReactNode
   /** The entry this is the page of: once it is answered, the bar leads to the next that waits. */
   here?: string
   /** What takes the answer back; it stays beside the way to the next. */
@@ -145,7 +145,7 @@ export function Bar({
     <In place="bar">
       <section
         aria-label={t('What to do now')}
-        className="border-t border-default bg-raised px-6 pb-[env(safe-area-inset-bottom)] max-sm:px-3"
+        className="border-t border-default bg-raised px-6 pb-[env(safe-area-inset-bottom)] max-sm:px-4"
       >
         {field ? (
           <Words key={field.label} of={field} />
