@@ -67,7 +67,8 @@ const show = () =>
 
 test('An idea is dismissed: its page stays, says so, and offers the next one', async () => {
   show()
-  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+  await screen.findByText('Later, show me the next') // what waits is known
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   const all = screen.getAllByRole('button', { name: 'Dismiss', hidden: true })
   fireEvent.click(all.find((b) => b.closest('dialog'))!)
   await waitFor(() => expect(screen.getByRole('link', { name: /Next: Share a list/ })).toBeTruthy())
