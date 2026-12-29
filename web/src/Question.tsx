@@ -1,18 +1,19 @@
 // The page of one question: what is asked, what the answers would change, and the answers, one under the other.
 import { useState, type ReactNode } from 'react'
-import { useData, type Decision, type Feature, type FeatureDelta, type FullChange, type Input } from './api'
+import { ask, useData, type Decision, type Feature, type FeatureDelta, type FullChange, type Input } from './api'
 import { Bar, Stands } from './Bar'
 import { Marked, parse, sentences } from './Behaviour'
-import { useMake, pictured } from './Decide'
+import { byRule, DecidedBy, pictured, useMake } from './Decide'
 import { Enlarge, type Picture } from './Large'
 import { t } from './i18n'
 import { Label, State } from './List'
 import { inline } from './md'
 import { pieces } from './outline'
-import { Ago, OP, useHere, Who } from './parts'
+import { Ago, OP, run, useHere, Who } from './parts'
 import { Peeking } from './Peek'
 import { plain } from './plain'
 import { Link } from './router'
+import { local, Offer } from './Rules'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 
@@ -24,7 +25,8 @@ const paragraphs = (text: string) =>
     .filter((p) => p.trim())
     .flatMap((p) => pieces(p, 160))
 
-export function Question({ of: d }: { of: Decision }) {
+export function Question({ of }: { of: Decision }) {
+  const d = local(of)
   const { project, edit } = useHere()
   const turn = useMake().decision(d)
   const [busy, setBusy] = useState(false)
@@ -112,6 +114,9 @@ export function Question({ of: d }: { of: Decision }) {
               {chosen === n && d.answer !== o.label ? d.answer.slice(o.label.length + 2) : o.effect}
             </Answer>
           ))}
+        </div>
+        <div className="mt-4">
+          <Offer of={d} />
         </div>
       </article>
       <Bar
@@ -239,9 +244,11 @@ function Chosen({ of: d }: { of: Decision }) {
     <div className="mt-3.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-soft pt-3 text-body text-muted">
       <Icon name="check" className="text-success" />
       <span className="font-medium text-strong">{t('Chosen')}</span>
-      <Who name={d.decidedBy} kind="human" />
+      <DecidedBy of={d} />
       <Ago at={d.decided} />
-      {/^https?:/.test(d.place) ? (
+      {byRule(d) ? (
+        <TakeBack of={d} />
+      ) : /^https?:/.test(d.place) ? (
         <a href={d.place} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
           {t('Where it was chosen')}
         </a>
@@ -249,6 +256,30 @@ function Chosen({ of: d }: { of: Decision }) {
         d.place && <span>{d.place}</span>
       )}
     </div>
+  )
+}
+
+/** What a rule decided goes back to the person with one press. */
+export function TakeBack({ of: d }: { of: Decision }) {
+  const { project, edit } = useHere()
+  const [busy, setBusy] = useState(false)
+  if (!edit) return null
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true)
+        await run(
+          () => ask('POST', `/projects/${project.slug}/decisions/${d.ref}/undo`),
+          t('It is back with you, and the agent is told.'),
+        )
+        setBusy(false)
+      }}
+    >
+      {t('Undo it')}
+    </Button>
   )
 }
 

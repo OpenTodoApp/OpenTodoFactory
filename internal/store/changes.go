@@ -1013,9 +1013,15 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 					return err
 				}
 			}
-			return t.moveTo(&c, r.Stage, r.Note)
+			if err := t.moveTo(&c, r.Stage, r.Note); err != nil {
+				return err
+			}
+			return t.merges(&c)
 		}
-		return t.finished(&c, was)
+		if err := t.finished(&c, was); err != nil {
+			return err
+		}
+		return t.merges(&c)
 	})
 }
 

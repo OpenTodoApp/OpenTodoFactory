@@ -825,3 +825,43 @@ func TestWhatWasUnderstoodIsSetRightBeforeTheYes(t *testing.T) {
 		t.Error("it asked again after the yes: ", out)
 	}
 }
+
+// Only a person, in the app, makes rules and takes back what one decided; an agent reads the answer at once.
+func TestAnAgentIsAnsweredByARuleAndMakesNone(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	var in struct{ Ref string }
+	s.must("", "POST", "/api/v1/projects/demo/inputs", map[string]any{"kind": "feedback", "text": "The badge stays"}, &in)
+	rule := map[string]any{"answer": "close", "from": "anyone", "on": true}
+	if code, _ := s.ask(token, "PUT", "/api/v1/projects/demo/rules/solved", rule); code != http.StatusForbidden {
+		t.Errorf("a token made a rule: %d", code)
+	}
+	s.must("", "PUT", "/api/v1/projects/demo/rules/solved", rule, nil)
+	question := map[string]any{"kind": "solved", "question": "It is solved. Shall the reply go out?", "context": "It works since Monday.", "recommended": 0, "reason": "It was tried.", "refs": []string{in.Ref},
+		"options": []any{map[string]any{"label": "Reply and close", "effect": "The issue is closed.", "is": "close"}, map[string]any{"label": "Only reply", "effect": "The issue stays open.", "is": "open"}}}
+	out, ok := s.tool(token, "ask", question)
+	if !ok || !strings.Contains(out, "Answered at once by a rule of Ada: **Reply and close**") {
+		t.Fatal(out)
+	}
+	var all struct {
+		Rules []struct {
+			Kind    string
+			Decided []struct{ Ref string }
+		}
+	}
+	s.must("", "GET", "/api/v1/projects/demo/rules", nil, &all)
+	var ref string
+	for _, r := range all.Rules {
+		if r.Kind == "solved" && len(r.Decided) == 1 {
+			ref = r.Decided[0].Ref
+		}
+	}
+	undo := "/api/v1/projects/demo/decisions/" + ref + "/undo"
+	if code, _ := s.ask(token, "POST", undo, nil); code < 400 {
+		t.Errorf("a token took a decision back: %d", code)
+	}
+	s.must("", "POST", undo, nil, nil)
+	if out, _ := s.tool(token, "decisions", map[string]any{"state": "waiting"}); !strings.Contains(out, ref) {
+		t.Errorf("%s does not wait for a person: %s", ref, out)
+	}
+}

@@ -258,6 +258,29 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.Decide(r.Context(), v.actor(), p, r.PathValue("ref"), in.Option, in.Text))
 	})
+	s.byHand("POST /decisions/{ref}/undo", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.Undo(r.Context(), v.actor(), p, r.PathValue("ref")))
+	})
+	s.in("GET /rules", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Rules(r.Context(), p)
+		return s.ok(w, all, err)
+	})
+	s.in("PUT /rules/{kind}", store.Admin, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		if v.token != nil { // an agent does not decide what is decided without a person
+			return errHumans
+		}
+		var in struct {
+			store.Rule
+			None bool `json:"none"` // the proposal is not wanted
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		if in.Kind = r.PathValue("kind"); in.None {
+			return s.ok(w, nil, s.Store.NoRule(r.Context(), v.actor(), p, in.Kind))
+		}
+		return s.ok(w, nil, s.Store.SetRule(r.Context(), v.actor(), p, in.Rule))
+	})
 	s.byHand("POST /changes/{ref}/tried", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
 			Works bool   `json:"works"`

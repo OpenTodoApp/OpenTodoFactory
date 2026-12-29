@@ -592,7 +592,7 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Report the stage "review" when the pull request is open, "release" when it is merged and waits to go out, "shipped" when people have it: that makes these requirements part of the features. Say in "try" what a person still has to try then, such as "on an iPhone".
 - An open task that only a person can do, such as a try on a real phone, has @person after its number: “- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: the task is in the Inbox.” Put each step on an indented line under it: what to open, press or say. “Expect” is something they can see, never that a build or a test passes. They see it at the top of the change with buttons to answer, so write it in plain words for someone who never saw the code: no code, no file names. Without steps, or with code in it, nobody is asked, and report_work refuses the stage review. Every other open task is an agent's. A task a person found wrong comes back with @agent and what they saw; give it back with @person once it is fixed. One they cannot try, without the device for it, comes back too: check it another way, or leave it out and say so.
 - %s
-- Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
+- Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work. For whether to show designs before something people see is built, and whether to post the reply to a report that is solved already, name the “kind”: a rule of theirs may answer at once.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0], Hold)
 	var checked []string
@@ -661,6 +661,10 @@ func Decisions(all []store.Decision) string {
 		b.line("- **%s** %s [%s]", d.Ref, d.Question, strings.Join(d.Refs, ", "))
 		switch d.State {
 		case store.Decided:
+			if d.Ruled && d.Undone == 0 {
+				b.line("  Decided by a rule of %s, %s: **%s**. %s", d.DecidedBy, day(d.Decided), d.Answer, d.Place)
+				continue
+			}
 			b.line("  Decided: **%s** (%s, %s%s)", strings.ReplaceAll(d.Answer, "\n", " "), d.DecidedBy, day(d.Decided), suffix(", ", d.Place, ""))
 		case store.Heard:
 			b.line("  %s chose “%s” (%s). It counts when a person confirms it in the app.", d.DecidedBy, cut(d.Answer, 300), d.Place)
@@ -671,7 +675,7 @@ func Decisions(all []store.Decision) string {
 			for i, o := range d.Options {
 				names = append(names, o.Label+map[bool]string{true: " (recommended)"}[i == d.Recommended])
 			}
-			b.line("  Waits for a person: %s", strings.Join(names, " / "))
+			b.line("  Waits for a person%s: %s", map[bool]string{true: ", who took back what a rule had decided"}[d.Undone > 0], strings.Join(names, " / "))
 		}
 	}
 	return b.String()

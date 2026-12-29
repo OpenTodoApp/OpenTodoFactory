@@ -495,10 +495,7 @@ export function LetMerge() {
       </p>
       <Button
         onClick={() =>
-          set(
-            { agentsMerge: true },
-            t('From now on agents merge what you accepted. You find it in Settings, Automation.'),
-          )
+          set({ agentsMerge: true }, t('From now on agents merge what you accepted. You find it in Rules.'))
         }
       >
         {t('Let agents merge')}

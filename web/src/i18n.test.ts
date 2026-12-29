@@ -32,16 +32,19 @@ export function words(): string[] {
     for (const m of code.matchAll(/\bname: '([^']+)'/g)) all.add(m[1])
   }
   const tables = {
+    'src/Rules.tsx': 'WHEN FROM ANSWERS STAYS',
     'src/Trace.tsx': 'VERB',
     'src/parts.tsx': 'STAGE_SAYS',
     'src/pages/ChangePage.tsx': 'AMISS',
     'src/pages/Inbox.tsx': 'TOOL',
     'src/pages/Findings.tsx': 'SEVERITIES',
   }
-  for (const [file, table] of Object.entries(tables)) {
+  for (const [file, names] of Object.entries(tables)) {
     const code = readFileSync(file, 'utf8')
-    const at = code.indexOf('const ' + table)
-    for (const m of code.slice(at, code.indexOf('}\n', at)).matchAll(/: '([^']+)'/g)) all.add(m[1])
+    for (const table of names.split(' ')) {
+      const at = code.indexOf('const ' + table)
+      for (const m of code.slice(at, code.indexOf('}\n', at)).matchAll(/: '([^']+)'/g)) all.add(m[1])
+    }
   }
   for (const m of readFileSync('src/Palette.tsx', 'utf8').matchAll(/\['([A-Z]\w+)', '/g)) all.add(m[1])
   return [...all].filter((w) => /[a-z]{2}/i.test(w)).sort()
