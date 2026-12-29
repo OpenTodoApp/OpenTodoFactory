@@ -193,13 +193,16 @@ var All = []Tool{
 			return "Changed: " + c.at(strings.ToUpper(in.Ref)) + "\nIt reads now:\n\n" + whole, err
 		}),
 	tool("ask", "Ask a person", "Puts a choice before the people of the project, with buttons, on the page they open first. For what only a person can decide: which way to answer an idea, what to do about several people's feedback, which variant looks right. "+
-		"They answer without looking anything up, so say in the context what it is about in one or two plain sentences, without numbers or names from the code. One question at a time, in the language the project is written in. The answer comes with decisions, brief, inbox and report_work.", true, []string{"question", "context", "options", "recommended", "reason"},
+		"They answer without looking anything up, so say in the context what it is about in one or two plain sentences, without numbers or names from the code. One question at a time, in the language the project is written in. The answer comes with decisions, brief, inbox and report_work. When it is of a kind they always answer the same way, name the “kind”: a rule they switched on may answer at once. Only people make and switch rules.", true, []string{"question", "context", "options", "recommended", "reason"},
 		Schema{"project": project, "question": str("One line, up to 160 characters."), "context": str("What a person needs to know to answer, up to 500 characters."),
 			"options": array(object([]string{"label", "effect"}, Schema{"label": str("What the button says, up to 60 characters."), "effect": str("What happens then, and what it costs, in a sentence."), "image": Schema{"type": "integer", "description": "The number of a picture from add_image that shows it."},
+				"is":      oneOf("Only with a kind: which of its answers this option gives. solved: close (post the reply and close the issue) or open (post it and leave the issue open). look: designs (show designs first) or build (without). merge: merge.", "close", "open", "designs", "build", "merge"),
 				"accepts": array(text, "Proposed changes that choosing it accepts."), "drops": array(text, "Proposed changes that choosing it gives up.")}), "Two to four that differ in more than size. A person can also answer in their own words."),
-			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features.")},
+			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features."),
+			"kind": oneOf("Only when it is exactly this. solved: a report is solved already, and what is asked is whether to post the reply. look: something people see changes, and what is asked is whether to show designs first. merge: whether to merge a change whose checks pass. Never for a release, deleting or rules: leave it out.", store.KindSolved, store.KindLook, store.KindMerge)},
 		func(ctx context.Context, c *call, in struct {
 			Project     string         `json:"project"`
+			Kind        string         `json:"kind"`
 			Question    string         `json:"question"`
 			Context     string         `json:"context"`
 			Options     []store.Option `json:"options"`
@@ -207,8 +210,18 @@ var All = []Tool{
 			Reason      string         `json:"reason"`
 			Refs        []string       `json:"refs"`
 		}) (string, error) {
-			ref, err := c.Store.Ask(ctx, c.Actor, c.project, store.Decision{Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Refs: in.Refs})
-			return ref + " waits for an answer: " + c.Address + "/" + c.project.Slug + "/decisions/" + ref, err
+			d, why, err := c.Store.AskOrRule(ctx, c.Actor, c.project, store.Decision{Kind: in.Kind, Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Refs: in.Refs})
+			at := c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
+			if err != nil {
+				return "", err
+			}
+			if d.Ruled {
+				return fmt.Sprintf("Answered at once by a rule of %s: **%s**. %s\n\nDo that now, and no more than that: it is no yes to a release, to deleting anything, or to a change nobody accepted. People see it and can take it back; then you find it under %s. %s", d.DecidedBy, d.Answer, d.Place, strings.Join(d.Refs, ", "), at), nil
+			}
+			if why != "" {
+				why = "\nA rule for this kind is on, and it does not answer this: " + why + ". So a person does."
+			}
+			return d.Ref + " waits for an answer: " + at + why, nil
 		}),
 	tool("decisions", "Decisions", "What people chose, who and where, and what still waits for an answer. Look here before you ask or choose again.", false, nil,
 		Schema{"project": project, "refs": array(text, "Only about these features, changes or inputs."), "state": oneOf("Default all.", "waiting", store.Decided)},

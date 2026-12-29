@@ -100,7 +100,7 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 				return err
 			}
 		}
-		if err := t.say(num, words, wish, was, marks); err != nil {
+		if err := t.sayAt(num, words, wish, was, marks); err != nil {
 			return err
 		}
 		if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
@@ -119,7 +119,12 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 	return t.order(going, "start")
 }
 
-func (t *tx) say(num int64, words, wish, was string, marks *Marks) error {
+func (t *tx) say(num int64, words, wish, was string) error {
+	return t.sayAt(num, words, wish, was, nil)
+}
+
+// sayAt says something about places on a picture.
+func (t *tx) sayAt(num int64, words, wish, was string, marks *Marks) error {
 	if t.who.Kind == Agent {
 		to := int64(0)
 		if marks != nil {

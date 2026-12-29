@@ -24,6 +24,7 @@ const NewInputPage = page(() => import('./pages/NewInput'))
 const HomePage = page(() => import('./pages/Home'))
 const ChangesPage = page(() => import('./pages/Changes'))
 const EditPage = page(() => import('./pages/EditPage'))
+const RulesPage = page(() => import('./pages/Rules'))
 const SettingsPage = page(() => import('./pages/Settings'))
 const TestsPage = page(() => import('./pages/Tests'))
 
@@ -92,6 +93,8 @@ function Inside() {
               <FeedbackPage key={key} />
             ) : place === 'team' ? (
               <AgentsPage key={key} />
+            ) : place === 'rules' ? (
+              <RulesPage key={key} />
             ) : place === 'decisions' ? (
               <DecisionsPage key={key} open={id} />
             ) : place === 'features' ? (

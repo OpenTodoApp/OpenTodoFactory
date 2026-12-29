@@ -110,7 +110,7 @@ func (s *Store) takeIn(ctx context.Context, who Actor, p *Project, kind, words s
 		if err != nil {
 			return err
 		}
-		if err := t.say(num, "", "look", "", nil); err != nil {
+		if err := t.say(num, "", "look", ""); err != nil {
 			return err
 		}
 		return t.note("handed over", ref, short(words), "")

@@ -7,7 +7,7 @@ import { MainBranch } from '../MainBranch'
 import { NothingRead } from '../NothingRead'
 import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, useSet, Waiting } from '../parts'
 import { theLine } from '../queue'
-import { go } from '../router'
+import { go, Link } from '../router'
 import { Button } from '../ui/Button'
 import { Face } from '../ui/Face'
 import { Field } from '../ui/Field'
@@ -317,18 +317,12 @@ function Automation() {
               ))}
             </Select>
           </label>
-          <Switch
-            checked={project.agentsMerge}
-            onChange={(agentsMerge) => set({ agentsMerge })}
-            label={t('Agents merge what was accepted')}
-            description={
-              project.agentsMerge
-                ? t(
-                    'Once everything is done and the checks of the pull request pass. What fails they repair. You are asked only where you marked “I want to check the code”.',
-                  )
-                : t('Off: every pull request waits for you to read and merge it.')
-            }
-          />
+          <p className="text-body text-muted">
+            {t('What agents decide without asking, and whether they merge what you accepted, is in the rules.')}{' '}
+            <Link href={`/${project.slug}/rules`} className="text-accent hover:underline">
+              {t('Open the rules')}
+            </Link>
+          </p>
           <label className="grid gap-1.5 text-body">
             <span className="font-medium text-default">{t('When the pull request of a change is merged')}</span>
             <Select
