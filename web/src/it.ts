@@ -985,4 +985,10 @@ export const it: Record<string, string> = {
   'What to do now': 'Che cosa fare adesso',
   'step {n} of {all}': 'passo {n} di {all}',
   '{n} task still open|{n} tasks still open': '{n} attività ancora aperta|{n} attività ancora aperte',
+  'The last report says finished, but tasks are open: {tasks}':
+    'L’ultimo rapporto dice finito, ma ci sono attività aperte: {tasks}',
+  'Every task is done, but it is still being built': 'Tutte le attività sono fatte, ma risulta ancora in costruzione',
+  'The pull request is there, but the task to open it is not ticked: {tasks}':
+    'La pull request c’è, ma l’attività di aprirla non è spuntata: {tasks}',
+  'The agent was told, and nothing is needed from you.': 'L’agente è stato avvisato, e non serve niente da te.',
 }

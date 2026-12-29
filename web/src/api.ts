@@ -304,6 +304,8 @@ export interface FullChange extends Change {
   requirements: FeatureDelta[]
   /** What the repository says of its tasks, when it is something else. */
   repo?: { done: number; tasks: number; here: string[]; there: string[] }
+  /** What does not fit between the last report, the tasks and the links. */
+  amiss?: { kind: 'finished' | 'nothingLeft' | 'pullLinked'; tasks: string[] }[]
   said: Input[]
   talk: Note[]
 }
