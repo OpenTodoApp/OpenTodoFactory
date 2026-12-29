@@ -2,6 +2,7 @@ package store
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +121,31 @@ func TestTheLastAnswerIsTakenBack(t *testing.T) {
 	}
 	if got := point().Points; len(got) != 1 || got[0].Answer != "" {
 		t.Fatal(got)
+	}
+}
+
+func TestAnAgentGivesWholeAddresses(t *testing.T) {
+	s, p, person, claude := opened(t)
+	ctx := t.Context()
+	const run = "OpenTodoApp/OpenTodo/actions/runs/1"
+	ask := func(at string) error {
+		_, err := s.Ask(ctx, claude, p, Decision{Question: "Approve it?", Context: "It waits here: " + at, Reason: "It is built.", Options: []Option{{Label: "Yes", Effect: "It goes on."}, {Label: "No", Effect: "It stays."}}})
+		return err
+	}
+	if err := ask(run); err == nil || !strings.Contains(err.Error(), "https://") {
+		t.Error(err)
+	}
+	if err := ask("https://github.com/" + run); err != nil {
+		t.Error(err)
+	}
+	said, err := s.AddInput(ctx, person, p, "idea", "See "+run, About{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, claude, p, []string{said}, "Approve "+run, ""); err == nil {
+		t.Error("an address that leads nowhere")
+	}
+	if err := s.Discuss(ctx, person, p, []string{said}, "Look at "+run, ""); err != nil {
+		t.Error("a person writes as they like:", err)
 	}
 }

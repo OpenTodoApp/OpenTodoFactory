@@ -7,7 +7,7 @@ import { byRule, DecidedBy, pictured, useMake } from './Decide'
 import { Enlarge, type Picture } from './Large'
 import { t } from './i18n'
 import { Label, State } from './List'
-import { elsewhere, inline } from './md'
+import { Elsewhere, inline } from './md'
 import { pieces } from './outline'
 import { Ago, OP, run, useHere, Who } from './parts'
 import { Peeking } from './Peek'
@@ -44,7 +44,6 @@ export function Question({ of }: { of: Decision }) {
     d.state === 'decided'
       ? d.options.findIndex((o) => d.answer === o.label || d.answer.startsWith(o.label + '. '))
       : undefined
-  const there = elsewhere(d.context)
   const by = d.by.replace(/ \([^)]*\)$/, '')
   return (
     <Peeking here={d.ref}>
@@ -142,17 +141,7 @@ export function Question({ of }: { of: Decision }) {
           own ? { label: t('Answer in your own words'), send: turn.words!.do, close: () => setOwn(false) } : undefined
         }
       >
-        {there && (
-          <a
-            href={there.href}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="ui-btn ui-btn--secondary ui-btn--lg shrink-0"
-          >
-            <Icon name="external-link" />
-            {t('Open on {site}', { site: there.site })}
-          </a>
-        )}
+        <Elsewhere text={d.context} />
         {waits && edit && (
           <>
             {turn.words && (

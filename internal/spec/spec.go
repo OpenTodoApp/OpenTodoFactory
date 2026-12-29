@@ -348,7 +348,7 @@ func (a Ask) lacks(marked bool) string {
 	switch {
 	case !marked:
 		return "it does not say whose it is: @person or @agent"
-	case codeLike.MatchString(a.Text + "\n" + a.Expect + "\n" + strings.Join(a.Steps, "\n")):
+	case codeLike.MatchString(address.ReplaceAllString(a.Text+"\n"+a.Expect+"\n"+strings.Join(a.Steps, "\n"), "")):
 		return "it has code or the name of a file in it, which a person cannot act on"
 	case len(a.Steps) == 0:
 		return "it has no steps: what to open, press or say, each on an indented line under it"
@@ -356,6 +356,25 @@ func (a Ask) lacks(marked bool) string {
 		return "it does not say what they should see: Expect: …"
 	}
 	return ""
+}
+
+var (
+	address = regexp.MustCompile(`https?://[^\s<>)\]]+`)
+	// A page of GitHub, or of a site by its name, without the https:// that makes it a link.
+	unlinked = regexp.MustCompile(`(?i)(?:^|[\s("'“«:])((?:(?:[a-z0-9-]+\.)+(?:com|org|net|dev|app|io|it|eu)|[\w.-]+/[\w.-]+/(?:actions/runs|pull|issues|commit|releases))/[\w./#?=&%-]+)`)
+)
+
+// Unlinked is the first address in a text for people that they could not press, or "".
+func Unlinked(text string) string {
+	if m := unlinked.FindStringSubmatch(address.ReplaceAllString(text, "")); m != nil {
+		return strings.TrimRight(m[1], ".")
+	}
+	return ""
+}
+
+// WholeAddress is what to do about an address that leads nowhere.
+func WholeAddress(at string) string {
+	return "“" + at + "” is no link. Give the whole address of that exact page, with https://, so that they can press it."
 }
 
 // Asks are the open tasks of a checklist that a person has to do, and those that seem to be a person's but are no clear

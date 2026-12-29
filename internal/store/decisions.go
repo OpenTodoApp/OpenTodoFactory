@@ -212,6 +212,13 @@ func (s *Store) AskOrRule(ctx context.Context, who Actor, p *Project, d Decision
 		} else if err != nil {
 			return err
 		}
+		said := d.Context + "\n" + d.Reason
+		for _, o := range d.Options {
+			said += "\n" + o.Effect
+		}
+		if at := spec.Unlinked(said); at != "" {
+			bad = append(bad, spec.WholeAddress(at))
+		}
 		bad = append(bad, d.checkKind()...)
 		if bad != nil {
 			slices.Sort(bad)

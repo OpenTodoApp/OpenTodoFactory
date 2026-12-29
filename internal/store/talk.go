@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // Note is a message of the talk under an input or a change.
@@ -47,6 +49,9 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 	handed := wish == "go" || wish == "look"
 	if words = strings.TrimSpace(words); words == "" && !handed || len(words) > 50_000 {
 		return problem("Write something, up to 50,000 characters.")
+	}
+	if at := spec.Unlinked(words); at != "" && who.Kind == Agent {
+		return problem("%s", spec.WholeAddress(at))
 	}
 	var going []row
 	for _, ref := range refs {
