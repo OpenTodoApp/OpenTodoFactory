@@ -102,7 +102,7 @@ export function Standing({ of: c }: { of: Change }) {
         <span className="text-default">{c.work.who}</span>, <Sign of={c.work} />
       </>
     )
-  const n = need(c)
+  const n = need(c, project)
   const line = find(c.ref)
   if (line && c.waiting) return t('waits for an agent, {place}', { place: place(line.place) })
   if (n === 'try')
@@ -115,6 +115,7 @@ export function Standing({ of: c }: { of: Change }) {
     )
   if (line && project.starts && !line.waits.length && ['start', 'agents', 'unclear'].includes(n))
     return t('queued for an agent, {place}', { place: place(line.place) })
+  if (n === 'merge') return t('built, the agents merge it')
   if (c.left) return t('begun, and nobody is on it')
   if (c.waits.length && c.stage !== 'shipped') return t('waits for {refs}', { refs: c.waits.join(', ') })
   if (c.stage === 'shipped') return c.shipped ? t('released {time}', { time: ago(c.shipped) }) : t('released')

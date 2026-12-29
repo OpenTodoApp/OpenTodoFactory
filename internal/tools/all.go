@@ -364,6 +364,9 @@ var All = []Tool{
 			if open := now.Tasks - now.Done - len(now.Asks) - len(now.Unclear); open > 0 && slices.Contains([]string{store.Review, store.Release, store.Shipped}, in.Stage) {
 				out += fmt.Sprintf("\n\n%d of its open tasks are the agents': do them, or say in “tasks” with @person which only a person can do.", open)
 			}
+			if c.project.AgentsMerge && in.Stage == store.Review && now.Tasks == now.Done {
+				out += "\n\n" + dossier.Merge(c.project)
+			}
 			for _, a := range now.Unclear {
 				if in.Tasks != nil || in.Stage != "" {
 					out += "\n\nNobody is asked this task, and it keeps the change from review: " + a.Lacks + ".\n" + a.Line

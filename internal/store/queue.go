@@ -11,7 +11,7 @@ type Queued struct {
 	Title string `json:"title"`
 	Input bool   `json:"input"`
 	Stage string `json:"stage"`
-	// Why is answer (a person wrote), finish (begun, and nobody is on it), write (its requests to a person are unclear) or
+	// Why is answer (a person wrote), merge (built, and the project lets agents merge), finish (begun, and nobody is on it), write (its requests to a person are unclear) or
 	// shape (new, and the project wants agents to look into what comes in) or build (accepted).
 	Why   string `json:"why"`
 	Since int64  `json:"since"`
@@ -69,6 +69,13 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 			q.Items = append(q.Items, Queued{Ref: c.Ref, Title: c.Title, Stage: c.Stage, Why: why, Since: c.Updated, Waits: waits, Change: c})
 		}
 	}
+	if p.AgentsMerge {
+		for i := range all {
+			if c := &all[i]; c.Stage == Review && (c.Work == nil || c.Work.Quiet) && c.Done == c.Tasks && c.openPull() {
+				add(c, "merge", []string{})
+			}
+		}
+	}
 	// What a person handed over comes before what was only begun or accepted some time.
 	handed, err := list(ctx, s.rd, text, `SELECT ?2 || '-' || c.num FROM changes c WHERE c.project_id = ?1 AND c.stage = 'next' AND EXISTS (
 	  SELECT 1 FROM messages m WHERE m.project_id = ?1 AND m.by_kind = 'human' AND m.wish = 'go' AND (m.num = c.num OR m.num IN (SELECT i.num FROM inputs i JOIN input_changes x ON x.input_id = i.id WHERE x.change_id = c.id)))
@@ -124,6 +131,11 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 		}
 	}
 	return q, nil
+}
+
+// openPull says whether a pull request of it waits to be merged.
+func (c *Change) openPull() bool {
+	return slices.ContainsFunc(c.Links, func(l Link) bool { return l.Kind == "pr" && l.State == "open" })
 }
 
 // Checked notes that an agent asked what waits, and that it has read the messages it was given. It says so at most once a

@@ -145,6 +145,7 @@ export function InLine({
         : t('{name} wrote {time}.', { name: last.by, time: ago(last.at) })
     : {
         build: t('It is accepted, and is built in its turn.'),
+        merge: t('It is built, and an agent merges it once its checks pass.'),
         finish: t('It was begun, and an agent finishes it in its turn.'),
         write: t('An agent has to write the steps of what you may try.'),
         shape: t('It is new, and an agent looks into it before you decide.'),

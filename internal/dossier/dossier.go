@@ -208,6 +208,14 @@ func Ready(p *store.Project, ready []store.Ready, blocked []store.Blocked, limit
 	return b.String()
 }
 
+// Merge is how agents finish a change where the project lets them merge.
+func Merge(p *store.Project) string {
+	return `This project lets agents merge what was accepted: do not ask a person to. Merge the pull request when all of this is true: every task of the change is done, it does what the change says and nothing else, it was made by whoever built the change and not by somebody from outside, and all its checks have passed on its last commit. A draft is made ready first, so that the checks run.
+- A check fails, or there is a conflict: repair it on the branch and wait for the checks again. That is yours, not a person's. Never switch off, skip or go around a check or a rule of the repository.
+- GitHub does not let you merge: say in the note what it answered, and put to a person with ask only what they alone can do.
+- Merged: report_work with the pull request in “links” and the state merged` + map[string]string{"stay": ". A person moves the change on.", store.Release: `, and the stage "release".`, store.Shipped: `, and the stage "shipped".`}[p.AfterMerge] + ` Merging is not a release: publish nothing.`
+}
+
 // Next is what waits for an agent, with the rules for each kind of it.
 func Next(p *store.Project, q *store.Queue) string {
 	var b page
@@ -228,6 +236,7 @@ func Next(p *store.Project, q *store.Queue) string {
 - They tell you in words to go ahead, such as “fix it” or “yes”: that is a yes too. Do the same, and accept the change with set_pipeline and “because” with the number of their message.
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
+		{"merge", "Built, to be merged", Merge(p)},
 		{"finish", "Begun, and nobody is on it", `start_work with it, do the open tasks that are not a person's, tick each with report_work, then move it on. When something keeps you from it, say what in the note, and take the next. Built, but the pull request cannot be opened yet, say because the branch is frozen: keep “- [ ] Open the pull request” as an open task, so that people see what is missing.` + map[bool]string{false: ` This project does not let agents begin by themselves: leave these, except those a person asked for.`}[p.Starts]},
 		{"write", "Requests to a person that they cannot act on", `Check it yourself where you can, or mark it @agent. Otherwise rewrite it for someone who never saw the code: “- [ ] 2.3 @person What to try, in one sentence. Expect: what they will see.”, with the steps on indented lines, no code, no file names. Send the whole checklist with report_work.`},
 		{"shape", "New, and nobody looked into it", `Find out what it is about before a person has to: read what is near it, look into the code where that helps, and see if it is a duplicate, built or planned already. ` + map[bool]string{
@@ -505,6 +514,9 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0])
+	if p.AgentsMerge {
+		b.line("## When it is built\n\n%s\n", Merge(p))
+	}
 	for _, c := range all {
 		b.line("---\n\n%s", Change(c))
 	}

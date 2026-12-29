@@ -42,6 +42,12 @@ func TestAPullRequestMovesTheChangeItNames(t *testing.T) {
 		}
 	}
 	stage(store.Backlog, Pull{URL: "https://github.com/a/b/pull/1", Title: "px-12 something else", State: "open"})
+	// Where agents merge, a stranger's number in a title links nothing.
+	stranger := Pull{URL: "https://github.com/a/b/pull/3", Title: "px-1", State: "open", Association: "NONE"}
+	stranger.User.Login = "eve"
+	p.AgentsMerge = true
+	stage(store.Backlog, stranger)
+	p.AgentsMerge = false
 	stage(store.Review, Pull{URL: "https://github.com/a/b/pull/2", Title: "Do it (px-1)", State: "open"})
 	stage(store.Shipped, Pull{URL: "https://github.com/a/b/pull/2", Title: "Do it", State: "closed", Merged: ptr("2100-01-01T00:00:00Z")})
 	if f, _ := s.Feature(ctx, p.ID, "f"); f.Built != 1 {

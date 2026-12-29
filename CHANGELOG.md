@@ -17,6 +17,9 @@ project can turn on.
   first” brings back ways to go. What you write under an entry goes to the agents too. No API key is needed: agents that are
   connected ask with `next` what waits, in order and with the rules. Each entry shows its place in the line, who is on it and
   when an agent last looked, and Home shows the whole line.
+- A project can let agents merge what you accepted, once its checks pass: Settings, “Your yes”. It is off at first. With it
+  on, a built change asks nothing of you, and a failed check or a conflict stays with the agents. Where the merge is yours, the change says what it brings, how to see it, what to press on
+  GitHub and what happens then.
 - When a repository has nothing to read in, a window says what that means and how to go on: an agent writes down what the
   product does, you begin with an idea, or you bring your own files, with an example.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its

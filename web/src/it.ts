@@ -615,7 +615,6 @@ export const it: Record<string, string> = {
   'An idea': 'Un’idea',
   'Built, say when it is out': 'Costruita, di’ quando è uscita',
   'Decide whether it is built': 'Decidi se costruirla',
-  'Everything else is done.': 'Tutto il resto è fatto.',
   'Feedback from someone who uses it': 'Feedback di chi la usa',
   'Good. It is done.': 'Bene. È fatta.',
   'Hand it to an agent when you want it built': 'Affidala a un agente quando la vuoi costruita',
@@ -639,14 +638,31 @@ export const it: Record<string, string> = {
   'Priority: {name}': 'Priorità: {name}',
   'Proposed by {name}': 'Proposta da {name}',
   'Pull request to read': 'Pull request da leggere',
-  'Read the pull request, and merge it if it is good': 'Leggi la pull request, e uniscila se va bene',
+  'Look at what was built, and take it in if you like it': 'Guarda cosa è stato fatto, e accoglilo se ti piace',
+  'Better wait: the agents still have one task open.|Better wait: the agents still have {n} tasks open.':
+    'Meglio aspettare: agli agenti resta un’attività aperta.|Meglio aspettare: agli agenti restano {n} attività aperte.',
+  'Read below what changes for people, and look at the pictures. You do not have to read code.':
+    'Leggi qui sotto cosa cambia per le persone, e guarda le immagini. Non devi leggere codice.',
+  'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the conversation.':
+    'Leggi qui sotto cosa cambia per le persone. Non c’è ancora un’immagine: chiedila, o chiedi come provarlo, nella conversazione.',
+  'You like it: open the pull request and scroll to the end. If it says “Ready for review”, press that first.':
+    'Ti piace: apri la pull request e scorri fino in fondo. Se c’è “Ready for review”, premilo per primo.',
+  'When the checks are green, press “Merge pull request”, then confirm. If one is red, leave it.':
+    'Quando i controlli sono verdi, premi “Merge pull request” e conferma. Se uno è rosso, lascia stare.',
+  'You do not like it, or a check is red: write it in the conversation, and an agent goes on.':
+    'Non ti piace, o un controllo è rosso: scrivilo nella conversazione, e un agente va avanti.',
+  'After the merge this change closes by itself, within a few minutes.':
+    'Dopo l’unione questa modifica si chiude da sola, entro pochi minuti.',
+  'After the merge it waits for the release, and you mark it as released when it is out.':
+    'Dopo l’unione aspetta il rilascio, e la segni come rilasciata quando è uscita.',
+  'After the merge it stays here until you mark it as released.':
+    'Dopo l’unione resta qui finché non la segni come rilasciata.',
+  'You can let agents merge what you accepted:': 'Puoi lasciare che siano gli agenti a unire ciò che hai accettato:',
   'Say when people have it': 'Di’ quando le persone ce l’hanno',
   'Somebody is asked on Home once it is out': 'La Home lo chiede quando è uscita',
   'The agents cannot do this. Say how it went, and they go on from there.':
     'Gli agenti non possono farlo. Di’ com’è andata, e loro riprendono da lì.',
   'The agents know, and give it back once it is fixed.': 'Gli agenti lo sanno, e te la ridanno quando è sistemata.',
-  'The agents still have one task open.|The agents still have {n} tasks open.':
-    'Agli agenti resta un’attività aperta.|Agli agenti restano {n} attività aperte.',
   'The agents still have one task to do|The agents still have {n} tasks to do':
     'Agli agenti resta un’attività da fare|Agli agenti restano {n} attività da fare',
   'The product': 'Il prodotto',
@@ -758,6 +774,18 @@ export const it: Record<string, string> = {
   'build it': 'costruirla',
   'try one thing|try {n} things': 'provare una cosa|provare {n} cose',
   'merge the pull request': 'unire la pull request',
+  'merge it': 'unirla',
+  'built, the agents merge it': 'fatta, la uniscono gli agenti',
+  'It is built, and an agent merges it once its checks pass.':
+    'È fatta, e un agente la unisce quando i controlli passano.',
+  'Nothing for you to do: the agents merge it': 'Niente da fare per te: la uniscono gli agenti',
+  'It is built. An agent merges the pull request once its checks pass, and repairs what fails. You are asked here when you are needed.':
+    'È fatta. Un agente unisce la pull request quando i controlli passano, e ripara ciò che non va. Se serve qualcosa da te, lo trovi qui.',
+  'Agents merge what was accepted': 'Gli agenti uniscono ciò che è stato accettato',
+  'Once everything is done and the checks of the pull request pass. What fails they repair. Nobody asks you to read the code.':
+    'Quando tutto è fatto e i controlli della pull request passano. Ciò che non va lo riparano loro. Nessuno ti chiede di leggere il codice.',
+  'Off: every pull request waits for you to read and merge it.':
+    'Spento: ogni pull request aspetta che tu la legga e la unisca.',
   'finish one task|finish {n} tasks': 'finire un’attività|finire {n} attività',
   'write the steps to try': 'scrivere i passi per provarla',
   'try it': 'provarla',

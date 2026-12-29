@@ -215,6 +215,8 @@ ALTER TABLE projects ADD COLUMN at_once INTEGER NOT NULL DEFAULT 0; -- how many 
 UPDATE inputs SET trust = 1, kind = 'feedback' WHERE by = '@github-actions[bot]';
 ALTER TABLE projects ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0; -- when an agent last asked what waits
 ALTER TABLE projects ADD COLUMN checked_by TEXT NOT NULL DEFAULT '';
+`, `
+ALTER TABLE projects ADD COLUMN agents_merge INTEGER NOT NULL DEFAULT 0; -- agents merge what was accepted, once its checks pass
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

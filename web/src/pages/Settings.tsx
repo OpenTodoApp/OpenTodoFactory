@@ -315,6 +315,18 @@ function Automation() {
               ))}
             </Select>
           </label>
+          <Switch
+            checked={project.agentsMerge}
+            onChange={(agentsMerge) => set({ agentsMerge })}
+            label={t('Agents merge what was accepted')}
+            description={
+              project.agentsMerge
+                ? t(
+                    'Once everything is done and the checks of the pull request pass. What fails they repair. Nobody asks you to read the code.',
+                  )
+                : t('Off: every pull request waits for you to read and merge it.')
+            }
+          />
           <label className="grid gap-1.5 text-body">
             <span className="font-medium text-default">{t('When the pull request of a change is merged')}</span>
             <Select

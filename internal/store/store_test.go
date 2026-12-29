@@ -867,3 +867,53 @@ func TestHandOver(t *testing.T) {
 		t.Errorf("begun, and %+v", n)
 	}
 }
+
+func TestAgentsMergeOnlyWhereAPersonLetsThem(t *testing.T) {
+	s, p, ada, claude := opened(t)
+	ctx := t.Context()
+	got, err := s.Propose(ctx, ada, p, Proposal{Features: reminders().Features, Changes: []ProposedChange{{Slug: "badge", ChangeEdit: ChangeEdit{Title: ptr("Right badge"), Summary: ptr("The badge is right."), Tasks: ptr("- [ ] 1.1 Build it"), Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: "Badge", Text: rem}}}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Changes[0]
+	if err := s.Move(ctx, ada, p, []string{ref}, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	open := []Link{{Kind: "pr", URL: "https://github.com/a/b/pull/1", State: "open"}}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Links: open, Stage: Review}); err != nil {
+		t.Fatal(err)
+	}
+	merges := func() bool {
+		q, err := s.Queue(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(q.Items, func(i Queued) bool { return i.Ref == ref && i.Why == "merge" })
+	}
+	now := s.Now()
+	s.Now = func() time.Time { return now.Add(2 * QuietAfter) } // whoever built it is gone
+	p.AgentsMerge = true
+	if err := s.SetProject(ctx, ada, *p); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = s.Project(ctx, ada.UserID, p.Slug); err != nil || !p.AgentsMerge {
+		t.Fatal("the setting was not kept", err)
+	}
+	if merges() {
+		t.Error("it is to be merged with a task open")
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: ptr("- [x] 1.1 Build it")}); err != nil {
+		t.Fatal(err)
+	}
+	s.Now = func() time.Time { return now.Add(4 * QuietAfter) }
+	if !merges() {
+		t.Error("it is built, and nobody is told to merge it")
+	}
+	p.AgentsMerge = false
+	if merges() {
+		t.Error("agents are told to merge where a person does")
+	}
+}

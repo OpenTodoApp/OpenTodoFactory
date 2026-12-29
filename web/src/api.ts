@@ -28,6 +28,8 @@ export interface Project {
   starts: boolean
   /** How many changes they build at the same time, 0 for no limit. */
   atOnce: number
+  /** Agents merge what was accepted once its checks pass; otherwise a person does. */
+  agentsMerge: boolean
   synced: number
   role: 'admin' | 'editor' | 'viewer'
 }
@@ -144,7 +146,7 @@ export interface Queued {
   title: string
   input: boolean
   stage: string
-  why: 'answer' | 'finish' | 'write' | 'shape' | 'build'
+  why: 'answer' | 'merge' | 'finish' | 'write' | 'shape' | 'build'
   since: number
   waits: string[]
 }

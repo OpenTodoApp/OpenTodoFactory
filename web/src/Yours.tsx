@@ -101,6 +101,56 @@ function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
   )
 }
 
+/** How a person takes in what was built: what it brings, how to see it, what to press on GitHub, and what comes then. */
+function TakeIn({ c, left }: { c: FullChange; left: number }) {
+  const { project } = useHere()
+  return (
+    <div className="grid gap-2">
+      {left > 0 && (
+        <p className="text-warning">
+          {many(
+            'Better wait: the agents still have one task open.|Better wait: the agents still have {n} tasks open.',
+            left,
+          )}
+        </p>
+      )}
+      <ol className="grid list-decimal gap-1 ps-5 marker:text-muted">
+        <li>
+          {c.images.length
+            ? t('Read below what changes for people, and look at the pictures. You do not have to read code.')
+            : t(
+                'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the conversation.',
+              )}
+        </li>
+        <li>
+          {t(
+            'You like it: open the pull request and scroll to the end. If it says “Ready for review”, press that first.',
+          )}
+        </li>
+        <li>{t('When the checks are green, press “Merge pull request”, then confirm. If one is red, leave it.')}</li>
+        <li>{t('You do not like it, or a check is red: write it in the conversation, and an agent goes on.')}</li>
+      </ol>
+      <p className="text-muted">
+        {
+          {
+            shipped: t('After the merge this change closes by itself, within a few minutes.'),
+            release: t('After the merge it waits for the release, and you mark it as released when it is out.'),
+            stay: t('After the merge it stays here until you mark it as released.'),
+          }[project.afterMerge]
+        }{' '}
+        {project.role === 'admin' && (
+          <>
+            {t('You can let agents merge what you accepted:')}{' '}
+            <Link href={`/${project.slug}/settings/automation`} className="text-accent hover:underline">
+              {t('Settings')}
+            </Link>
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
 /** The open tasks that are the agents', each up to how it is checked. */
 const agentTasks = (c: FullChange) =>
   c.taskList
@@ -117,7 +167,7 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
   const { find } = useQueue()
   const link = useRefLink()
   const make = useMake()
-  const now = need(c)
+  const now = need(c, project)
   if (c.stage === 'dropped') return null
   const pr = openPull(c)
   const line = find(c.ref)
@@ -126,6 +176,7 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     line &&
     !c.work &&
     (handed ||
+      now === 'merge' ||
       (!c.asks?.length &&
         ['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) &&
         (project.starts || c.waiting)))
@@ -175,10 +226,8 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     look: {
       hue: 'orange',
       icon: 'eye',
-      title: t('Read the pull request, and merge it if it is good'),
-      said: left
-        ? many('The agents still have one task open.|The agents still have {n} tasks open.', left)
-        : t('Everything else is done.'),
+      title: t('Look at what was built, and take it in if you like it'),
+      said: <TakeIn c={c} left={left} />,
       foot: pr && (
         <a href={pr.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--md">
           <Icon name="git-pull-request" />
@@ -237,6 +286,13 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
           : t('It began {time}. You are asked here when you are needed.', { time: ago(c.work.started) })
         : t('Nobody is on it now, and no agent starts by itself. Hand it over when you want it finished.'),
       foot: c.work ? undefined : start,
+    },
+    merge: {
+      ...nothing,
+      title: t('Nothing for you to do: the agents merge it'),
+      said: t(
+        'It is built. An agent merges the pull request once its checks pass, and repairs what fails. You are asked here when you are needed.',
+      ),
     },
     unclear: {
       ...nothing,
@@ -438,11 +494,12 @@ function Path({ c, now }: { c: FullChange; now: Need }) {
   if (built) {
     if (c.asks?.length)
       steps.push({ you: true, what: many('try one thing|try {n} things', c.asks.length), now: now === 'try' })
-    if (pr) steps.push({ you: true, what: t('merge the pull request'), now: now === 'look' })
+    if (pr && !project.agentsMerge) steps.push({ you: true, what: t('merge the pull request'), now: now === 'look' })
     const unclear = c.unclear?.length ?? 0
     if (left) steps.push({ what: many('finish one task|finish {n} tasks', left + unclear), now: now === 'agents' })
     else if (unclear) steps.push({ what: t('write the steps to try'), now: now === 'unclear' })
     if (unclear) steps.push({ you: true, what: t('try it') })
+    if (pr && project.agentsMerge) steps.push({ what: t('merge it'), now: now === 'merge' })
   } else steps.push({ you: true, what: t('try it, if there is something to try') })
   // With the last task it goes where the project sends what is merged.
   const itself = project.afterMerge === 'shipped' && (merged || pr || !built) && now !== 'release'

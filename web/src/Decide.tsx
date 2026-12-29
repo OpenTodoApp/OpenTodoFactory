@@ -74,7 +74,9 @@ export function useTurns(): Turn[] | undefined {
     ...decisions.toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created).map(make.decision),
     ...changes
       .filter((c) => c.stage === 'review' || c.stage === 'release')
-      .filter((c) => need(c) === 'try' || (c.stage === 'review' && ['look', 'release'].includes(need(c))))
+      .filter(
+        (c) => need(c, project) === 'try' || (c.stage === 'review' && ['look', 'release'].includes(need(c, project))),
+      )
       .map(make.review),
     ...trials.map(make.trial),
     ...changes
@@ -226,7 +228,7 @@ export function useMake() {
       ...(({
         try: { kind: t('To try'), icon: 'bell', hue: 'orange' },
         look: { kind: t('Pull request to read'), icon: 'git-pull-request', hue: 'green' },
-      }[need(c) as string] ?? { kind: t('Built, say when it is out'), icon: 'rocket', hue: 'teal' }) as Look),
+      }[need(c, project) as string] ?? { kind: t('Built, say when it is out'), icon: 'rocket', hue: 'teal' }) as Look),
       asks: c.asks?.map((a) => a.text),
       href: at('/changes/' + c.ref),
       question: c.title,

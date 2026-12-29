@@ -168,6 +168,9 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 			if link < 0 && !named(names, pull, c.Ref) || link >= 0 && c.Links[link].State == pull.Now() {
 				continue
 			}
+			if link < 0 && p.AgentsMerge && pull.outside() {
+				continue // anyone can write a number in a title, and agents merge what is linked here
+			}
 			if link < 0 && pull.Merged != nil {
 				if at, err := time.Parse(time.RFC3339, *pull.Merged); err == nil && at.Unix() < c.Created {
 					continue // it names the number of something older
