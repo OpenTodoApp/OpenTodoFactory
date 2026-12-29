@@ -1,11 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
@@ -122,6 +124,72 @@ func (t *tx) goOn(num int64, why, said string) error {
 		return err
 	}
 	return t.note("goes on", t.project.ref(num), title, said)
+}
+
+// BuilderFirst is how long what waited for the main branch is left to the agent that built it, once the branch is open.
+const BuilderFirst = 2 * time.Hour
+
+// opened says that it is built, and that the branch it waited for is open.
+func (h *Hold) opened() bool { return h != nil && h.Over > 0 && h.Why == HoldBranch }
+
+// kept is until when it is for the agent that built it, 0 when anyone may take it.
+func (h *Hold) kept(now time.Time) int64 {
+	if !h.opened() {
+		return 0
+	}
+	until := time.Unix(h.Over, 0).Add(BuilderFirst)
+	if !now.Before(until) {
+		return 0
+	}
+	return until.Unix()
+}
+
+// CloseBranch says that nothing goes to the main branch now, and why. It changes nothing on GitHub.
+func (s *Store) CloseBranch(ctx context.Context, who Actor, p *Project, as, why string) error {
+	if why = strings.TrimSpace(why); why == "" {
+		return problem("Say why the main branch is closed, in a sentence that a person understands, such as “Version 1.33 is being released”.")
+	}
+	return s.write(ctx, who, p, func(t *tx) error {
+		var was string
+		if err := t.QueryRowContext(ctx, "SELECT closed_why FROM projects WHERE id = ?", p.ID).Scan(&was); err != nil || was == why {
+			return err
+		}
+		if err := t.exec("UPDATE projects SET closed_why = ?, closed_by = ?, closed_at = iif(closed_why = '', ?, closed_at) WHERE id = ?", why, cmp.Or(strings.TrimSpace(as), who.Name), t.now, p.ID); err != nil {
+			return err
+		}
+		return t.note("branch closed", "", p.Name, why)
+	})
+}
+
+// OpenBranch says that the main branch is open: what waited for it is in the line again. It answers with those changes.
+func (s *Store) OpenBranch(ctx context.Context, who Actor, p *Project) (refs []string, err error) {
+	err = s.write(ctx, who, p, func(t *tx) error {
+		var was string
+		if err := t.QueryRowContext(ctx, "SELECT closed_why FROM projects WHERE id = ?", p.ID).Scan(&was); err != nil {
+			return err
+		}
+		if was != "" {
+			if err := t.exec("UPDATE projects SET closed_why = '', closed_by = '', closed_at = 0 WHERE id = ?", p.ID); err != nil {
+				return err
+			}
+			if err := t.note("branch open", "", p.Name, ""); err != nil {
+				return err
+			}
+		}
+		nums, err := list(ctx, t, func(r scanner) (n int64, err error) { err = r.Scan(&n); return }, `SELECT c.num FROM runs r JOIN changes c ON c.id = r.change_id
+		  WHERE c.project_id = ? AND r.ended_at = 0 AND r.over_at = 0 AND r.hold <> '' AND json_extract(r.hold, '$.why') = ? ORDER BY c.num`, p.ID, HoldBranch)
+		if err != nil {
+			return err
+		}
+		for _, n := range nums {
+			if err := t.goOn(n, HoldBranch, ""); err != nil {
+				return err
+			}
+			refs = append(refs, p.ref(n))
+		}
+		return nil
+	})
+	return refs, err
 }
 
 // Settled ends the wait of what waits for a pull request that is merged, or closed.

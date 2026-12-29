@@ -463,6 +463,22 @@ export const it: Record<string, string> = {
     'Una o due frasi semplici, per chi non ha mai visto il codice.',
   'One person says it|{n} people say it': 'Lo dice una persona|Lo dicono in {n}',
   'Open the pull request': 'Apri la pull request',
+  'The main branch': 'Il ramo principale',
+  'The main branch is closed': 'Il ramo principale è chiuso',
+  '{name} said so': 'Lo dice {name}',
+  'It is open again': 'È di nuovo aperto',
+  'It is closed': 'È chiuso',
+  'It is open. Close it because of': 'È aperto. Chiudilo per questo motivo',
+  'Version 1.33 is being released': 'Esce la versione 1.33',
+  'The main branch is open. What waited for it is in line again.':
+    'Il ramo principale è aperto. Ciò che lo aspettava è di nuovo in fila.',
+  'The main branch is closed. Every agent is told.': 'Il ramo principale è chiuso. Lo sapranno tutti gli agenti.',
+  'While it is closed, agents build and check, but push nothing. When it opens, the finished work that waited is first in line. Agents can say it too. Nothing changes on GitHub.':
+    'Finché è chiuso, gli agenti costruiscono e controllano, ma non pubblicano nulla. Quando riapre, il lavoro finito che aspettava è il primo in fila. Anche gli agenti possono dirlo. Su GitHub non cambia nulla.',
+  'to be brought in, now that the main branch is open': 'da unire, ora che il ramo principale è aperto',
+  'Built. First for {name}, who built it': 'Costruita. Tocca prima a {name}, che l’ha costruita',
+  'says that the main branch is closed': 'dice che il ramo principale è chiuso',
+  'says that the main branch is open again': 'dice che il ramo principale è di nuovo aperto',
   'Built, waiting': 'Costruite, in attesa',
   'Built and waiting': 'Costruita, in attesa',
   'Built, waiting: it goes on once what it waits for is there':

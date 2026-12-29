@@ -101,6 +101,20 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.Move(r.Context(), v.actor(), p, in.Refs, in.Stage, in.Before))
 	})
+	s.byHand("PUT /branch", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Closed bool   `json:"closed"`
+			Why    string `json:"why"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		if in.Closed {
+			return s.ok(w, nil, s.Store.CloseBranch(r.Context(), v.actor(), p, "", in.Why))
+		}
+		_, err := s.Store.OpenBranch(r.Context(), v.actor(), p)
+		return s.ok(w, nil, err)
+	})
 	s.byHand("POST /propose", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in store.Proposal
 		if err := read(r, &in); err != nil {

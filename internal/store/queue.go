@@ -11,13 +11,16 @@ type Queued struct {
 	Title string `json:"title"`
 	Input bool   `json:"input"`
 	Stage string `json:"stage"`
-	// Why is answer (a person wrote), merge (built, and the project lets agents merge), finish (begun, and nobody is on it), write (its requests to a person are unclear) or
+	// Why is answer (a person wrote), opened (built, and the branch it waited for is open), merge (built, and the project lets agents merge), finish (begun, and nobody is on it), write (its requests to a person are unclear) or
 	// shape (new, and the project wants agents to look into what comes in) or build (accepted).
 	Why   string `json:"why"`
 	Since int64  `json:"since"`
 	// Waits are the changes that have to go out before it can be built.
 	Waits []string `json:"waits"`
 
+	// For is the agent that built it and has it first, until Until; empty when anyone may take it.
+	For   string `json:"for"`
+	Until int64  `json:"-"`
 	// Handed says that a person pressed “Build it” for it.
 	Handed bool `json:"handed"`
 	// Pictures is how many it has.
@@ -35,7 +38,7 @@ type Queue struct {
 	CheckedBy string `json:"checkedBy"`
 }
 
-// Queue lists what waits for an agent: messages of people first, then work that was begun, then what is accepted in the
+// Queue lists what waits for an agent: messages of people first, then what waited for the main branch, then work that was begun, then what is accepted in the
 // order people gave it.
 func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 	q := &Queue{Items: []Queued{}}
@@ -71,7 +74,17 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 			q.Items = append(q.Items, Queued{Ref: c.Ref, Title: c.Title, Stage: c.Stage, Why: why, Since: c.Updated, Waits: waits, Change: c})
 		}
 	}
-	if p.AgentsMerge {
+	for i := range all { // what waited for the main branch, first for who built it
+		if c := &all[i]; c.Stage == Building && c.Work != nil && c.Work.Hold.opened() {
+			add(c, "opened", []string{})
+			if last := &q.Items[len(q.Items)-1]; last.Ref == c.Ref && last.Why == "opened" {
+				if last.Until = c.Work.Hold.kept(s.Now()); last.Until > 0 {
+					last.For = c.Work.Who
+				}
+			}
+		}
+	}
+	if p.AgentsMerge && p.Closed == "" {
 		for i := range all {
 			if c := &all[i]; c.Stage == Review && (c.Work == nil || c.Work.Quiet) && c.Done == c.Tasks && c.openPull() && !c.CheckCode {
 				add(c, "merge", []string{})

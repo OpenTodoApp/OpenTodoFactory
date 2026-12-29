@@ -152,6 +152,7 @@ export function useInLine(q: (Queued & { place: number }) | undefined, talk: Not
         ? t('to be looked into')
         : {
             build: '',
+            opened: t('to be brought in, now that the main branch is open'),
             merge: t('to be merged'),
             finish: t('to be finished'),
             write: t('steps to try, to be written'),

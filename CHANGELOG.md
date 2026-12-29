@@ -22,6 +22,8 @@ project can turn on.
 - Work that is built and cannot go on yet, because the branch is closed, another pull request comes first or you have to
   try something, is shown as built and waiting, with why, where the work is and for how long. It is never called silent, no
   other agent is sent to it, and it is in line again once what it waited for is there.
+- Say once that the main branch is closed, and why, in Settings, Automation, or let an agent say it. Home shows it, and agents
+  build without pushing. When it opens, the finished work that waited is first in line, for two hours for who built it.
 - Agents take what you accepted to the end, the merge included; new projects begin that way. Where a project does not let
   them yet, one button next to the request does. Mark a change “I want to check the code”, and you are asked before it is
   merged.

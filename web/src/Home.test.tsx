@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Project, type Status } from './api'
 import { Frame } from './Bar'
@@ -6,8 +6,11 @@ import HomePage from './pages/Home'
 import { HereContext } from './parts'
 
 let decisions: object[]
+const sent: string[] = []
 beforeEach(() => {
-  vi.stubGlobal('fetch', async (url: string) => {
+  sent.length = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body}`)
     const [path] = url.split('?')
     const data = path.endsWith('/decisions')
       ? decisions
@@ -39,9 +42,11 @@ afterEach(() => {
   forget()
   vi.unstubAllGlobals()
 })
-async function show() {
+async function show(more: Partial<Project> = {}) {
   render(
-    <HereContext value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC' } as Project, edit: true }}>
+    <HereContext
+      value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC', ...more } as Project, edit: true }}
+    >
       <Frame>
         <HomePage />
       </Frame>
@@ -85,4 +90,14 @@ test('What nobody is on is named after what somebody is on, and counted as being
   expect(names).toEqual(['At work now', 'Unfinished'])
   expect(screen.getByRole('link', { name: 'Left' }).getAttribute('href')).toBe('/factory/changes/FAC-3')
   expect((await screen.findByText('Being built')).parentElement!.textContent).toBe('2Being built')
+})
+
+test('The main branch is closed: one line says why and who said so, and opens it', async () => {
+  decisions = []
+  await show({ closed: 'Version 1.33 goes out.', closedBy: 'Claude, thread One', closedAt: 1 })
+  const line = screen.getByText('The main branch is closed').closest('div')!
+  expect(line.textContent).toContain('Version 1.33 goes out.')
+  expect(line.textContent).toContain('Claude, thread One said so')
+  fireEvent.click(screen.getByRole('button', { name: 'It is open again' }))
+  await waitFor(() => expect(sent).toEqual(['PUT /api/v1/projects/factory/branch {"closed":false,"why":""}']))
 })

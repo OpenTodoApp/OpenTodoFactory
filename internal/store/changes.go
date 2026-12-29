@@ -888,6 +888,10 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 				bad = append(bad, fmt.Sprintf("%s is built already, by %s, and waits: %s The work is at %s. Choose another, or take it over with takeOver when a person asks.", ref, other, h.Says(), h.At))
 				continue
 			}
+			if until := h.kept(s.Now()); until > 0 && other != agent && !takeOver {
+				bad = append(bad, fmt.Sprintf("%s was built by %s, who goes on with it first now that the main branch is open. Leave it until %s UTC, or take it over with takeOver when a person asks.", ref, other, time.Unix(until, 0).UTC().Format("15:04")))
+				continue
+			}
 			if err == nil && h == nil && other != agent && !takeOver && beat > s.Now().Add(-QuietAfter).Unix() {
 				bad = append(bad, fmt.Sprintf("%s is being built by %s. Choose another, or take it over with takeOver when a person asks.", ref, other))
 				continue

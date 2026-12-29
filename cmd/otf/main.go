@@ -55,6 +55,7 @@ const usage = `otf: OpenTodo Factory in a terminal
   otf start REF...                         say that you begin, and get the brief
   otf report REF [-note TEXT] [-tick 1.1,1.2] [-link URL] [-stage review] [-try TEXT]
   otf report REF -waiting branch|pull|person|other -note WHY -at PLACE [-for URL]   built, and cannot go on yet
+  otf branch closed WHY | open              say that nothing goes to the main branch now, or that it is open again
   otf ship REF -link URL                   it is merged: its requirements are built
   otf issues REF...                        make GitHub issues of changes
 
@@ -280,6 +281,8 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		return c.call(ctx, "brief", args{"refs": words})
 	case "start":
 		return c.call(ctx, "start_work", args{"refs": words, "as": *as, "takeOver": *takeOver})
+	case "branch":
+		return errors.Join(need(1), c.call(ctx, "main_branch", args{"state": first, "why": strings.Join(words[min(1, len(words)):], " "), "as": *as}))
 	case "report", "ship":
 		if err := need(1); err != nil {
 			return err

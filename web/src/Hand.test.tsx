@@ -10,6 +10,7 @@ const item = (n: number, q: Partial<Queued> = {}): Queued => ({
   input: false,
   stage: 'next',
   why: 'build',
+  for: '',
   since: 1,
   waits: [],
   ...q,

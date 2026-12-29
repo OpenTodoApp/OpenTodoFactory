@@ -34,7 +34,7 @@ A tool that reads several refs answers for those it finds and names the others a
 
 ## Asked to check Factory, or running on a schedule
 
-`next` says what waits for an agent, in order, with the rules for each: messages from people, work that was left, what is accepted. Take the first, finish it, call it again. When it is empty, stop.
+`next` says what waits for an agent, in order, with the rules for each: messages from people, work that was left, what is accepted. Take the first, finish it, call it again. When it is empty, stop. Pass `as`, the name you give to `start_work`: what you built and had to leave is then yours first.
 
 ## Asked to build
 
@@ -46,6 +46,7 @@ A tool that reads several refs answers for those it finds and names the others a
 6. Tick tasks as you finish them, and only the new ones: ticks add up, and one goes away only with `unticked`. The answer says which are open and what does not fit your note or your links: put that right at once. Send a line at least every half hour. Without one you are shown as quiet, and people wonder.
 7. Finished means: requirements met, tests passing, pull request open. Then stage `review`. Merged and waiting to go out is `release`. `shipped` is what people have. A person merges, unless the project lets agents do it: then the brief and `next` say so, with the conditions. Where a person wants to check the code of a change first, they are asked once the pull request is open; when they tell you so in words, set `checkCode` with `propose`. A failed check or a conflict is always yours.
 8. Built, but it cannot go on yet (the branch is closed, another pull request comes first, a person has to try it): `report_work` with `waiting`: `why`, a sentence, and `at`, where the work is; with `pull`, the address of the pull request it waits for. It is shown as built and waiting, is never quiet, counts for no limit and is offered to nobody else. When you go on, `start_work` or report the stage. `otf report OT-12 -waiting branch -note "…" -at COMMIT`.
+   When you find the main branch closed, or open again, say it once for everybody with `main_branch` (`state`, and `why` when it is closed; `otf branch closed "…"`, `otf branch open`). While it is closed, `next`, `start_work` and `brief` say so: build and check, push nothing. When it opens, what waited for it is first in the line, for two hours only for the agent that built it.
 9. A task only a person can do has `@person` after its number, in plain words, with `Expect: …` and its steps on indented lines: `- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: it is in the Inbox.` No code and no file names; “Expect” is something they can see, not a build that passes. Without steps or with code in it nobody is asked, and stage `review` is refused. They find it at the top of the change and answer with a button. Every other open task counts as yours. One that comes back with `@agent` was found wrong, or they could not try it: what they said is under it.
 10. What only a person can see once it is out goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback.
 

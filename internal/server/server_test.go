@@ -684,3 +684,52 @@ func TestWhatNobodyIsOnIsInSight(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestAgentsAreToldThatTheMainBranchIsClosed(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	tool := func(name string, args map[string]any, all ...string) string {
+		t.Helper()
+		out, ok := s.tool(token, name, args)
+		if !ok {
+			t.Fatal(out)
+		}
+		for _, want := range all {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: no “%s” in: %s", name, want, out)
+			}
+		}
+		return out
+	}
+	change := func(slug, name string) map[string]any {
+		return map[string]any{"slug": slug, "title": "Export " + slug, "summary": "Take your tasks with you.", "tasks": "- [ ] 1.1 Write",
+			"requirements": []any{map[string]any{"feature": "export", "op": "add", "name": name, "text": req}}}
+	}
+	tool("propose", map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it."}},
+		"changes": []any{change("csv", "CSV"), change("pdf", "PDF")}})
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1", "DM-2"}, "stage": "next"}, nil)
+
+	if out, ok := s.tool(token, "main_branch", map[string]any{"state": "closed", "as": "One"}); ok || !strings.Contains(out, "Say why") {
+		t.Error(out)
+	}
+	tool("main_branch", map[string]any{"state": "closed", "as": "One", "why": "Version 1.33 goes out."})
+	const says = "says One: Version 1.33 goes out."
+	tool("next", map[string]any{"as": "One"}, says, "push nothing", "DM-1")
+	tool("project_map", map[string]any{}, says)
+	tool("start_work", map[string]any{"refs": []string{"DM-1"}, "as": "One"}, says)
+	tool("report_work", map[string]any{"ref": "DM-1", "as": "One", "ticked": []string{"1.1"}, "waiting": map[string]any{"why": "branch", "note": "Closed.", "at": "branch csv"}})
+	if out := tool("next", map[string]any{"as": "One"}, says, "DM-2"); strings.Contains(out, "DM-1") {
+		t.Error("what only waits for the branch is offered: " + out)
+	}
+
+	// Only a person's hands go this way; agents have the tool.
+	if code, _ := s.ask(token, "PUT", "/api/v1/projects/demo/branch", map[string]any{"closed": false}); code != 403 {
+		t.Errorf("a token opened it by the way of people: %d", code)
+	}
+	s.must("", "PUT", "/api/v1/projects/demo/branch", map[string]any{"closed": false}, nil)
+	if out := tool("next", map[string]any{"as": "One"}, "You built it: go on with it", "branch csv"); strings.Contains(out, says) || strings.Index(out, "DM-1") > strings.Index(out, "DM-2") {
+		t.Error("it is not the first, or still closed: " + out)
+	}
+	tool("next", map[string]any{"as": "Two"}, "One built it and has it first. Unless that is you, leave it until")
+}

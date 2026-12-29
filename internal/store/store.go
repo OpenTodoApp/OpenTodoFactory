@@ -230,6 +230,10 @@ ALTER TABLE changes ADD COLUMN check_code INTEGER NOT NULL DEFAULT 0; -- a perso
 `, `
 ALTER TABLE runs ADD COLUMN hold TEXT NOT NULL DEFAULT ''; -- why what is built waits, and where it is, as JSON
 ALTER TABLE runs ADD COLUMN over_at INTEGER NOT NULL DEFAULT 0; -- when what it waited for was there
+`, `
+ALTER TABLE projects ADD COLUMN closed_why TEXT NOT NULL DEFAULT ''; -- why nothing goes to the main branch now, empty while it is open
+ALTER TABLE projects ADD COLUMN closed_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0;
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

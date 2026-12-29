@@ -3,6 +3,7 @@ import { ask, refresh, useData, type Person, type Project, type Token } from '..
 import { Bar } from '../Bar'
 import { LastCheck } from '../Hand'
 import { lang, setLang, t } from '../i18n'
+import { MainBranch } from '../MainBranch'
 import { NothingRead } from '../NothingRead'
 import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, useSet, Waiting } from '../parts'
 import { theLine } from '../queue'
@@ -202,6 +203,7 @@ function Automation() {
   const [trusted, setTrusted] = useState(project.trusted)
   return (
     <>
+      <MainBranch />
       <Section title={t('What comes in from GitHub')}>
         <Choice
           name={t('What comes in from GitHub')}
