@@ -129,7 +129,7 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 			return nil, err
 		}
 		for _, i := range slices.Backward(inputs) {
-			said := slices.ContainsFunc(i.Notes, func(n Note) bool { return n.ByKind == Agent })
+			said := slices.ContainsFunc(i.Notes, func(n Note) bool { return n.ByKind == Agent }) || i.Split != nil
 			if i.Known && !i.Held && !said && !slices.ContainsFunc(asked, func(d Decision) bool { return slices.Contains(d.Refs, i.Ref) }) &&
 				!slices.ContainsFunc(q.Items, func(x Queued) bool { return x.Ref == i.Ref }) {
 				q.Items = append(q.Items, Queued{Ref: i.Ref, Title: short(i.Text), Input: true, Stage: i.State, Why: "shape", Since: i.Created, Waits: []string{}})

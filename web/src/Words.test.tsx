@@ -20,6 +20,7 @@ const change = {
   links: [],
   waits: [],
   images: [],
+  split: null,
   talk: [],
   decisions: [],
   requirements: [

@@ -136,6 +136,27 @@ export interface Input {
   /** Addresses of pages elsewhere. */
   links: string[]
   images: number[]
+  split: Split | null
+}
+/** A message divided into the things it holds. */
+export interface Split {
+  by: string
+  at: number
+  version: number
+  pieces: Piece[]
+  /** The whole message in order; the id is that of its piece, 0 for words that belong to none. */
+  text: { id: number; text: string }[]
+}
+export interface Piece {
+  id: number
+  title: string
+  /** Empty when it is to be built. */
+  state: '' | 'talk' | 'off'
+  ask: string
+  /** The entry it is since a person said yes. */
+  became: string
+  /** It has more than one part. */
+  divides?: boolean
 }
 /** A message under an idea, feedback or a change. */
 export interface Note {

@@ -13,6 +13,7 @@ import { Box, isPull, Label, OnlyTag, Row, Sheet, Title } from '../List'
 import { InputLine } from '../Line'
 import { Markdown } from '../md'
 import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Page, run, TextArea, useHere, Waiting } from '../parts'
+import { open as toBuild, Pieces, useSteps } from '../Pieces'
 import { plain, tidy } from '../plain'
 import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
@@ -131,6 +132,7 @@ const TOOL: Record<string, string> = {
   findings: 'Reads the findings',
   propose: 'Writes',
   discuss: 'Writes under',
+  split: 'Divides',
   ask: 'Asks',
   decisions: 'Reads the decisions',
   status: 'Looks at the work',
@@ -254,7 +256,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
     i.ref,
   )
   // Those the text shows are not shown again under it.
-  const loose = images?.filter((x) => !i.text.includes(`](image:${x.id})`))
+  const loose = images?.filter((x) => i.split || !i.text.includes(`](image:${x.id})`))
   const inLine = useInLine(useQueue().find(i.ref), i.notes)
   const { tell } = useTell()
   const [busy, setBusy] = useState(false)
@@ -268,6 +270,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
     setBusy(false)
   }
   const hand = (wish: 'go' | 'look') => press(() => tell([i.ref], '', wish))
+  const steps = useSteps(i)
+  const pieces = i.state === 'new' ? toBuild(i.split).length : 0
   const [letIn] = make.held(i).choices
   const lead = (href: string, name: string) => (
     <Link href={`/${project.slug}/${href}`} className="ui-btn ui-btn--primary ui-btn--lg">
@@ -301,91 +305,118 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           ),
           acts: lead('decisions/' + asked.ref, t('Answer it')),
         }
-      : proposed
+      : pieces
         ? {
             state: (
-              <Stands icon="bell" hue="orange">
-                {t('Waits for your yes')}
+              <Stands icon="list-checks" hue="orange">
+                {t('Divided well?')}
               </Stands>
             ),
-            acts: lead('changes/' + proposed.ref, t('Look at the proposal')),
+            acts: (
+              <Button
+                size="lg"
+                variant="primary"
+                disabled={steps.busy}
+                data-tip={t('This is your yes: each piece becomes an entry of its own, and an agent makes it.')}
+                onClick={() => void steps.step('yes')}
+              >
+                <Icon name="play" />
+                {many('Build this one|Build these {n}', pieces)}
+              </Button>
+            ),
           }
-        : i.state === 'dismissed'
+        : proposed
           ? {
               state: (
-                <Stands icon="circle-slash" hue="slate">
-                  {i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}
+                <Stands icon="bell" hue="orange">
+                  {t('Waits for your yes')}
                 </Stands>
               ),
+              acts: lead('changes/' + proposed.ref, t('Look at the proposal')),
             }
-          : i.state === 'done'
+          : i.state === 'dismissed'
             ? {
                 state: (
-                  <Stands icon="circle-check" hue="green">
-                    {t('Became work')}
+                  <Stands icon="circle-slash" hue="slate">
+                    {i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}
                   </Stands>
                 ),
               }
-            : (inLine ?? {
-                state: back ? (
-                  back.unclear ? (
-                    <Stands icon="bell" hue="orange">
-                      {toClear(back.unclear)}
+            : i.state === 'done'
+              ? {
+                  state: (
+                    <Stands icon="circle-check" hue="green">
+                      {t('Became work')}
+                    </Stands>
+                  ),
+                }
+              : (inLine ??
+                (i.split && {
+                  state: (
+                    <Stands icon="message-square" hue="cyan">
+                      {t('There is something to talk about')}
+                    </Stands>
+                  ),
+                }) ?? {
+                  state: back ? (
+                    back.unclear ? (
+                      <Stands icon="bell" hue="orange">
+                        {toClear(back.unclear)}
+                      </Stands>
+                    ) : (
+                      <Stands icon="bell" hue="orange">
+                        {t('Is it understood?')}
+                      </Stands>
+                    )
+                  ) : answer ? (
+                    <Stands icon="message-square" hue="cyan">
+                      {t('{name} answered. What shall happen?', { name: answer.by.replace(/( \(|, ).*$/, '') })}
                     </Stands>
                   ) : (
-                    <Stands icon="bell" hue="orange">
-                      {t('Is it understood?')}
+                    <Stands icon="circle-dot" hue="violet">
+                      {t('What shall happen with it?')}
                     </Stands>
-                  )
-                ) : answer ? (
-                  <Stands icon="message-square" hue="cyan">
-                    {t('{name} answered. What shall happen?', { name: answer.by.replace(/( \(|, ).*$/, '') })}
-                  </Stands>
-                ) : (
-                  <Stands icon="circle-dot" hue="violet">
-                    {t('What shall happen with it?')}
-                  </Stands>
-                ),
-                acts: back ? (
-                  <Button
-                    size="lg"
-                    variant="primary"
-                    disabled={busy || back.unclear > 0}
-                    data-tip={t('This is your yes: an agent makes it, and you are asked to check it.')}
-                    onClick={() => hand('go')}
-                  >
-                    <Icon name="check" />
-                    {t('Understood, build it')}
-                  </Button>
-                ) : (
-                  <>
-                    <Button
-                      size="lg"
-                      disabled={busy}
-                      data-tip={t(
-                        'An agent finds out what is behind it and comes back with ways to go. Nothing is built.',
-                      )}
-                      onClick={() => hand('look')}
-                    >
-                      {t('Look into it first')}
-                    </Button>
+                  ),
+                  acts: back ? (
                     <Button
                       size="lg"
                       variant="primary"
-                      disabled={busy}
+                      disabled={busy || back.unclear > 0}
                       data-tip={t('This is your yes: an agent makes it, and you are asked to check it.')}
                       onClick={() => hand('go')}
                     >
-                      <Icon name="play" />
-                      {t('Build it')}
+                      <Icon name="check" />
+                      {t('Understood, build it')}
                     </Button>
-                  </>
-                ),
-              })
+                  ) : (
+                    <>
+                      <Button
+                        size="lg"
+                        disabled={busy}
+                        data-tip={t(
+                          'An agent finds out what is behind it and comes back with ways to go. Nothing is built.',
+                        )}
+                        onClick={() => hand('look')}
+                      >
+                        {t('Look into it first')}
+                      </Button>
+                      <Button
+                        size="lg"
+                        variant="primary"
+                        disabled={busy}
+                        data-tip={t('This is your yes: an agent makes it, and you are asked to check it.')}
+                        onClick={() => hand('go')}
+                      >
+                        <Icon name="play" />
+                        {t('Build it')}
+                      </Button>
+                    </>
+                  ),
+                })
   return (
     <Markable value={chat.write}>
       <DropPictures of={i.ref} />
-      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+      <div className={`mx-auto grid grid-cols-1 gap-7 sm:pt-4 ${i.split ? 'max-w-5xl' : 'max-w-3xl'}`}>
         <Title name={title} number={i.ref}>
           <p className="text-body">
             {t('by {who}', { who: i.by })}, <Ago at={i.created} />
@@ -411,8 +442,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           wide={facts}
         >
           <JobPanel job={job} />
-          {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
-          <Markdown>{rest || tidy(i.text)}</Markdown>
+          {i.state === 'done' && !made.length && !i.split && i.outcome && <Notice>{i.outcome}</Notice>}
+          {i.split ? <Pieces i={i} steps={steps} /> : <Markdown>{rest || tidy(i.text)}</Markdown>}
           {(edit || !!loose?.length) && <Pictures of={i.ref} images={loose ?? []} />}
           {made.length > 0 && (
             <Box title={t('What came of it')} count={made.length}>
@@ -432,6 +463,14 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
         state={state}
         chat={chat}
         menu={[
+          edit &&
+            i.state === 'new' &&
+            !!i.split &&
+            i.split.pieces.every((p) => !p.became) && {
+              name: t('Keep it whole'),
+              icon: 'layers',
+              do: () => void steps.step('whole'),
+            },
           edit &&
             (i.state === 'new'
               ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }

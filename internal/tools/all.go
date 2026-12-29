@@ -145,6 +145,21 @@ var All = []Tool{
 			}
 			return out, c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
 		}),
+	tool("split", "Split a message into pieces", "Divides an idea or feedback that holds several things into pieces, each with the exact words of the person it comes from. The person sees their text with these words marked beside the pieces, joins, divides or drops some, and accepts the rest with one yes: each is then an entry of its own, handed to agents. Words that belong to no piece are shown as not taken up. For a message with one wish it is not needed.", true, []string{"ref", "pieces"},
+		Schema{"project": project, "ref": str("The idea or feedback, such as OT-3."),
+			"pieces": array(object([]string{"title", "words"}, Schema{"title": str("What they get, in a few plain words, in their language."), "words": array(text, "Their words, copied from the message as they are written, each stretch by itself. A word belongs to one piece."),
+				"ask": str("Only when it is too unclear to build: your question, in a sentence or two. The piece is then kept for talking.")}), "2 to 30, in the order of the message. One piece is one thing a person can say yes to.")},
+		func(ctx context.Context, c *call, in struct {
+			Project string          `json:"project"`
+			Ref     string          `json:"ref"`
+			Pieces  []store.PieceIn `json:"pieces"`
+		}) (string, error) {
+			s, err := c.Store.Split(ctx, c.Actor, c.project, in.Ref, in.Pieces)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("%s is divided, and waits for a person's yes: %s\nBuild nothing of it before. What they accept comes with next, each as an entry of its own.\n%s", in.Ref, c.at(in.Ref), dossier.Pieces(s)), nil
+		}),
 	tool("propose", "Propose features, changes and findings",
 		"Writes work into the project, whole or not at all: new features, changes to them, findings (duplicates, inconsistencies, gaps, opportunities, questions) and what became of inputs. It says everything that is wrong at once, so correct it and send it again. "+
 			"A feature is something the product does, and holds only what is built. A change is one piece of work that a person can review: it adds, modifies, removes or renames requirements of one or more features. "+wording+
@@ -900,7 +915,7 @@ Turn these into work with one or a few calls of propose:
 
 0. Where someone wrote more under an input, that is the talk about it: the last word of a person counts. When an input is open to very different answers, do not guess: put them with ask and leave it there.
 1. Read what is near each one (read, search). It may be built already, planned already, or against what the product does.
-2. Several inputs can be one change, and one input several changes. Keep a change small enough to review.
+2. Several inputs can be one change. When one message holds several wishes, divide it with split: the person sees which words became what, and says yes once. Keep a change small enough to review.
 3. Name in “inputs” what each change answers. Close with “closed” what becomes no change, and say why to the person who wrote it.
 4. Several people who say the same are one thing: name all of them in one change, or in one ask when a person has to choose what to do.
 5. Write findings for contradictions, duplicates, gaps and opportunities you meet.
