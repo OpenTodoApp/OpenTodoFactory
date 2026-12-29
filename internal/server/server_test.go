@@ -15,6 +15,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -475,5 +476,56 @@ func TestPicturesComeWithTheEntry(t *testing.T) {
 	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Other", "key": "OT"}, nil)
 	if words, got = ask("see_image", map[string]any{"project": "other", "image": 1}); len(got) != 0 || strings.Contains(words, "curl") {
 		t.Fatal(words, len(got))
+	}
+}
+
+func TestOneWrongNumberDoesNotStopTheOthers(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	var changes []any
+	for _, name := range []string{"csv", "pdf"} {
+		changes = append(changes, map[string]any{"slug": name, "title": "Export " + name, "summary": "Take your tasks with you.",
+			"requirements": []any{map[string]any{"feature": "export", "op": "add", "name": name, "text": req}}})
+	}
+	if out, ok := s.tool(token, "propose", map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it."}}, "changes": changes}); !ok {
+		t.Fatal(out)
+	}
+	if out, ok := s.tool(token, "add_input", map[string]string{"text": "a third way"}); !ok || !strings.Contains(out, "DM-3") {
+		t.Fatal(out)
+	}
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1", "DM-2"}, "stage": "next"}, nil)
+	has := func(out string, all ...string) bool {
+		return !slices.ContainsFunc(all, func(want string) bool { return !strings.Contains(out, want) })
+	}
+	const idea, none = "DM-3 is an idea, no change: read it.", "There is no DM-9 here."
+	refs := []string{"DM-1", "DM-3", "DM-9", "DM-2"}
+	for _, tool := range []string{"status", "brief", "create_issues"} {
+		if out, ok := s.tool(token, tool, map[string]any{"refs": refs}); !ok || !has(out, "Export csv", "Export pdf", idea, none) {
+			t.Errorf("%s: %s", tool, out)
+		}
+		if out, ok := s.tool(token, tool, map[string]any{"refs": []string{"DM-3", "DM-9"}}); ok || !has(out, idea, none) {
+			t.Errorf("%s, with none there: %s", tool, out)
+		}
+	}
+	if out, ok := s.tool(token, "read", map[string]any{"refs": refs}); !ok || !has(out, "Export csv", "Export pdf", "a third way", none) {
+		t.Error(out)
+	}
+	if out, ok := s.tool(token, "read", map[string]any{"refs": []string{"DM-8", "DM-9"}}); ok || !has(out, "There is no DM-8 here.", none) {
+		t.Error(out)
+	}
+
+	// What writes does all or nothing, and names each that is wrong.
+	for tool, more := range map[string]map[string]any{"start_work": {"as": "Claude"}, "set_pipeline": {"priority": "high"}} {
+		more["refs"] = refs
+		if out, ok := s.tool(token, tool, more); ok || !has(out, idea, none) {
+			t.Errorf("%s: %s", tool, out)
+		}
+	}
+	if out, _ := s.tool(token, "report_work", map[string]any{"ref": "DM-3", "note": "x"}); !has(out, idea) {
+		t.Error(out)
+	}
+	if out, _ := s.tool(token, "status", map[string]any{"refs": []string{"DM-1", "DM-2"}}); strings.Contains(out, "uilding") || strings.Contains(out, "high") {
+		t.Error("something was written: ", out)
 	}
 }

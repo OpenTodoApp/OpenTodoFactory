@@ -175,11 +175,12 @@ func (s *Store) talks(ctx context.Context, p *Project) ([]Talk, error) {
 // input it was made of. Which message it was stays on record.
 func (s *Store) AcceptFor(ctx context.Context, who Actor, p *Project, refs []string, message int64) error {
 	return s.write(ctx, who, p, func(t *tx) error {
-		for _, ref := range refs {
-			c, err := t.change(ref)
-			if err != nil {
-				return problem("%s is no change here.", ref)
-			}
+		all, err := t.changesOf(refs)
+		if err != nil {
+			return err
+		}
+		for _, c := range all {
+			ref := p.ref(c.num)
 			var by, words string
 			err = t.QueryRowContext(ctx, `SELECT by, text FROM messages WHERE id = ?1 AND project_id = ?2 AND by_kind = 'human' AND wish NOT IN ('look','note')
 			  AND (num = ?3 OR num IN (SELECT i.num FROM inputs i JOIN input_changes x ON x.input_id = i.id WHERE x.change_id = ?4))`, message, p.ID, c.num, c.id).Scan(&by, &words)

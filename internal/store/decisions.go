@@ -81,6 +81,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 // refs brings what a decision or an image is about into one form, and says what is not there.
 func (t *tx) refs(all []string) ([]string, error) {
 	out := []string{}
+	var bad Problems
 	for _, ref := range all {
 		name := strings.TrimSpace(ref)
 		if n, err := ParseRef(t.project, name); err == nil {
@@ -89,13 +90,15 @@ func (t *tx) refs(all []string) ([]string, error) {
 			  UNION SELECT 1 FROM findings WHERE project_id = ?1 AND num = ?2 UNION SELECT 1 FROM decisions WHERE project_id = ?1 AND num = ?2)`, t.project.ID, n).Scan(&there); err != nil {
 				return nil, err
 			} else if !there {
-				return nil, problem("There is no %s here.", ref)
+				bad = append(bad, fmt.Sprintf("There is no %s here.", ref))
+				continue
 			}
 			name = t.project.ref(n)
 		} else if _, err := t.feature(name); err != nil {
 			c, err := t.change(name)
 			if err != nil {
-				return nil, problem("%s is no feature, change, input or finding here.", ref)
+				bad = append(bad, ref+" is no feature, change, input or finding here.")
+				continue
 			}
 			name = t.project.ref(c.num)
 		}
@@ -103,16 +106,19 @@ func (t *tx) refs(all []string) ([]string, error) {
 			out = append(out, name)
 		}
 	}
+	if bad != nil {
+		return nil, bad
+	}
 	return out, nil
 }
 
 func (t *tx) onlyChanges(all []string) ([]string, error) {
+	found, err := t.changesOf(all)
+	if err != nil {
+		return nil, err
+	}
 	out := []string{}
-	for _, ref := range all {
-		c, err := t.change(ref)
-		if err != nil {
-			return nil, problem("%s is no change here.", ref)
-		}
+	for _, c := range found {
 		out = append(out, t.project.ref(c.num))
 	}
 	return out, nil

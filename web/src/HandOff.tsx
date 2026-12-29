@@ -11,7 +11,7 @@ import { Icon } from './ui/Icon'
 export function HandOff({ refs, inputs, onClose }: { refs: string[]; inputs?: boolean; onClose: () => void }) {
   const { project, status } = useHere()
   const [busy, setBusy] = useState(false)
-  const [made, setMade] = useState<{ ref: string; url: string }[]>()
+  const [made, setMade] = useState<{ ref: string; url: string; why?: string }[]>()
   const prompt = t(
     'Build these changes of the project “{project}” with the OpenTodo Factory tools: {refs}. Call start_work with them to say you begin and to get everything you need; report with report_work as you go (tasks, pull request, tests), and put each number in the title of its pull request.',
     { project: project.slug, refs: refs.join(', ') },
@@ -72,17 +72,23 @@ export function HandOff({ refs, inputs, onClose }: { refs: string[]; inputs?: bo
                         'Name the repository in the project’s settings and give the server a GitHub token to make issues from here.',
                       )}
                 </p>
-                {made?.map((m) => (
-                  <a
-                    key={m.ref}
-                    href={m.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="text-accent hover:underline"
-                  >
-                    {m.ref}: {m.url.replace('https://github.com/', '')}
-                  </a>
-                ))}
+                {made?.map((m) =>
+                  m.why ? (
+                    <p key={m.ref} className="text-warning">
+                      {m.why}
+                    </p>
+                  ) : (
+                    <a
+                      key={m.ref}
+                      href={m.url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="text-accent hover:underline"
+                    >
+                      {m.ref}: {m.url.replace('https://github.com/', '')}
+                    </a>
+                  ),
+                )}
                 {github && !made && (
                   <Button
                     size="sm"
@@ -92,7 +98,11 @@ export function HandOff({ refs, inputs, onClose }: { refs: string[]; inputs?: bo
                       setBusy(true)
                       setMade(
                         await run(() =>
-                          ask<{ ref: string; url: string }[]>('POST', `/projects/${project.slug}/issues`, { refs }),
+                          ask<{ ref: string; url: string; why?: string }[]>(
+                            'POST',
+                            `/projects/${project.slug}/issues`,
+                            { refs },
+                          ),
                         ),
                       )
                       setBusy(false)

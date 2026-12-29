@@ -132,6 +132,31 @@ func ParseRef(p *Project, ref string) (int64, error) {
 	return n, nil
 }
 
+// NoChange says what a ref is that names no change: something else, or nothing that is here.
+func (s *Store) NoChange(ctx context.Context, p *Project, ref string) (string, error) {
+	return noChange(ctx, s.rd, p, ref)
+}
+
+func noChange(ctx context.Context, q querier, p *Project, ref string) (string, error) {
+	ref = strings.TrimSpace(ref)
+	num, err := ParseRef(p, ref)
+	if err != nil {
+		num = -1
+	}
+	what, err := text(q.QueryRowContext(ctx, `SELECT coalesce(
+	  (SELECT iif(kind = 'idea', 'an idea', 'feedback') FROM inputs WHERE project_id = ?1 AND num = ?2),
+	  (SELECT 'a finding' FROM findings WHERE project_id = ?1 AND num = ?2),
+	  (SELECT 'a decision' FROM decisions WHERE project_id = ?1 AND num = ?2),
+	  (SELECT 'a feature' FROM features WHERE project_id = ?1 AND slug = ?3), '')`, p.ID, num, ref))
+	if err != nil {
+		return "", err
+	}
+	if what == "" {
+		return fmt.Sprintf("There is no %s here.", ref), nil
+	}
+	return fmt.Sprintf("%s is %s, no change: read it.", ref, what), nil
+}
+
 func (p *Project) ref(num int64) string { return p.Key + "-" + strconv.FormatInt(num, 10) }
 
 func (s *Store) changes(ctx context.Context, p *Project, where, order string, args ...any) ([]Change, error) {
@@ -328,6 +353,30 @@ func (t *tx) change(ref string) (row, error) {
 		Scan(&c.id, &c.num, &c.slug, &c.title, &c.stage, &c.words))
 }
 
+// changesOf finds changes by their refs, or names every one that is none.
+func (t *tx) changesOf(refs []string) ([]row, error) {
+	out := make([]row, 0, len(refs))
+	var bad Problems
+	for _, ref := range refs {
+		c, err := t.change(ref)
+		if err == ErrNotFound {
+			says, err := noChange(t.ctx, t, t.project, ref)
+			if err != nil {
+				return nil, err
+			}
+			bad = append(bad, says)
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	if bad != nil {
+		return nil, bad
+	}
+	return out, nil
+}
+
 // maxSummary keeps what a person decides from to a glance.
 const maxSummary = 280
 
@@ -519,12 +568,12 @@ func (s *Store) Move(ctx context.Context, who Actor, p *Project, refs []string, 
 		if stage != "" && !slices.Contains(Stages, stage) {
 			return problem("The stage is one of %s.", strings.Join(Stages, ", "))
 		}
-		moved := make([]row, 0, len(refs))
-		for _, ref := range refs {
-			c, err := t.change(ref)
-			if err != nil {
-				return problem("%s is no change here.", ref)
-			}
+		found, err := t.changesOf(refs)
+		if err != nil {
+			return err
+		}
+		moved := make([]row, 0, len(found))
+		for _, c := range found {
 			to := stage
 			if to == "" {
 				to = c.stage
@@ -729,9 +778,15 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 		var bad Problems
 		for _, ref := range refs {
 			c, err := t.change(ref)
-			if err != nil {
-				bad = append(bad, ref+" is no change here.")
+			if err == ErrNotFound {
+				says, err := noChange(ctx, t, p, ref)
+				if err != nil {
+					return err
+				}
+				bad = append(bad, says)
 				continue
+			} else if err != nil {
+				return err
 			}
 			if c.stage == Shipped || c.stage == Dropped {
 				bad = append(bad, fmt.Sprintf("%s is %s.", ref, c.stage))
@@ -804,10 +859,11 @@ type Report struct {
 // Report keeps the progress of a change.
 func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent string, r Report) error {
 	return s.write(ctx, who, p, func(t *tx) error {
-		c, err := t.change(ref)
+		found, err := t.changesOf([]string{ref})
 		if err != nil {
 			return err
 		}
+		c := found[0]
 		if err := t.exec("UPDATE runs SET beat_at = ?, note = CASE WHEN ? = '' THEN note ELSE ? END WHERE change_id = ? AND ended_at = 0", t.now, r.Note, r.Note, c.id); err != nil {
 			return err
 		}
