@@ -285,7 +285,7 @@ function Way({ pass: c, inputs }: { pass: Pass; inputs: Input[] }) {
   const tested = c.quality.passing + c.quality.failing > 0
   const few = 6
   return (
-    <ol className="max-w-4xl">
+    <ol>
       <Step icon="message-square" hue="cyan" title={t('Came in')} state="done" at={mine[0]?.created ?? c.created}>
         {mine.map((i) => (
           <Said key={i.ref} input={i} link />

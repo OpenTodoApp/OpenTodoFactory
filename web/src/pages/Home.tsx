@@ -39,7 +39,7 @@ function List({
   const [open, setOpen] = useState(false)
   if (!all.length) return null
   return (
-    <section>
+    <section className="-mx-3">
       <header className="mb-1 flex min-h-7 flex-wrap items-center gap-x-2 px-3 text-body text-muted">
         <h2 className="font-semibold whitespace-nowrap text-strong">{name}</h2>
         <Num n={all.length} />
@@ -301,7 +301,7 @@ export default function HomePage() {
           </Link>
         </Empty>
       ) : (
-        <div className="mx-auto grid max-w-4xl min-w-0 grid-cols-1 gap-8">
+        <div className="grid min-w-0 grid-cols-1 gap-8">
           <BranchClosed />
           <header>
             <h1 className="text-display text-strong max-sm:text-h1">

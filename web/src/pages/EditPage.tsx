@@ -227,7 +227,7 @@ function Form({ c, feature }: { c?: FullChange; feature: string }) {
             </button>
           ))}
         </nav>
-        <div className="grid min-w-0 max-w-4xl grid-cols-1 gap-5">
+        <div className="grid min-w-0 grid-cols-1 gap-5">
           {error && (
             <Notice tone="danger">
               <span className="whitespace-pre-line">{error}</span>
