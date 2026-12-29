@@ -73,7 +73,7 @@ export default function HomePage() {
         <Waiting error={open.error ?? ready.error} />
       </Page>
     )
-  const live = open.data.filter((c) => c.work || (c.stage === 'review' && need(c) === 'agents'))
+  const live = open.data.filter((c) => c.work || (c.stage === 'review' && ['agents', 'unclear'].includes(need(c))))
   const next = ready.data.ready
   const now = Date.now() / 1000
   const week = (out ?? []).filter((c) => now - c.shipped < 7 * DAY).toSorted((a, b) => b.shipped - a.shipped)

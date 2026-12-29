@@ -633,11 +633,14 @@ func TestAPersonAnswersTheirTask(t *testing.T) {
 	if err := s.Move(ctx, ada, p, []string{ref}, Building, ""); err != nil {
 		t.Fatal(err)
 	}
-	const mine, other = "- [ ] 1.1 @person Try it on an iPhone. Expect: it rings.", "- [ ] 1.2 Device run on TestFlight."
-	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: ptr(mine + "\n" + other + "\n- [ ] 1.3 Write the docs."), Stage: Review}); err != nil {
+	const mine, other = "- [ ] 1.1 @person Try it on an iPhone. Expect: it rings.", "- [ ] 1.2 @person Try it on a watch. Expect: it buzzes."
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: ptr(mine + "\n- [ ] 1.2 Device run on TestFlight."), Stage: Review}); err == nil || !strings.Contains(err.Error(), "no steps") || !strings.Contains(err.Error(), "whose it is") {
+		t.Fatal("asks a person what they cannot act on: ", err)
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: ptr(mine + "\n  1. Wait.\n" + other + "\n  1. Wait.\n- [ ] 1.3 Write the docs."), Stage: Review}); err != nil {
 		t.Fatal(err)
 	}
-	if c, _ := s.Change(ctx, p, ref); len(c.Asks) != 2 || c.Asks[0].Expect != "it rings." || !c.Asks[1].Guess {
+	if c, _ := s.Change(ctx, p, ref); len(c.Asks) != 2 || c.Asks[0].Expect != "it rings." || len(c.Unclear) != 0 {
 		t.Fatalf("%+v", c.Asks)
 	}
 	if err := s.Answer(ctx, ada, p, ref, Answer{Line: mine}); err == nil {
@@ -646,18 +649,32 @@ func TestAPersonAnswersTheirTask(t *testing.T) {
 	if err := s.Answer(ctx, ada, p, ref, Answer{Line: mine, Text: "it is\nsilent"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Answer(ctx, ada, p, ref, Answer{Line: other, Works: true}); err != nil {
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: other, Cant: true, Text: "no watch"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Answer(ctx, ada, p, ref, Answer{Line: other, Works: true}); err == nil {
 		t.Fatal("answered twice")
 	}
 	c, _ := s.Change(ctx, p, ref)
-	if want := "- [ ] 1.1 @agent Try it on an iPhone. Expect: it rings.\n  - Found wrong by Ada: it is silent\n- [x] 1.2 Device run on TestFlight.\n- [ ] 1.3 Write the docs."; c.TaskList != want || len(c.Asks) != 0 {
+	if want := "- [ ] 1.1 @agent Try it on an iPhone. Expect: it rings.\n  1. Wait.\n  - Found wrong by Ada: it is silent\n- [ ] 1.2 @agent Try it on a watch. Expect: it buzzes.\n  1. Wait.\n  - Ada cannot try this (no watch). Check it another way, or leave it out and say so in the note.\n- [ ] 1.3 Write the docs."; c.TaskList != want || len(c.Asks) != 0 {
 		t.Fatalf("%s\n%+v", c.TaskList, c.Asks)
 	}
 	if said, _ := s.Inputs(ctx, p.ID, InputFilter{State: "new"}); len(said) != 1 {
 		t.Fatalf("%+v", said)
+	}
+	// Merged already: the last answer closes it.
+	last := "- [x] 1.1 Build it.\n" + mine + "\n  1. Wait."
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: &last, Links: []Link{{Kind: "pr", URL: "https://github.com/a/b/pull/1", State: "merged"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, ref); c.Stage != Review {
+		t.Fatal("moved with something still to try: ", c.Stage)
+	}
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: mine, Works: true}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, ref); c.Stage != Shipped {
+		t.Fatal("nothing left, and still ", c.Stage)
 	}
 }
 

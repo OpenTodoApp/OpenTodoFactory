@@ -120,8 +120,13 @@ export function Standing({ of: c }: { of: Change }) {
       n === 'look'
         ? t('built, its pull request waits for you')
         : n === 'agents'
-          ? many('the agents have one task left|the agents have {n} tasks left', theirs(c))
-          : t('built, nothing left to do'),
+          ? many(
+              'nothing for you, one task left for the agents|nothing for you, {n} tasks left for the agents',
+              theirs(c),
+            )
+          : n === 'unclear'
+            ? t('the steps for its tries are missing')
+            : t('built, nothing left to do'),
     release: t('ready, waits for the release'),
     dropped: t('dropped'),
   }[c.stage]

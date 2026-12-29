@@ -142,6 +142,9 @@ func ChangeLine(c store.Change) string {
 		}
 		more = append(more, "a person has to do: "+strings.Join(names, ", "))
 	}
+	if n := len(c.Unclear); n > 0 && c.Stage != store.Proposed && c.Stage != store.Backlog && c.Stage != store.Next {
+		more = append(more, fmt.Sprintf("%d of its tasks may need a person and do not say what to do", n))
+	}
 	if c.Work != nil {
 		by := "with " + c.Work.Who
 		if c.Work.Quiet {
@@ -431,7 +434,7 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Put the ref (such as %s) in the pull request's title. That links it by itself.
 - Every scenario below is a test to write. Report it with its place in the code ("path::name") and its state.
 - Report the stage "review" when the pull request is open, "release" when it is merged and waits to go out, "shipped" when people have it: that makes these requirements part of the features. Say in "try" what a person still has to try then, such as "on an iPhone".
-- An open task that only a person can do, such as a try on a real phone, has @person after its number: “- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: the task is in the Inbox.” Put each step on an indented line under it. They see it at the top of the change with buttons to answer, so write it in plain words for someone who never saw the code. Every other open task is an agent's. A task a person found wrong comes back with @agent and what they saw; give it back with @person once it is fixed.
+- An open task that only a person can do, such as a try on a real phone, has @person after its number: “- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: the task is in the Inbox.” Put each step on an indented line under it: what to open, press or say. “Expect” is something they can see, never that a build or a test passes. They see it at the top of the change with buttons to answer, so write it in plain words for someone who never saw the code: no code, no file names. Without steps, or with code in it, nobody is asked, and report_work refuses the stage review. Every other open task is an agent's. A task a person found wrong comes back with @agent and what they saw; give it back with @person once it is fixed. One they cannot try, without the device for it, comes back too: check it another way, or leave it out and say so.
 - Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0])

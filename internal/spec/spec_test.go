@@ -62,11 +62,23 @@ func TestAsksArePeoplesTasks(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("%+v", got)
 	}
-	if a := got[0]; a.Number != "1.2" || a.Text != "Lock the phone and ask Siri." || a.Expect != "the task is there." || len(a.Steps) != 2 || a.Steps[0] != "Lock it." || a.Guess {
+	if a := got[0]; a.Number != "1.2" || a.Text != "Lock the phone and ask Siri." || a.Expect != "the task is there." || len(a.Steps) != 2 || a.Steps[0] != "Lock it." || a.Lacks != "" {
 		t.Errorf("%+v", a)
 	}
-	if a := got[1]; a.Number != "1.4" || !a.Guess {
+	if a := got[1]; a.Number != "1.4" || a.Lacks == "" {
 		t.Errorf("%+v", a)
+	}
+	for line, clear := range map[string]bool{
+		"Open the app on the watch. Expect: a list.\n  1. Raise your wrist.":                             true,
+		"Open the app on the watch. Expect: a list.":                                                     false,
+		"Open the app on the watch.\n  1. Raise your wrist.":                                             false,
+		"Open the app on the watch. Expect: `make ios` builds.\n  1. Raise your wrist.":                  false,
+		"Try it (all three ways). Write it in mobile/README.md. Expect: a list.\n  1. Raise your wrist.": false,
+		"Try it (on iOS 19.2) at open-todo.app/today. Expect: a list.\n  1. Raise your wrist.":           true,
+	} {
+		if a := Asks("- [ ] 1 @person " + line); len(a) != 1 || (a[0].Lacks == "") != clear {
+			t.Errorf("%s: %+v", line, a)
+		}
 	}
 	if h := Hand(got[0].Line, "agent"); h != "- [ ] 1.2 @agent Lock the phone and ask Siri. Expect: the task is there." {
 		t.Error(h)

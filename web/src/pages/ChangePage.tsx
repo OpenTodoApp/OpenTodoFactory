@@ -32,7 +32,7 @@ import { plain } from '../plain'
 import { go, Link, usePlace } from '../router'
 import { Clamp, Reader, Tasks } from '../Reading'
 import { Latest, TraceView } from '../Trace'
-import { Yours } from '../Yours'
+import { Known, Yours } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
@@ -208,18 +208,7 @@ export default function ChangePage({ name }: { name: string }) {
             {asked.map((d) => (
               <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
             ))}
-            <Yours
-              c={c}
-              others={active?.filter(
-                (x) =>
-                  x.ref !== c.ref &&
-                  !x.left &&
-                  ['next', 'building', 'review', 'release'].includes(x.stage) &&
-                  x.features.some((f) => c.features.includes(f)),
-              )}
-              hand={() => setOpen('hand')}
-              release={() => setOpen('release')}
-            />
+            <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
             {c.work && <AtWork change={c} title={false} />}
             <Comment by={c.by} kind={c.byKind} at={c.created}>
               {(c.summary || c.gist) && (
@@ -238,6 +227,16 @@ export default function ChangePage({ name }: { name: string }) {
             </Comment>
             <Noticed c={c} all={here + '?tab=requirements'} />
             <Shots c={c} />
+            <Known
+              c={c}
+              others={active?.filter(
+                (x) =>
+                  x.ref !== c.ref &&
+                  !x.left &&
+                  ['next', 'building', 'review', 'release'].includes(x.stage) &&
+                  x.features.some((f) => c.features.includes(f)),
+              )}
+            />
             {decided.length > 0 && (
               <section className="panel overflow-hidden">
                 <header className="panel-head font-semibold text-strong">{t('What was chosen')}</header>

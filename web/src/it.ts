@@ -820,4 +820,48 @@ export const it: Record<string, string> = {
   'What you had not saved is back.': 'Ecco di nuovo quello che non avevi salvato.',
   'Write as': 'Scrivi in',
   'Write here…': 'Scrivi qui…',
+  'I can’t try this': 'Non posso provarlo',
+  'Without the device for it, say. The agents look for another way.':
+    'Per esempio se non hai il dispositivo. Gli agenti cercano un altro modo.',
+  'The agents look for another way to check it.': 'Gli agenti cercano un altro modo per verificarlo.',
+  'What do you lack for it? (optional)': 'Che cosa ti manca per provarlo? (facoltativo)',
+  'cannot try it': 'non può provarlo',
+  'the steps for its tries are missing': 'mancano i passi per provarla',
+  'Other changes touch the same features': 'Altre modifiche toccano le stesse funzionalità',
+  'Whoever builds them has to mind this one:': 'Chi le costruisce deve tener conto di questa:',
+  'No automatic test is linked yet': 'Nessun test automatico collegato, per ora',
+  'The agents name the tests of its {n} behaviours as they build it.':
+    'Gli agenti indicano i test dei suoi {n} comportamenti mentre la costruiscono.',
+  'Everything is built. What is left may need a try by you, but the steps are not written yet.':
+    'È tutto costruito. Quello che resta forse dovrai provarlo tu, ma i passi non sono ancora scritti.',
+  'One try may need you, but its steps are not written yet.|{n} tries may need you, but their steps are not written yet.':
+    'Una prova forse tocca a te, ma i passi non sono ancora scritti.|{n} prove forse toccano a te, ma i passi non sono ancora scritti.',
+  'Claude can write them: paste it the request.': 'Può scriverli Claude: incollagli la richiesta.',
+  'Copied. Paste it to Claude.': 'Copiata. Incollala a Claude.',
+  'Copy the request': 'Copia la richiesta',
+  'Good to know': 'Buono a sapersi',
+  'Nothing here waits for you': 'Qui niente aspetta te',
+  'Nothing for you to do: {name} is on it': 'Niente da fare per te: se ne occupa {name}',
+  'Nothing to try or decide: the agents have one task left|Nothing to try or decide: the agents have {n} tasks left':
+    'Niente da provare o decidere: agli agenti resta un’attività|Niente da provare o decidere: agli agenti restano {n} attività',
+  'You are asked here when you are needed.': 'Quando servi tu, lo trovi scritto qui.',
+  'Nobody is on it now, and no agent starts by itself. Hand it over when you want it finished.':
+    'Ora non se ne occupa nessuno, e nessun agente parte da solo. Affidala quando vuoi che sia finita.',
+  'Done: people have it': 'Fatto: le persone ce l’hanno',
+  'Since {date}. Nothing is left to do.': 'Dal {date}. Non resta niente da fare.',
+  'say yes': 'dire di sì',
+  'build it': 'costruirla',
+  'try one thing|try {n} things': 'provare una cosa|provare {n} cose',
+  'merge the pull request': 'unire la pull request',
+  'finish one task|finish {n} tasks': 'finire un’attività|finire {n} attività',
+  'write the steps to try': 'scrivere i passi per provarla',
+  'try it': 'provarla',
+  'try it, if there is something to try': 'provarla, se c’è qualcosa da provare',
+  'it closes by itself': 'si chiude da sola',
+  'mark it as released': 'segnarla come rilasciata',
+  'The way to the end': 'La strada fino alla fine',
+  'You:': 'Tu:',
+  'Agents:': 'Agenti:',
+  'nothing for you, one task left for the agents|nothing for you, {n} tasks left for the agents':
+    'niente per te, agli agenti resta un’attività|niente per te, agli agenti restano {n} attività',
 }

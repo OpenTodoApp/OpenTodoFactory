@@ -154,8 +154,8 @@ export interface Ask {
   text: string
   expect: string
   steps: string[]
-  /** It does not say whose it is, and reads as if no agent could do it. */
-  guess: boolean
+  /** What keeps a person from acting on it. */
+  lacks?: string
   /** The line of the checklist, which names it in an answer. */
   line: string
 }
@@ -185,6 +185,8 @@ export interface Change {
   trial: string
   /** Its open tasks that only a person can do. */
   asks?: Ask[]
+  /** Tasks that seem to be a person’s but do not tell them what to do: nobody is asked them. */
+  unclear?: Ask[]
   /** What changes for who uses the product, in plain words. */
   summary: string
   /** The first words of why. */

@@ -64,6 +64,8 @@ type Change struct {
 	Trial string `json:"trial"`
 	// Asks are its open tasks that only a person can do.
 	Asks []spec.Ask `json:"asks,omitempty"`
+	// Unclear are those that seem to be a person's, but do not tell them what to do. Nobody is asked them.
+	Unclear []spec.Ask `json:"unclear,omitempty"`
 	// Summary is what changes for who uses the product, in a sentence or two of plain words.
 	Summary string `json:"summary"`
 	// Gist is the first words of why, for whoever has to say yes without reading it all.
@@ -136,8 +138,12 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
-		if c.Asks = spec.Asks(tasks); c.Stage == Shipped || c.Stage == Dropped {
-			c.Asks = slices.DeleteFunc(c.Asks, func(a spec.Ask) bool { return a.Guess }) // what is over is not guessed at
+		for _, a := range spec.Asks(tasks) {
+			if a.Lacks == "" {
+				c.Asks = append(c.Asks, a)
+			} else if c.Stage != Shipped && c.Stage != Dropped { // what is over is not guessed at
+				c.Unclear = append(c.Unclear, a)
+			}
 		}
 		c.Gist = gist(c.Gist)
 		c.Features, c.Waits = split(features), split(waits)
@@ -718,6 +724,10 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 		if err := t.exec("UPDATE runs SET beat_at = ?, note = CASE WHEN ? = '' THEN note ELSE ? END WHERE change_id = ? AND ended_at = 0", t.now, r.Note, r.Note, c.id); err != nil {
 			return err
 		}
+		was, err := text(t.QueryRowContext(ctx, "SELECT tasks FROM changes WHERE id = ?", c.id))
+		if err != nil {
+			return err
+		}
 		if r.Tasks != nil {
 			if err := t.editChange(&c, ChangeEdit{Tasks: r.Tasks}); err != nil {
 				return err
@@ -748,10 +758,53 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 			if !slices.Contains(Stages, r.Stage) {
 				return problem("The stage is one of %s.", strings.Join(Stages, ", "))
 			}
+			if r.Stage == Review || r.Stage == Release {
+				if err := t.clear(c.id, p.ref(c.num)); err != nil {
+					return err
+				}
+			}
 			return t.moveTo(&c, r.Stage, r.Note)
 		}
-		return nil
+		return t.finished(&c, was)
 	})
+}
+
+// finished moves a change on when its last task was done just now and its pull request is merged already: a merge alone
+// does not, while there is something to do or to try.
+func (t *tx) finished(c *row, was string) error {
+	if t.project.AfterMerge == "stay" || c.stage != Building && c.stage != Review {
+		return nil
+	}
+	var now string
+	var open, merged int
+	if err := t.QueryRowContext(t.ctx, `SELECT tasks, (SELECT count(*) FROM links WHERE change_id = c.id AND kind = 'pr' AND state = 'open'),
+	  (SELECT count(*) FROM links WHERE change_id = c.id AND kind = 'pr' AND state = 'merged') FROM changes c WHERE id = ?`, c.id).Scan(&now, &open, &merged); err != nil {
+		return err
+	}
+	before, all := spec.Tasks(was)
+	done, tasks := spec.Tasks(now)
+	if before == all || done < tasks || open > 0 || merged == 0 {
+		return nil
+	}
+	return t.moveTo(c, t.project.AfterMerge, "")
+}
+
+// clear refuses a change whose tasks would ask a person for something they could not act on.
+func (t *tx) clear(id int64, ref string) error {
+	tasks, err := text(t.QueryRowContext(t.ctx, "SELECT tasks FROM changes WHERE id = ?", id))
+	if err != nil {
+		return err
+	}
+	bad := ""
+	for _, a := range spec.Asks(tasks) {
+		if a.Lacks != "" {
+			bad += "\n\n" + strings.TrimSpace(a.Line) + "\nWhat is wrong: " + a.Lacks + "."
+		}
+	}
+	if bad == "" {
+		return nil
+	}
+	return problem("Nothing was saved. %s would ask a person for something they cannot act on:%s\n\nIf an agent can check it, do so, or put @agent after the number. Otherwise write it for someone who never saw the code, and send the whole checklist in “tasks”:\n\n- [ ] 2.3 @person Add a task by voice with the iPhone locked. Expect: the task is in the Inbox, due on Monday.\n  1. Lock the iPhone.\n  2. Say “Hey Siri, add a task in OpenTodo”, then “rotate tires on Monday”.\n  3. Open OpenTodo and look at the Inbox.", ref, bad)
 }
 
 var linkKinds = []string{"issue", "pr", "commit", "branch", "url"}

@@ -3,11 +3,11 @@
 import { useState, type ReactNode } from 'react'
 import { ask, type Ask, type Change, type FullChange } from './api'
 import { Answers, useMake } from './Decide'
-import { many, t } from './i18n'
+import { many, t, when } from './i18n'
 import { TONE, type Check } from './List'
 import { inline } from './md'
-import { need, openPull, theirs } from './need'
-import { run, TextArea, useHere } from './parts'
+import { need, openPull, theirs, type Need } from './need'
+import { copy, run, TextArea, useHere } from './parts'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
@@ -17,6 +17,7 @@ import { Icon, type IconName } from './ui/Icon'
 function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
   const { project, edit } = useHere()
   const [wrong, setWrong] = useState<string>()
+  const [cant, setCant] = useState(false)
   const [busy, setBusy] = useState(false)
   const answer = async (body: object, said: string) => {
     setBusy(true)
@@ -45,11 +46,6 @@ function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
             </span>
           </p>
         )}
-        {a.guess && (
-          <p className="mt-2 text-meta text-muted">
-            {t('The agents did not say whose this is. It reads as if only a person could do it.')}
-          </p>
-        )}
         {edit &&
           (wrong === undefined ? (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -57,18 +53,18 @@ function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
                 <Icon name="check" />
                 {t('It works')}
               </Button>
-              <Button disabled={busy} onClick={() => setWrong('')}>
+              <Button disabled={busy} onClick={() => (setCant(false), setWrong(''))}>
                 <Icon name="triangle-alert" />
                 {t('Something is wrong')}
               </Button>
               <Button
                 variant="ghost"
                 disabled={busy}
-                data-tip={t('It moves to what the agents still have to do.')}
-                onClick={() => answer({ agent: true }, t('It is the agents’ now.'))}
+                data-tip={t('Without the device for it, say. The agents look for another way.')}
+                onClick={() => (setCant(true), setWrong(''))}
               >
-                <Icon name="bot" />
-                {t('This is for an agent')}
+                <Icon name="circle-slash" />
+                {t('I can’t try this')}
               </Button>
             </div>
           ) : (
@@ -76,18 +72,20 @@ function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
               className="mt-3 grid max-w-3xl gap-3"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (wrong.trim()) void answer({ text: wrong }, t('The agents know, and give it back once it is fixed.'))
+                if (cant) void answer({ cant, text: wrong }, t('The agents look for another way to check it.'))
+                else if (wrong.trim())
+                  void answer({ text: wrong }, t('The agents know, and give it back once it is fixed.'))
               }}
             >
               <TextArea
-                label={t('What did you see?')}
+                label={cant ? t('What do you lack for it? (optional)') : t('What did you see?')}
                 autoFocus
                 rows={3}
                 value={wrong}
                 onChange={(e) => setWrong(e.target.value)}
               />
               <div className="flex gap-2">
-                <Button type="submit" variant="primary" disabled={!wrong.trim() || busy}>
+                <Button type="submit" variant="primary" disabled={(!cant && !wrong.trim()) || busy}>
                   {t('Send')}
                 </Button>
                 <Button variant="ghost" onClick={() => setWrong(undefined)}>
@@ -101,86 +99,28 @@ function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
   )
 }
 
-/** The open tasks that are not the person's, each up to how it is checked. */
+/** The open tasks that are the agents', each up to how it is checked. */
 const agentTasks = (c: FullChange) =>
   c.taskList
     .split('\n')
-    .filter((l) => /^\s*[-*]\s+\[ \]\s/.test(l) && !c.asks?.some((a) => a.line === l))
+    .filter((l) => /^\s*[-*]\s+\[ \]\s/.test(l) && ![...(c.asks ?? []), ...(c.unclear ?? [])].some((a) => a.line === l))
     .map((l) =>
       l
         .replace(/^\s*[-*]\s+\[ \]\s+(\d+(\.\d+)*\.?\s+)?(@agent\b:?\s*)?/i, '')
         .replace(/\s*\b(Verif(y|ied)|Expect)\b[\s\S]*$/, ''),
     )
 
-export function Yours({
-  c,
-  others = [],
-  hand,
-  release,
-}: {
-  c: FullChange
-  others?: Change[]
-  hand: () => void
-  release: () => void
-}) {
-  const { project, edit } = useHere()
+export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; release: () => void }) {
+  const { edit } = useHere()
+  const link = useRefLink()
   const make = useMake()
   const now = need(c)
   if (c.stage === 'dropped') return null
-  const link = (ref: string) => (
-    <Link key={ref} href={`/${project.slug}/changes/${ref}`} className="text-accent hover:underline">
-      {ref}
-    </Link>
-  )
   const pr = openPull(c)
-  const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
-  const q = c.quality
   const early = c.stage === 'proposed' || c.stage === 'next' || c.stage === 'backlog'
   const over = c.stage === 'shipped'
   const asks = early ? [] : (c.asks ?? [])
   const rest = early || over ? [] : agentTasks(c)
-  const checks: (Check | false)[] = [
-    c.waits.length > 0 && {
-      tone: 'warn',
-      title: t('It waits for something else'),
-      said: (
-        <span className="flex flex-wrap gap-x-2">
-          {t('These have to go out first:')} {c.waits.map(link)}
-        </span>
-      ),
-    },
-    !over &&
-      others.length > 0 && {
-        tone: 'warn',
-        title: t('Other work touches the same features'),
-        said: (
-          <span className="flex flex-wrap gap-x-2">
-            {others.slice(0, 5).map((x) => link(x.ref))}
-            {others.length > 5 && t('and {n} more', { n: others.length - 5 })}
-          </span>
-        ),
-      },
-    !early &&
-      (pr
-        ? { tone: 'open', title: t('A pull request is open'), said: pr.title }
-        : merged
-          ? { tone: 'good', title: t('Its pull request is merged') }
-          : c.stage === 'review' && { tone: 'warn', title: t('No pull request is known') }),
-    q.failing > 0
-      ? { tone: 'bad', title: t('{n} of {all} checks fail', { n: q.failing, all: q.scenarios }) }
-      : q.passing > 0
-        ? {
-            tone: q.passing === q.scenarios ? 'good' : 'open',
-            title: t('{passing} of {all} checks pass.', { passing: q.passing, all: q.scenarios }),
-          }
-        : q.planned > 0
-          ? {
-              tone: early ? 'good' : 'open',
-              title: t('{n} of {all} behaviours have a test planned', { n: q.planned, all: q.scenarios }),
-              said: early ? undefined : t('None has run yet.'),
-            }
-          : !over && q.scenarios > 0 && { tone: 'warn', title: t('No check is planned') },
-  ]
   const start = (
     <Button variant="primary" onClick={hand}>
       <Icon name="play" />
@@ -264,20 +204,37 @@ export function Yours({
     wait: {
       ...nothing,
       title: t('Nothing for now'),
-      said: t('It can be built once what it waits for is out.'),
+      said: (
+        <span className="flex flex-wrap gap-x-2">
+          {t('These have to go out first:')} {c.waits.map(link)}
+        </span>
+      ),
     },
     agents: {
       ...nothing,
-      title: t('Nothing for now'),
-      said: c.work
-        ? t('{name} is on it. You are asked here when you are needed.', { name: c.work.who })
+      title: c.work
+        ? t('Nothing for you to do: {name} is on it', { name: c.work.who })
         : many(
-            'It is up to the agents: one task is open, and nobody is on it.|It is up to the agents: {n} tasks are open, and nobody is on them.',
+            'Nothing to try or decide: the agents have one task left|Nothing to try or decide: the agents have {n} tasks left',
             left,
           ),
+      said: c.work
+        ? t('You are asked here when you are needed.')
+        : t('Nobody is on it now, and no agent starts by itself. Hand it over when you want it finished.'),
       foot: c.work ? undefined : start,
     },
-    nothing: { ...nothing, title: t('Nothing. It is out'), said: t('What people make of it becomes the next idea.') },
+    unclear: {
+      ...nothing,
+      title: t('Nothing for now'),
+      said: t('Everything is built. What is left may need a try by you, but the steps are not written yet.'),
+    },
+    nothing: {
+      ...nothing,
+      title: t('Done: people have it'),
+      said: c.shipped
+        ? t('Since {date}. Nothing is left to do.', { date: when(c.shipped) })
+        : t('Nothing is left to do.'),
+    },
   }
   const say = says[now]
   return (
@@ -300,6 +257,8 @@ export function Yours({
         </ol>
       )}
       {say.foot && (edit || now === 'look') && <div className="border-t border-soft px-4 py-3">{say.foot}</div>}
+      <Path c={c} now={now} />
+      {!early && !over && c.unclear?.length ? <Unclear c={c} all={c.unclear} /> : null}
       {rest.length > 0 && (
         <details className="group border-t border-default bg-raised">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 text-body text-muted hover:text-default">
@@ -318,22 +277,173 @@ export function Yours({
           </ul>
         </details>
       )}
-      {checks.some(Boolean) && (
-        <ul className="grid gap-x-6 border-t border-default bg-raised px-4 py-1.5 sm:grid-cols-2">
-          {checks.map(
-            (x, n) =>
-              x && (
-                <li key={n} className="flex gap-2.5 py-1.5">
-                  <Icon name={TONE[x.tone][0]} className={`mt-px ${TONE[x.tone][1]}`} />
-                  <div className="min-w-0 text-meta">
-                    <p className="text-default">{x.title}</p>
-                    {x.said && <div className="text-muted wrap-anywhere">{x.said}</div>}
-                  </div>
-                </li>
-              ),
-          )}
-        </ul>
-      )}
     </section>
+  )
+}
+
+function useRefLink() {
+  const { project } = useHere()
+  return (ref: string) => (
+    <Link key={ref} href={`/${project.slug}/changes/${ref}`} className="text-accent hover:underline">
+      {ref}
+    </Link>
+  )
+}
+
+/** Tasks that may be a person's and do not say what to do: they are not asked, the agents have to write them first. */
+function Unclear({ c, all }: { c: FullChange; all: Ask[] }) {
+  const { project } = useHere()
+  // Written for the agent it is pasted to, so not translated.
+  const wish = `In OpenTodo Factory, project ${project.slug}, change ${c.ref}: these open tasks seem to need a person, but do not tell them what to do.
+
+${all.map((a) => `${a.line.trim()}\n  (${a.lacks})`).join('\n')}
+
+For each: if you can check it yourself, do so, or mark it @agent. Otherwise rewrite it with @person for someone who never saw the code: what to try in one sentence, “Expect:” with what they will see, and the steps on indented lines. No code and no file names. Send the whole checklist with report_work.`
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-soft px-4 py-3">
+      <Icon name="pencil" className="text-muted" />
+      <p className="min-w-0 flex-1 basis-72 text-body text-default">
+        {many(
+          'One try may need you, but its steps are not written yet.|{n} tries may need you, but their steps are not written yet.',
+          all.length,
+        )}{' '}
+        <span className="text-muted">{t('Claude can write them: paste it the request.')}</span>
+      </p>
+      <Button size="sm" onClick={() => void copy(wish, t('Copied. Paste it to Claude.'))}>
+        <Icon name="copy" />
+        {t('Copy the request')}
+      </Button>
+    </div>
+  )
+}
+
+/** What else is known of it: nothing here waits for the person. */
+export function Known({ c, others = [] }: { c: FullChange; others?: Change[] }) {
+  const link = useRefLink()
+  if (c.stage === 'dropped') return null
+  const pr = openPull(c)
+  const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
+  const q = c.quality
+  const early = c.stage === 'proposed' || c.stage === 'next' || c.stage === 'backlog'
+  const over = c.stage === 'shipped'
+  const checks: (Check | false)[] = [
+    c.waits.length > 0 && {
+      tone: 'warn',
+      title: t('It waits for something else'),
+      said: (
+        <span className="flex flex-wrap gap-x-2">
+          {t('These have to go out first:')} {c.waits.map(link)}
+        </span>
+      ),
+    },
+    !over &&
+      others.length > 0 && {
+        tone: 'open',
+        title: t('Other changes touch the same features'),
+        said: (
+          <span className="flex flex-wrap gap-x-2">
+            {t('Whoever builds them has to mind this one:')} {others.slice(0, 5).map((x) => link(x.ref))}
+            {others.length > 5 && t('and {n} more', { n: others.length - 5 })}
+          </span>
+        ),
+      },
+    !early &&
+      (pr
+        ? { tone: 'open', title: t('A pull request is open'), said: pr.title }
+        : merged
+          ? { tone: 'good', title: t('Its pull request is merged') }
+          : c.stage === 'review' && { tone: 'warn', title: t('No pull request is known') }),
+    q.failing > 0
+      ? { tone: 'bad', title: t('{n} of {all} checks fail', { n: q.failing, all: q.scenarios }) }
+      : q.passing > 0
+        ? {
+            tone: q.passing === q.scenarios ? 'good' : 'open',
+            title: t('{passing} of {all} checks pass.', { passing: q.passing, all: q.scenarios }),
+          }
+        : q.planned > 0
+          ? {
+              tone: early ? 'good' : 'open',
+              title: t('{n} of {all} behaviours have a test planned', { n: q.planned, all: q.scenarios }),
+              said: early ? undefined : t('None has run yet.'),
+            }
+          : !over &&
+            q.scenarios > 0 && {
+              tone: 'open',
+              title: t('No automatic test is linked yet'),
+              said: t('The agents name the tests of its {n} behaviours as they build it.', { n: q.scenarios }),
+            },
+  ]
+  if (!checks.some(Boolean)) return null
+  return (
+    <section className="panel overflow-hidden">
+      <header className="panel-head">
+        <span className="font-semibold text-strong">{t('Good to know')}</span>
+        <span className="text-muted">{t('Nothing here waits for you')}</span>
+      </header>
+      <ul>
+        {checks.map(
+          (x, n) =>
+            x && (
+              <li key={n} className="flex gap-2.5 border-t border-soft px-4 py-2.5 first:border-0">
+                <Icon name={TONE[x.tone][0]} className={`mt-[3px] ${TONE[x.tone][1]}`} />
+                <div className="min-w-0 text-body">
+                  <p className="text-default">{x.title}</p>
+                  {x.said && <div className="text-meta text-muted wrap-anywhere">{x.said}</div>}
+                </div>
+              </li>
+            ),
+        )}
+      </ul>
+    </section>
+  )
+}
+
+/** The way to the end, from where it stands: whose each step is, and what comes after. */
+function Path({ c, now }: { c: FullChange; now: Need }) {
+  const { project } = useHere()
+  if (c.stage === 'shipped') return null
+  const built = c.stage === 'review' || c.stage === 'release'
+  const left = theirs(c)
+  const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
+  const pr = openPull(c)
+  const steps: { you?: boolean; what: string; now?: boolean }[] = [
+    { you: true, what: t('say yes'), now: now === 'decide' },
+  ]
+  steps.push({ what: t('build it'), now: !built && now !== 'decide' })
+  if (built) {
+    if (c.asks?.length)
+      steps.push({ you: true, what: many('try one thing|try {n} things', c.asks.length), now: now === 'try' })
+    if (pr) steps.push({ you: true, what: t('merge the pull request'), now: now === 'look' })
+    const unclear = c.unclear?.length ?? 0
+    if (left) steps.push({ what: many('finish one task|finish {n} tasks', left + unclear), now: now === 'agents' })
+    else if (unclear) steps.push({ what: t('write the steps to try'), now: now === 'unclear' })
+    if (unclear) steps.push({ you: true, what: t('try it') })
+  } else steps.push({ you: true, what: t('try it, if there is something to try') })
+  // With the last task it goes where the project sends what is merged.
+  const itself = project.afterMerge === 'shipped' && (merged || pr || !built) && now !== 'release'
+  steps.push(
+    itself ? { what: t('it closes by itself') } : { you: true, what: t('mark it as released'), now: now === 'release' },
+  )
+  const at = steps.findIndex((s) => s.now)
+  return (
+    <ol
+      aria-label={t('The way to the end')}
+      className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-t border-soft px-4 py-2.5 text-meta"
+    >
+      {steps.map((s, n) => (
+        <li key={n} aria-current={n === at ? 'step' : undefined} className="flex items-center gap-1">
+          {n > 0 && <Icon name="chevron-right" size="xs" className="text-faint" />}
+          <span
+            className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 ${n === at ? 'bg-hue-soft font-medium text-strong' : 'text-muted'}`}
+          >
+            {n < at && <Icon name="check" size="xs" label={t('Done')} className="text-success" />}
+            {(s.you || !(itself && n === steps.length - 1)) && (
+              <span className={s.you ? 'font-semibold text-strong' : ''}>{s.you ? t('You:') : t('Agents:')}</span>
+            )}
+            {s.what}
+          </span>
+        </li>
+      ))}
+    </ol>
   )
 }

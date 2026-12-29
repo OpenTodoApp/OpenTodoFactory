@@ -1,12 +1,12 @@
 import type { Change } from './api'
 
 /** What a change needs next, and so from whom: the first five wait for a person, the others do not. */
-export type Need = 'decide' | 'try' | 'look' | 'release' | 'start' | 'wait' | 'agents' | 'nothing'
+export type Need = 'decide' | 'try' | 'look' | 'release' | 'start' | 'wait' | 'agents' | 'unclear' | 'nothing'
 
 export const openPull = (c: Change) => c.links.findLast((l) => l.kind === 'pr' && l.state === 'open')
 
 /** The open tasks that are the agents'. */
-export const theirs = (c: Change) => Math.max(0, c.tasks - c.done - (c.asks?.length ?? 0))
+export const theirs = (c: Change) => Math.max(0, c.tasks - c.done - (c.asks?.length ?? 0) - (c.unclear?.length ?? 0))
 
 export function need(c: Change): Need {
   if (c.stage === 'proposed') return 'decide'
@@ -16,5 +16,6 @@ export function need(c: Change): Need {
   if (c.stage === 'building') return c.left ? 'start' : 'agents'
   if (c.asks?.length) return 'try'
   if (openPull(c)) return 'look'
-  return theirs(c) || c.work ? 'agents' : 'release'
+  if (theirs(c) || c.work) return 'agents'
+  return c.unclear?.length ? 'unclear' : 'release'
 }

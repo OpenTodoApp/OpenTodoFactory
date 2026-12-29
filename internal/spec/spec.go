@@ -302,8 +302,8 @@ type Ask struct {
 	Text   string   `json:"text"`
 	Expect string   `json:"expect"`
 	Steps  []string `json:"steps"`
-	// Guess is a task that does not say whose it is, and reads as if no agent could do it.
-	Guess bool `json:"guess"`
+	// Lacks is what keeps a person from acting on it; empty when it is a clear request.
+	Lacks string `json:"lacks,omitempty"`
 	// Line is the line as it stands, which is how an answer names it.
 	Line string `json:"line"`
 }
@@ -312,12 +312,30 @@ var (
 	taskOwner = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)*\.?\s+)?(?:@(person|agent)\b:?\s*)?`)
 	expected  = regexp.MustCompile(`(?i)\s*(?:\bexpect(?:ed)?|\bverify|\bverified by|\bverified with)\b:?\s+`)
 	byPerson  = regexp.MustCompile(`(?i)\b(?:device run|(?:on|with) (?:a |an )?(?:real|physical) (?:devices?|phones?|iphones?|ipads?|watch)|by a person|testflight)\b`)
-	listMark  = regexp.MustCompile(`^\s+(?:[-*+]|\d+[.)])\s+`)
+	// codeLike is what only a developer reads: code, the name of a file, a call.
+	codeLike = regexp.MustCompile("`|\\b[\\w-]+/[\\w./-]*\\.\\w+\\b|\\b[\\w-]+\\.(?:md|go|tsx?|jsx?|swift|kt|json|ya?ml|sh)\\b|\\w\\([\\w.:, ]*\\)")
+	listMark = regexp.MustCompile(`^\s+(?:[-*+]|\d+[.)])\s+`)
 )
 
-// Asks are the open tasks of a checklist that a person has to do.
+func (a Ask) lacks(marked bool) string {
+	switch {
+	case !marked:
+		return "it does not say whose it is: @person or @agent"
+	case codeLike.MatchString(a.Text + "\n" + a.Expect + "\n" + strings.Join(a.Steps, "\n")):
+		return "it has code or the name of a file in it, which a person cannot act on"
+	case len(a.Steps) == 0:
+		return "it has no steps: what to open, press or say, each on an indented line under it"
+	case a.Expect == "":
+		return "it does not say what they should see: Expect: …"
+	}
+	return ""
+}
+
+// Asks are the open tasks of a checklist that a person has to do, and those that seem to be a person's but are no clear
+// request, which say what they lack.
 func Asks(md string) []Ask {
 	var all []Ask
+	var marked []bool
 	mine := false // the lines that follow belong to the last ask
 	for _, line := range strings.Split(md, "\n") {
 		m := taskLine.FindStringSubmatch(line)
@@ -341,11 +359,14 @@ func Asks(md string) []Ask {
 		if m[1] != " " || owner == "agent" || owner == "" && !byPerson.MatchString(m[2]) {
 			continue
 		}
-		a := Ask{Number: strings.Trim(head[1], ". "), Text: m[2][len(head[0]):], Steps: []string{}, Guess: owner == "", Line: line}
+		a := Ask{Number: strings.Trim(head[1], ". "), Text: m[2][len(head[0]):], Steps: []string{}, Line: line}
 		if at := expected.FindStringIndex(a.Text); at != nil && at[0] > 0 {
 			a.Text, a.Expect = strings.TrimSpace(a.Text[:at[0]]), a.Text[at[1]:]
 		}
-		all, mine = append(all, a), true
+		all, mine, marked = append(all, a), true, append(marked, owner != "")
+	}
+	for i := range all {
+		all[i].Lacks = all[i].lacks(marked[i])
 	}
 	return all
 }

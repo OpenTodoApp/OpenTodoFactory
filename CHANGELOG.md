@@ -14,7 +14,11 @@ project can turn on.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its
-  steps and what to expect; one answers with “It works” or what is wrong. What the agents still have to do is apart from it.
+  steps and what to expect; one answers with “It works”, what is wrong, or “I can’t try this”. What the agents still have to
+  do is apart from it, and the way to the end stands under it: whose each step is, and what comes after.
+- Nobody is asked for something they cannot act on: a request without steps, or with code in it, stays with the agents, and
+  keeps the change from review.
+- When the last task is done and the pull request is merged already, the change moves on by itself.
 - Links from a change to others open beside it first.
 - Long texts open and close by section, with their contents at the side; requirements are read one at a time, their cases as
   When and Then; tasks stand by group with how far each is.

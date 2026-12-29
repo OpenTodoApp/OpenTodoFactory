@@ -394,8 +394,8 @@ type Answer struct {
 	Works bool   `json:"works"`
 	// Text is what they saw; needed when it does not work.
 	Text string `json:"text"`
-	// Agent says that it is not for a person after all.
-	Agent bool `json:"agent"`
+	// Cant says that they are not able to try it, such as without a watch; Text may say why.
+	Cant bool `json:"cant"`
 }
 
 // Answer keeps what a person found: a task that works is done; one that does not goes to the agents with what is wrong
@@ -413,26 +413,36 @@ func (s *Store) Answer(ctx context.Context, who Actor, p *Project, ref string, a
 		}
 		lines := strings.Split(tasks, "\n")
 		at := slices.Index(lines, a.Line)
-		found := spec.Asks(a.Line)
-		if at < 0 || len(found) == 0 {
+		asks := spec.Asks(tasks)
+		found := slices.IndexFunc(asks, func(x spec.Ask) bool { return x.Line == a.Line })
+		if at < 0 || found < 0 {
 			return problem("The tasks have changed meanwhile. Look again.")
 		}
-		task, verb, note := found[0], "tried", ""
+		task, verb, note := asks[found], "tried", ""
+		// back gives it to the agents, with what the person said under its steps.
+		back := func(said string) {
+			lines[at] = spec.Hand(a.Line, "agent")
+			end := at + 1
+			for end < len(lines) && strings.TrimSpace(lines[end]) != "" && strings.TrimLeft(lines[end], " \t") != lines[end] && len(spec.Around(lines[end], 1, 1)) == 0 {
+				end++
+			}
+			lines = slices.Insert(lines, end, a.Line[:len(a.Line)-len(strings.TrimLeft(a.Line, " \t"))]+"  - "+said)
+		}
 		switch {
-		case a.Agent:
-			lines[at], verb = spec.Hand(a.Line, "agent"), "handed over"
+		case a.Cant:
+			verb = "could not try"
+			why := ""
+			if a.Text != "" {
+				why = " (" + a.Text + ")"
+			}
+			back(who.Name + " cannot try this" + why + ". Check it another way, or leave it out and say so in the note.")
 		case a.Works:
 			lines[at] = strings.Replace(a.Line, "[ ]", "[x]", 1)
 		case a.Text == "":
 			return problem("Say what is wrong.")
 		default:
 			verb = "found wrong"
-			lines[at] = spec.Hand(a.Line, "agent")
-			end := at + 1 // under its steps
-			for end < len(lines) && strings.TrimSpace(lines[end]) != "" && strings.TrimLeft(lines[end], " \t") != lines[end] && len(spec.Around(lines[end], 1, 1)) == 0 {
-				end++
-			}
-			lines = slices.Insert(lines, end, a.Line[:len(a.Line)-len(strings.TrimLeft(a.Line, " \t"))]+"  - Found wrong by "+who.Name+": "+a.Text)
+			back("Found wrong by " + who.Name + ": " + a.Text)
 			feature, err := text(t.QueryRowContext(ctx, "SELECT f.slug FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = ? ORDER BY d.pos LIMIT 1", c.id))
 			if err != nil && !noRows(err) {
 				return err
@@ -447,7 +457,10 @@ func (s *Store) Answer(ctx context.Context, who Actor, p *Project, ref string, a
 		if note = strings.TrimSpace(task.Number + " " + a.Text); note == "" {
 			note = task.Text
 		}
-		return t.note(verb, p.ref(c.num), c.title, note)
+		if err := t.note(verb, p.ref(c.num), c.title, note); err != nil {
+			return err
+		}
+		return t.finished(&c, tasks)
 	})
 }
 
