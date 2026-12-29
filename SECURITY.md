@@ -30,6 +30,7 @@ limit on how many a day.
 
 ## What leaves the server
 
-Nothing by itself. With a GitHub token, it talks to `api.github.com` about the repositories of your projects. With an
+Nothing by itself. With a GitHub token, it talks to `api.github.com` about the repositories of your projects. That includes reading what is
+replied under issues while a rule has answered one: people see it, agents only get its address. With an
 Anthropic key, the texts of a project go to `api.anthropic.com` when the AI inside the app works on them. Keys are kept in
 files only the server can read, not in the database nor in its backups, and are never shown again.

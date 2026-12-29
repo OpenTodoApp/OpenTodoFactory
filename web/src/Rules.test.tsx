@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Decision, type Project, type Rule, type Rules, type Status } from './api'
 import RulesPage from './pages/Rules'
 import { HereContext } from './parts'
-import { Offer } from './Rules'
+import { CameBack, Offer } from './Rules'
 
 const decided: Decision = {
   ref: 'FAC-9',
@@ -39,7 +39,9 @@ const rule: Rule = {
   by: 'Ada',
   made: 'FAC-9',
   at: 3,
+  except: [],
   decided: [],
+  spared: {},
 }
 const both = { answers: ['close', 'open'] }
 const asked = {
@@ -128,4 +130,38 @@ test('the page shows what a rule decided, takes it back, and switches the rule o
   expect(calls[1]).toContain('"on":false')
   fireEvent.click(screen.getByText('Not now'))
   await waitFor(() => expect(calls[2]).toBe('PUT /api/v1/projects/factory/rules/look {"none":true}'))
+})
+
+test('a reply brings a decision back, and the exception shows first what it would have changed', async () => {
+  const reply = {
+    by: 'eve',
+    at: 4,
+    text: 'It still happens.',
+    url: 'https://github.com/a/b/issues/1#c',
+    did: 'Post and close',
+    then: 2,
+  }
+  const one = { ...decided, state: 'open' as const, ruled: true, undone: 5, reply }
+  has.rules = [
+    {
+      ...rule,
+      decided: [{ ...decided, ref: 'FAC-10', question: 'Another', ruled: true }, one],
+      spared: { again: ['FAC-9'] },
+    },
+  ]
+  show(<CameBack of={one} />)
+  screen.getByText('It still happens.')
+  fireEvent.click(await screen.findByText('Add an exception'))
+  expect(
+    screen
+      .getAllByRole('listitem')
+      .map((x) => x.textContent)
+      .slice(-2),
+  ).toEqual(['It is solved. Shall the reply go out?comes to you', 'Anotherstays with the rule'])
+  fireEvent.click(screen.getByRole('button', { name: 'it speaks of something that is lost' }))
+  expect(calls).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Change the rule' }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toContain('"except":["again","data"]')
+  await screen.findByText('Add an exception')
 })

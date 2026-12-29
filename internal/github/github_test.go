@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
@@ -95,5 +96,24 @@ func TestFilesReadsOnlyWhatIsWanted(t *testing.T) {
 	c.Token = func() string { return "wrong" }
 	if _, err := c.Files(context.Background(), "a/b", nil); err == nil {
 		t.Fatal("a wrong token went unnoticed")
+	}
+}
+
+func TestRepliesAreOnlyThoseOfPeople(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if q := r.URL.Query(); r.URL.Path != "/repos/a/b/issues/comments" || q.Get("since") != "2026-01-02T00:00:00Z" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`[{"html_url":"https://github.com/a/b/issues/7#issuecomment-1","body":"It still happens.","created_at":"2026-01-02T03:04:05Z","user":{"login":"eve","type":"User"}},
+			{"html_url":"https://github.com/a/b/issues/7#issuecomment-2","body":"Built.","created_at":"2026-01-02T03:04:05Z","user":{"login":"ci","type":"Bot"}},
+			{"html_url":"https://github.com/a/b/issues/7#issuecomment-3","body":"It is solved.","created_at":"2026-01-02T03:04:05Z","user":{"login":"ada","type":"User"},"performed_via_github_app":{"id":1}}]`))
+	}))
+	defer srv.Close()
+	c := New(func() string { return "secret" })
+	c.Base = srv.URL
+	got, err := c.Replies(context.Background(), "a/b", time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC))
+	if err != nil || len(got) != 1 || got[0].Issue != "https://github.com/a/b/issues/7" || got[0].By != "eve" || got[0].Text != "It still happens." {
+		t.Fatalf("%+v %v", got, err)
 	}
 }

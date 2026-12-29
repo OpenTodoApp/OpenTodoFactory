@@ -61,7 +61,8 @@ func (s *Store) TakePulls(ctx context.Context, who Actor, p *Project, all []Issu
 // Sources are the issues and pull requests a project knows already, each with its input while that waits.
 func (s *Store) Sources(ctx context.Context, p *Project) (map[string]string, error) {
 	known, err := list(ctx, s.rd, func(r scanner) (k [2]string, err error) { err = r.Scan(&k[0], &k[1]); return },
-		`SELECT source, CASE state WHEN 'new' THEN ?2 || '-' || num ELSE '' END FROM inputs WHERE project_id = ?1 AND source <> ''
+		`SELECT source, CASE WHEN state = 'new' AND NOT EXISTS (SELECT 1 FROM decisions d, json_each(d.refs) a WHERE d.project_id = ?1 AND d.kind = 'solved' AND d.undone_at > 0
+		  AND d.state <> 'withdrawn' AND d.chosen NOT IN ('close','stay') AND a.value = ?2 || '-' || inputs.num) THEN ?2 || '-' || num ELSE '' END FROM inputs WHERE project_id = ?1 AND source <> ''
 		 UNION ALL SELECT l.url, '' FROM links l JOIN changes c ON c.id = l.change_id WHERE c.project_id = ?1 AND l.kind IN ('issue','pr')`, p.ID, p.Key)
 	if err != nil {
 		return nil, err
