@@ -13,6 +13,9 @@ project can turn on.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
+- What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
+  left, you on the right, with their questions, your answers and what they report, in order. Writing takes one line. On a
+  phone it is a bar at the bottom that opens.
 - “Hand to an agent” works on every idea, feedback and change, one or several at once: “Build it” is your yes, “Look into it
   first” brings back ways to go. What you write under an entry goes to the agents too. No API key is needed: agents that are
   connected ask with `next` what waits, in order and with the rules. Each entry shows its place in the line, who is on it and

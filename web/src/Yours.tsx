@@ -119,7 +119,7 @@ function TakeIn({ c, left }: { c: FullChange; left: number }) {
           {c.images.length
             ? t('Read below what changes for people, and look at the pictures. You do not have to read code.')
             : t(
-                'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the conversation.',
+                'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the chat.',
               )}
         </li>
         <li>
@@ -128,7 +128,7 @@ function TakeIn({ c, left }: { c: FullChange; left: number }) {
           )}
         </li>
         <li>{t('When the checks are green, press “Merge pull request”, then confirm. If one is red, leave it.')}</li>
-        <li>{t('You do not like it, or a check is red: write it in the conversation, and an agent goes on.')}</li>
+        <li>{t('You do not like it, or a check is red: write it in the chat, and an agent goes on.')}</li>
       </ol>
       <p className="text-muted">
         {
