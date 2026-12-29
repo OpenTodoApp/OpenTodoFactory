@@ -1147,3 +1147,49 @@ func TestOneTestChecksSeveralCases(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTheRepositoryTakesNoTickAway(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	list := func(done int) string {
+		out := []string{}
+		for i := range 15 {
+			out = append(out, fmt.Sprintf("- [%s] 1.%d Do %d", map[bool]string{true: "x", false: " "}[i < done], i+1, i+1))
+		}
+		return strings.Join(out, "\n")
+	}
+	files := map[string]string{"openspec/changes/later/proposal.md": "## Why\nx", "openspec/changes/later/tasks.md": list(0),
+		"openspec/changes/later/specs/r/spec.md": "## ADDED Requirements\n### Requirement: One\n" + rem + "\n"}
+	read := func(what string, done, there, here int) {
+		t.Helper()
+		if _, err := s.Import(ctx, ada, p, files); err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Change(ctx, p, "later")
+		if err != nil || c.Done != done || (c.Repo == nil) != (there == done) || c.Repo != nil && (c.Repo.Done != there || c.Repo.Tasks != 15 || len(c.Repo.Here) != here || len(c.Repo.There) != 0) {
+			t.Fatalf("%s: %d done, %+v, %v", what, c.Done, c.Repo, err)
+		}
+	}
+	read("new", 0, 0, 0)
+	for _, numbers := range [][]string{{"1.1", "1.2", "1.3", "1.4", "1.5", "1.6", "1.7", "1.8", "1.9", "1.10", "1.11", "1.12"}, {"1.13", "1.14", "1.15"}} {
+		if err := s.Report(ctx, claude, p, "later", "Claude", Report{Ticked: numbers}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read("none is ticked there", 15, 0, 15)
+	files["openspec/changes/later/tasks.md"] = list(4)
+	read("four are ticked there", 15, 4, 11)
+	files["openspec/changes/later/tasks.md"] = list(15)
+	read("the same", 15, 15, 0)
+	files["openspec/changes/later/tasks.md"] = list(0)
+	read("opened again there", 15, 0, 15)
+	// A person opens a task again on the page; what an agent ticked since they began to edit stays done.
+	if err := s.EditChange(ctx, ada, p, "later", ChangeEdit{Unticked: []string{"1.3 Do 3"}}); err != nil {
+		t.Fatal(err)
+	}
+	read("a person opened one", 14, 0, 14)
+	if err := s.EditChange(ctx, ada, p, "later", ChangeEdit{Tasks: ptr(list(1)), TasksWere: list(2)}); err != nil {
+		t.Fatal(err)
+	}
+	read("a person edited an older list", 13, 0, 13)
+}

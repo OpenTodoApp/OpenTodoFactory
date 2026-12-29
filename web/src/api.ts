@@ -288,6 +288,8 @@ export interface FullChange extends Change {
   decisions: Decision[]
   images: Image[]
   requirements: FeatureDelta[]
+  /** What the repository says of its tasks, when it is something else. */
+  repo?: { done: number; tasks: number; here: string[]; there: string[] }
   said: Input[]
   talk: Note[]
 }

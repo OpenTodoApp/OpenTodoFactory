@@ -389,6 +389,98 @@ func Tick(md, other string) string {
 	return strings.Join(lines, "\n")
 }
 
+// Mark sets or takes away the tick of tasks, each named by its number or its whole words, and says which are not there.
+func Mark(md string, names []string, done bool) (list string, missing []string) {
+	lines := strings.Split(md, "\n")
+	for _, name := range names {
+		found := false
+		for i, line := range lines {
+			m := taskLine.FindStringSubmatchIndex(line)
+			if m == nil {
+				continue
+			}
+			words := strings.TrimSpace(line[m[4]:])
+			number := strings.Trim(taskOwner.FindStringSubmatch(words)[1], ". ")
+			if words != strings.TrimSpace(name) && (number == "" || number != strings.Trim(name, ". ")) {
+				continue
+			}
+			lines[i] = line[:m[2]] + map[bool]string{true: "x", false: " "}[done] + line[m[3]:]
+			found = true
+			break
+		}
+		if !found {
+			missing = append(missing, name)
+		}
+	}
+	return strings.Join(lines, "\n"), missing
+}
+
+// done are the words of the tasks of a checklist that are done, and all of them.
+func done(md string) (ticked, all map[string]bool) {
+	ticked, all = map[string]bool{}, map[string]bool{}
+	for _, line := range strings.Split(md, "\n") {
+		if m := taskLine.FindStringSubmatch(line); m != nil {
+			words := strings.TrimSpace(m[2])
+			all[words] = true
+			if m[1] != " " {
+				ticked[words] = true
+			}
+		}
+	}
+	return ticked, all
+}
+
+// Keep ticks in a new checklist what is done in the one it replaces, where the words are the same. What whoever wrote
+// the new one had seen as done, in seen, they may have opened again.
+func Keep(md, was, seen string) string {
+	before, _ := done(was)
+	known, _ := done(seen)
+	lines := strings.Split(md, "\n")
+	for i, line := range lines {
+		if m := taskLine.FindStringSubmatchIndex(line); m != nil && line[m[2]:m[3]] == " " {
+			if words := strings.TrimSpace(line[m[4]:]); before[words] && !known[words] {
+				lines[i] = line[:m[2]] + "x" + line[m[3]:]
+			}
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Apart are the tasks done in one of two checklists and open in the other, by their number or else their words.
+func Apart(ours, theirs string) (here, there []string) {
+	type task struct {
+		words string
+		done  bool
+	}
+	read := func(md string) (order []string, by map[string]task) {
+		by = map[string]task{}
+		for _, line := range strings.Split(md, "\n") {
+			if m := taskLine.FindStringSubmatch(line); m != nil {
+				words := strings.TrimSpace(m[2])
+				key := strings.Trim(taskOwner.FindStringSubmatch(words)[1], ". ")
+				if key == "" {
+					key = words
+				}
+				if _, twice := by[key]; !twice {
+					order = append(order, key)
+				}
+				by[key] = task{words, m[1] != " "}
+			}
+		}
+		return order, by
+	}
+	order, mine := read(ours)
+	_, other := read(theirs)
+	for _, key := range order {
+		if o, both := other[key]; both && mine[key].done && !o.done {
+			here = append(here, mine[key].words)
+		} else if both && !mine[key].done && o.done {
+			there = append(there, mine[key].words)
+		}
+	}
+	return here, there
+}
+
 // Hand gives a line of a checklist to a person or an agent.
 func Hand(line, to string) string {
 	m := taskLine.FindStringSubmatchIndex(line)

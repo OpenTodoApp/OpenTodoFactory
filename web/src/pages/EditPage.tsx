@@ -156,6 +156,7 @@ function Form({ c, feature }: { c?: FullChange; feature: string }) {
           : d[f],
       ]),
     )
+    if (c && altered.includes('tasks')) body.tasksWere = from.tasks // what was done since stays done
     try {
       let ref = c?.ref
       if (!ref) ref = (await ask<{ changes: string[] }>('POST', base + '/propose', { changes: [body] })).changes[0]

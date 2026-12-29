@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -475,5 +476,70 @@ func TestPicturesComeWithTheEntry(t *testing.T) {
 	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Other", "key": "OT"}, nil)
 	if words, got = ask("see_image", map[string]any{"project": "other", "image": 1}); len(got) != 0 || strings.Contains(words, "curl") {
 		t.Fatal(words, len(got))
+	}
+}
+
+func TestTicksAreKept(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	list, first, last := "", []string{}, []string{}
+	for i := 1; i <= 15; i++ {
+		list += fmt.Sprintf("- [ ] 1.%d Do %d\n", i, i)
+		if n := fmt.Sprintf("1.%d", i); i <= 12 {
+			first = append(first, n)
+		} else {
+			last = append(last, n)
+		}
+	}
+	s.tool(token, "propose", map[string]any{"features": []any{map[string]any{"slug": "f", "title": "F", "purpose": "F"}}})
+	fresh := func(slug string) string {
+		out, ok := s.tool(token, "propose", map[string]any{"changes": []any{map[string]any{"slug": slug, "title": slug, "summary": "It works.", "tasks": list,
+			"requirements": []any{map[string]any{"feature": "f", "op": "add", "name": slug, "text": "It SHALL.\n\n#### Scenario: One\n- **WHEN** one\n- **THEN** one"}}}}})
+		if !ok {
+			t.Fatal(out)
+		}
+		return slug
+	}
+	report := func(ref, want string, args map[string]any) string {
+		t.Helper()
+		args["ref"] = ref
+		out, _ := s.tool(token, "report_work", args)
+		if !strings.Contains(out, want) {
+			t.Fatalf("%q is not in %s", want, out)
+		}
+		return out
+	}
+	one := fresh("one")
+	report(one, "12 of 15", map[string]any{"ticked": first})
+	report(one, "15 of 15", map[string]any{"ticked": last})
+	report(one, "15 of 15", map[string]any{"tasks": list, "ticked": last})
+	report(one, "- 1.12 Do 12", map[string]any{"tasks": list})
+	report(one, "14 of 15", map[string]any{"tasks": strings.Replace(list, "Do 7", "Do 7 in another way", 1)})
+	report(one, "13 of 15", map[string]any{"unticked": []string{"1.2"}})
+	report(one, "no task 9.9", map[string]any{"ticked": []string{"1.2", "9.9"}})
+	report(one, "both ticked and unticked", map[string]any{"ticked": []string{"1.2"}, "unticked": []string{"1.2"}})
+	report(one, "13 of 15", map[string]any{})
+	for n := range 10 {
+		ref := fresh(fmt.Sprintf("at-once-%d", n))
+		body := func(numbers []string) string {
+			raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "report_work", "arguments": map[string]any{"ref": ref, "ticked": numbers}}})
+			return string(raw)
+		}
+		var w sync.WaitGroup
+		for _, numbers := range [][]string{first, last} {
+			w.Go(func() {
+				r, _ := http.NewRequest("POST", s.URL+"/mcp", strings.NewReader(body(numbers)))
+				r.Header.Set("Authorization", "Bearer "+token)
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Accept", "application/json, text/event-stream")
+				if res, err := http.DefaultClient.Do(r); err != nil {
+					t.Error(err)
+				} else {
+					_ = res.Body.Close()
+				}
+			})
+		}
+		w.Wait()
+		report(ref, "15 of 15", map[string]any{})
 	}
 }

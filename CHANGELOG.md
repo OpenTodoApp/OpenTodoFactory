@@ -28,6 +28,9 @@ project can turn on.
   cases under it.
 - An agent that opens an idea, feedback or a change sees its pictures at once, together with the words. Whoever builds a
   change also sees those of the ideas and feedback it came from.
+- What is ticked stays ticked, also when two reports arrive at once or an agent sends its whole list again. A tick goes
+  away only when someone takes it away. Where the list in the repository says something else, the tasks of the change show
+  both.
 - What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
