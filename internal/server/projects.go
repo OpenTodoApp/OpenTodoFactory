@@ -3,12 +3,14 @@ package server
 import (
 	"archive/zip"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 
 	"github.com/OpenTodoApp/OpenTodo-Factory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/github"
 	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
 )
 
@@ -112,7 +114,11 @@ func (s *Server) setProject(w http.ResponseWriter, r *http.Request, v *visitor, 
 	next.ID, next.Slug = p.ID, p.Slug
 	if next.Repo != p.Repo && next.Repo != "" && s.follow.Ready() {
 		if err := s.follow.Client.Check(r.Context(), next.Repo); err != nil {
-			return store.Problems{err.Error()}
+			var no *github.Error
+			if errors.As(err, &no) && no.Status == http.StatusNotFound {
+				return store.Problems{fmt.Sprintf("Nothing was saved: GitHub finds no repository “%s”. Open github.com/%s: if there is none, the name is another; if there is one and it is private, the server's GitHub token has to be allowed to see it.", next.Repo, next.Repo)}
+			}
+			return store.Problems{"Nothing was saved. " + err.Error()}
 		}
 	}
 	return s.ok(w, nil, s.Store.SetProject(r.Context(), v.actor(), next))
