@@ -62,7 +62,9 @@ export default function ChangePage({ name }: { name: string }) {
 
 function One({ c }: { c: FullChange }) {
   const { project, edit } = useHere()
-  const tab = usePlace().query.get('tab') ?? ''
+  const { query } = usePlace()
+  const tab = query.get('tab') ?? ''
+  const look = query.has('look')
   const base = `/projects/${project.slug}`
   const [open, setOpen] = useState<'hand' | 'delete' | 'release' | 'move' | 'priority'>()
   const [trying, setTrying] = useState<string>()
@@ -83,7 +85,8 @@ function One({ c }: { c: FullChange }) {
     { id: 'details', name: t('Details') },
   ]
   const page = pages.find((x) => x.id === tab)
-  const toggle = (id: string) => go(id === tab ? here : `${here}?tab=${id}`, true)
+  const toggle = (id: string) =>
+    go(id === tab ? here + (look ? '?look' : '') : `${here}?tab=${id}${look ? '&look' : ''}`, true)
   const rest = (
     <Opens on={page?.id}>
       <nav aria-label={t('More about it')} className="flex flex-wrap gap-x-6 gap-y-1 text-body">

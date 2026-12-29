@@ -469,6 +469,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       <Chat chat={chat} />
       <Bar
         here={i.ref}
+        over={i.state !== 'new'}
         undo={undo}
         state={state}
         chat={chat}

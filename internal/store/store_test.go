@@ -648,6 +648,20 @@ func TestWhatIsOutIsTried(t *testing.T) {
 	if n, _ := s.Counts(ctx, p.ID); n.Trials != 0 {
 		t.Fatal("still to try")
 	}
+	if c, _ := s.Change(ctx, p, ref); c.Tried == nil || c.Tried.Works || c.Tried.By != ada.Name {
+		t.Fatalf("%+v", c.Tried)
+	}
+	// It is fixed, and somebody says so with one press, though nobody asked: it is kept, and is no feedback.
+	before, _ := s.Inputs(ctx, p.ID, InputFilter{})
+	if _, err := s.Tried(ctx, ada, p, ref, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, ref); c.Tried == nil || !c.Tried.Works || c.Tried.At == 0 {
+		t.Fatalf("%+v", c.Tried)
+	}
+	if after, _ := s.Inputs(ctx, p.ID, InputFilter{}); len(after) != len(before) {
+		t.Fatal("a yes became feedback")
+	}
 }
 
 func TestAPersonAnswersTheirTask(t *testing.T) {
