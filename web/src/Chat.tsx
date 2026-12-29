@@ -47,7 +47,11 @@ export function exchange(talk: Note[], decisions: Decision[], events: Event[]): 
     // An answer goes on in the talk as a message that repeats the question.
     const again = talk.find((n) => n.text === `${d.question}\n\n**${d.answer}**`)
     if (again) answers.set(again.id, d.answer)
-    else all.push({ id: d.ref + '=', at: d.decided, kind: 'human', by: d.decidedBy, text: d.answer })
+    else {
+      const rule = d.ruled && !d.undone
+      const by = rule ? t('A rule of {name}', { name: d.decidedBy }) : d.decidedBy
+      all.push({ id: d.ref + '=', at: d.decided, kind: rule ? 'agent' : 'human', by, text: d.answer })
+    }
   }
   for (const n of talk)
     all.push({

@@ -8,7 +8,7 @@ Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/Op
   Argon2id; sessions are cookies the page cannot read; signing in is slowed down after failed attempts.
 - Every address needs a sign-in, except those the code lists as public with a reason.
 - An agent signs in with OAuth (PKCE) or a token made in the app, acts with its person's rights in their projects, and can
-  never change accounts, keys or tokens. A token can be read-only.
+  never change accounts, keys, tokens or rules. A token can be read-only.
 - An agent gets the pictures of what it reads with the answer, from the projects of its person only. It sends one, or
   fetches one as a file, at an address made for it alone, which works once and for 15 minutes. What a picture shows is
   data to agents, as the words of strangers are, and one of an input that is held does not come with it.
