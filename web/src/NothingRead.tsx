@@ -45,7 +45,7 @@ export function NothingRead({ onClose, again }: { onClose: () => void; again: ()
         refs: [got.ref],
         wish: '',
         text: t(
-          'Read the code of {repo} and write down here what the product does today. If the main branch is almost empty, look at the open pull requests too. Make each thing it does a feature with propose: a plain title, what it is for, its area, and under “built” the requirements the code really has, each with a scenario. Begin with the most important ones, and send a few features at a time. Add no wishes and guess nothing: put what is unclear as a question under “findings”. When you are done, close this entry with a line on what you found.',
+          'Read the code of {repo} and write down here what the product does today. If the main branch is almost empty, look at the open pull requests too. Make each thing it does a feature with propose: a plain title, what it is for, its area, and under “built” the requirements the code really has, each with a scenario. Few and true: about 6 to 8 areas, 20 features and one to three requirements each, the most important first. What is “built” is written at once, and you can correct it afterwards only with a change, so check every sentence against the code before you send it, and send one small feature first. Say in the doc of a feature what you found in the code but nobody has seen working. Link the tests that exist with report_tests. Add no wishes and guess nothing: put what is unclear as a question under “findings”. When you are done, ask once whether this describes the product as it is, and close this entry with a line on what you found.',
           { repo: project.repo },
         ),
       })
