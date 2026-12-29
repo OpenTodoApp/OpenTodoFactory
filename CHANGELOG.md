@@ -12,6 +12,9 @@ project can turn on.
 - A calmer and clearer look, light and dark: the page is one sheet on a quiet ground, the menu and the chat lie beside it, and
   each place of the menu keeps its own colour. Titles are larger, and the bar with your buttons floats at the foot of the page.
   Home opens with how many things wait for you, and the first shows its drawings, so you see what it is about before you open it.
+- What came out is shown in pictures, the newest first, under Released in Changes. Open one, and a line that you drag, or move
+  with the arrow keys, shows how it was and how it is, beside what you had said. “Next” leads to the one before. If something is
+  still missing, say it there: it becomes an idea in line for the agents, linked to the change.
 - Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
   them is the line: five places from what came in today to what was released today, with how much stands at each and the
   newest of it. The bar at the bottom says how much waits for you and opens the first.

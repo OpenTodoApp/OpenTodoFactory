@@ -1,7 +1,7 @@
 // What a change needs of the person: the bar with the buttons to answer, and on the page the steps of what to try.
 import { useState, type ReactNode } from 'react'
-import { ask, type Ask, type Change, type FullChange, type Work } from './api'
-import { Bar, Stands, type Field } from './Bar'
+import { ask, useData, type Ask, type Change, type FullChange, type Work } from './api'
+import { Bar, Next, Stands, type Field } from './Bar'
 import { useMake } from './Decide'
 import { useInLine, useTell } from './Hand'
 import { ago, many, t, when } from './i18n'
@@ -82,6 +82,9 @@ export function GoOn({ c, size = 'lg' }: { c: Change; size?: 'sm' | 'lg' }) {
 export const tries = (c: FullChange): Ask[] =>
   c.stage === 'review' || c.stage === 'release' || c.stage === 'shipped' || c.stage === 'building' ? (c.asks ?? []) : []
 
+/** What came out, the newest first. */
+export const newest = (all: Change[]) => all.toSorted((a, b) => b.shipped - a.shipped || b.updated - a.updated)
+
 /** The bar of a change: how it stands, and the buttons for what is the person's now. */
 export function ChangeBar({
   c,
@@ -102,12 +105,18 @@ export function ChangeBar({
   const { project, edit } = useHere()
   const base = `/projects/${project.slug}`
   const make = useMake()
-  const [saying, setSaying] = useState<'wrong' | 'cant' | 'turned'>()
+  const [saying, setSaying] = useState<'wrong' | 'cant' | 'turned' | 'missing'>()
   const [busy, setBusy] = useState(false)
   const line = useQueue().find(c.ref)
   const inLine = useInLine(line, c.talk)
   const now = need(c, project)
   const over = c.stage === 'shipped'
+  // From one result to the one before it, of those that can be looked at.
+  const { data: out } = useData<Change[]>(over ? base + '/changes?stage=shipped' : null)
+  const results = newest(out ?? [])
+  const older = results
+    .slice(results.findIndex((x) => x.ref === c.ref) + 1 || results.length)
+    .find((x) => x.before || x.after)
   const asked = !over && c.stage !== 'dropped' && c.decisions.find((d) => d.state === 'open' || d.state === 'heard')
   const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
   // Work that went quiet and was put back in line is in line.
@@ -323,7 +332,12 @@ export function ChangeBar({
                     : t('Released')}
               </Stands>
             ),
-            acts: over && !c.wordsOnly && second(t('Say how it turned out'), () => setSaying('turned')),
+            acts: over && !c.wordsOnly && (
+              <>
+                {edit && second(t('Something is missing'), () => setSaying('missing'))}
+                {older && <Next brief name={older.title} href={`/${project.slug}/changes/${older.ref}`} />}
+              </>
+            ),
           },
   }
   const { state, acts, undo }: Say = asked
@@ -354,7 +368,7 @@ export function ChangeBar({
         : ''
 
   const close = () => setSaying(undefined)
-  const fields: Record<'wrong' | 'cant' | 'turned', Field> = {
+  const fields: Record<'wrong' | 'cant' | 'turned' | 'missing', Field> = {
     wrong: {
       label: t('What did you see?'),
       close,
@@ -371,6 +385,22 @@ export function ChangeBar({
       optional: true,
       close,
       send: (text) => answer({ cant: true, text }, t('The agents look for another way to check it.')),
+    },
+    missing: {
+      label: t('What is still missing?'),
+      close,
+      send: (text) =>
+        run(
+          () =>
+            ask('POST', base + '/inputs', {
+              kind: 'idea',
+              feature: c.features[0] ?? '',
+              refs: [c.ref],
+              text,
+              look: true,
+            }),
+          t('It is an idea now, in line for the agents.'),
+        ),
     },
     turned: {
       label: t('Say how it turned out'),
@@ -414,11 +444,19 @@ export function ChangeBar({
                 do: () => void o.do(),
               }))
           : []),
+        edit &&
+          over &&
+          !c.wordsOnly && {
+            name: t('Say how it turned out'),
+            hint: t('It goes to the feedback'),
+            icon: 'message-square',
+            do: () => setSaying('turned'),
+          },
         ...menu,
       ]}
     >
       {!asked && <Elsewhere text={step} />}
-      {(edit || (now === 'look' && !asked && !queued)) && acts}
+      {(edit || (over && now === 'nothing') || (now === 'look' && !asked && !queued)) && acts}
     </Bar>
   )
 }

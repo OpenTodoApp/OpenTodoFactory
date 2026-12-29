@@ -89,7 +89,16 @@ function after(here?: string, turns: Turn[] = []) {
 }
 
 /** The way on, also with the key N. */
-export function Next({ name, href }: { name?: string; href: string }) {
+export function Next({
+  name,
+  href,
+  brief,
+}: {
+  name?: string
+  href: string
+  /** Its name is only a tip. */
+  brief?: boolean
+}) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey) return
@@ -104,9 +113,12 @@ export function Next({ name, href }: { name?: string; href: string }) {
     <Link
       href={href}
       aria-keyshortcuts="n"
+      data-tip={brief ? name : undefined}
       className={`ui-btn ui-btn--lg min-w-0 ${name ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
     >
-      <span className="max-w-72 truncate">{name ? t('Next: {title}', { title: name }) : t('To Home')}</span>
+      <span className="max-w-72 truncate">
+        {!name ? t('To Home') : brief ? t('Next') : t('Next: {title}', { title: name })}
+      </span>
       {name && <Icon name="arrow-right" />}
       <span className="pointer-coarse:hidden">
         <Kbd>N</Kbd>

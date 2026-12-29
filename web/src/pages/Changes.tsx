@@ -6,7 +6,9 @@ import { Bar, Stands } from '../Bar'
 import { many, t } from '../i18n'
 import { held as onHold } from '../need'
 import { Label, Row, StageIcon, Standing, Tally, useAreas } from '../List'
+import { inline } from '../md'
 import {
+  Ago,
   Confirm,
   Empty,
   Menu,
@@ -148,6 +150,7 @@ export default function ChangesPage() {
     </>
   )
   const waiting = !open.data || !data
+  const first = past ? rows.find((c) => c.before || c.after) : undefined
   return (
     <Page title={t('Changes')} wide={board} head={<h1 className="sr-only">{t('Changes')}</h1>}>
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -194,7 +197,7 @@ export default function ChangesPage() {
             )}
             <nav
               aria-label={t('Which changes')}
-              className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
+              className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 max-sm:basis-full overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
             >
               {show('', t('Open'), open.data!.length)}
               {(waits > 0 || set === 'waiting') && show('waiting', t('Built, waiting'), waits)}
@@ -212,42 +215,46 @@ export default function ChangesPage() {
           {!rows.length && (
             <Empty icon="list-checks" title={filtered ? t('Nothing fits the filter') : t('Nothing here now')} />
           )}
-          <Rows
-            rows={rows.slice(0, most)}
-            drag={edit && !past && !filtered}
-            move={move}
-            lead={
-              edit && !past
-                ? (c) => (
-                    <input
-                      type="checkbox"
-                      className="z-raised mt-[3px] me-1 size-4 shrink-0 accent-(--ot-accent)"
-                      aria-label={t('Choose {ref}', { ref: c.ref })}
-                      checked={picked.includes(c.ref)}
-                      onChange={() =>
-                        setPicked(picked.includes(c.ref) ? picked.filter((r) => r !== c.ref) : [...picked, c.ref])
-                      }
-                    />
-                  )
-                : undefined
-            }
-            menu={
-              edit && !past
-                ? (c) => [
-                    { name: t('Hand to an agent'), icon: 'bot', do: () => setHanding([c.ref]) },
-                    { name: t('To the top'), icon: 'arrow-up', do: () => void move([c.ref], c.stage, 'start') },
-                    { name: t('To the bottom'), icon: 'arrow-down', do: () => void move([c.ref], c.stage, 'end') },
-                    ...targets
-                      .filter((s) => s !== c.stage)
-                      .map((s) => ({
-                        name: t(STAGE[s].name),
-                        icon: STAGE[s].icon,
-                        do: () => void move([c.ref], s),
-                      })),
-                  ]
-                : undefined
-            }
-          />
+          {set === 'shipped' ? (
+            <Results all={rows.slice(0, most)} />
+          ) : (
+            <Rows
+              rows={rows.slice(0, most)}
+              drag={edit && !past && !filtered}
+              move={move}
+              lead={
+                edit && !past
+                  ? (c) => (
+                      <input
+                        type="checkbox"
+                        className="z-raised mt-[3px] me-1 size-4 shrink-0 accent-(--ot-accent)"
+                        aria-label={t('Choose {ref}', { ref: c.ref })}
+                        checked={picked.includes(c.ref)}
+                        onChange={() =>
+                          setPicked(picked.includes(c.ref) ? picked.filter((r) => r !== c.ref) : [...picked, c.ref])
+                        }
+                      />
+                    )
+                  : undefined
+              }
+              menu={
+                edit && !past
+                  ? (c) => [
+                      { name: t('Hand to an agent'), icon: 'bot', do: () => setHanding([c.ref]) },
+                      { name: t('To the top'), icon: 'arrow-up', do: () => void move([c.ref], c.stage, 'start') },
+                      { name: t('To the bottom'), icon: 'arrow-down', do: () => void move([c.ref], c.stage, 'end') },
+                      ...targets
+                        .filter((s) => s !== c.stage)
+                        .map((s) => ({
+                          name: t(STAGE[s].name),
+                          icon: STAGE[s].icon,
+                          do: () => void move([c.ref], s),
+                        })),
+                    ]
+                  : undefined
+              }
+            />
+          )}
           {set === 'shipped' &&
             rows.length <= most &&
             (counts?.counts.stages.shipped ?? 0) > (shipped?.length ?? 0) && (
@@ -266,12 +273,16 @@ export default function ChangesPage() {
           )}
         </div>
       )}
-      {edit && !waiting && (
+      {(edit || set === 'shipped') && !waiting && (
         <Bar
           state={
             picked.length ? (
               <Stands icon="list-checks" hue="blue">
                 {t('{n} chosen', { n: picked.length })}
+              </Stands>
+            ) : set === 'shipped' ? (
+              <Stands icon="rocket" hue="green">
+                {many('One is released|{n} are released', counts?.counts.stages.shipped ?? rows.length)}
               </Stands>
             ) : (
               <Stands icon="git-pull-request" hue="green">
@@ -305,6 +316,13 @@ export default function ChangesPage() {
                 {t('Hand to an agent')}
               </Button>
             </>
+          ) : set === 'shipped' ? (
+            first && (
+              <Link href={`/${project.slug}/changes/${first.ref}`} className="ui-btn ui-btn--primary ui-btn--lg">
+                {t('Look at them one by one')}
+                <Icon name="arrow-right" />
+              </Link>
+            )
           ) : (
             <Button size="lg" variant="primary" onClick={() => go(`/${project.slug}/edit/new`)}>
               <Icon name="plus" />
@@ -391,6 +409,50 @@ function Rows({
           </Row>
         </li>
       ))}
+    </ul>
+  )
+}
+
+/** What came out, the newest first: how it looks now, or in words where there is no picture. */
+function Results({ all }: { all: Change[] }) {
+  const { project } = useHere()
+  return (
+    <ul className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 max-sm:p-3">
+      {all.map((c) => {
+        const shot = c.after || c.before
+        return (
+          <li key={c.ref} className="card group relative flex flex-col overflow-hidden">
+            {shot ? (
+              <img
+                src={`/api/v1/projects/${project.slug}/images/${shot}`}
+                alt=""
+                loading="lazy"
+                className="aspect-[16/9] w-full border-b border-soft bg-sunken object-cover object-top"
+              />
+            ) : (
+              <p className="grid place-content-center border-b border-soft bg-sunken px-6 py-4 text-center sm:aspect-[16/9]">
+                <span className="line-clamp-6 text-prose text-default wrap-anywhere">
+                  {inline(c.summary || c.gist)}
+                </span>
+              </p>
+            )}
+            <div className="flex flex-1 flex-col gap-1 p-4">
+              <Link
+                href={`/${project.slug}/changes/${c.ref}`}
+                className="line-clamp-2 text-title text-strong wrap-anywhere after:absolute after:inset-0"
+              >
+                {c.title}
+              </Link>
+              {!!shot && c.summary && (
+                <span className="line-clamp-2 text-body text-muted wrap-anywhere">{inline(c.summary)}</span>
+              )}
+              <span className="mt-auto flex items-center gap-1.5 pt-1.5 text-meta text-muted">
+                {c.ref}, {c.shipped ? <Ago at={c.shipped} /> : t('Released')}
+              </span>
+            </div>
+          </li>
+        )
+      })}
     </ul>
   )
 }
