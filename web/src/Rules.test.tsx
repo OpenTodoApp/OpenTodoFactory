@@ -25,6 +25,7 @@ const decided: Decision = {
   by: 'Claude (Ada)',
   byKind: 'agent',
   created: 1,
+  takes: '',
   kind: 'solved',
   chosen: 'close',
   ruled: false,

@@ -172,6 +172,18 @@ export interface Note {
   readBy: string
   /** The places on a picture it is about, or the answers to them. */
   marks: Marks | null
+  /** What an agent understood, one by one. */
+  points?: Point[]
+}
+/** Something an agent understood; with answers to press where it is unclear. */
+export interface Point {
+  text: string
+  answers?: string[]
+  answer?: string
+  /** What a person says it is instead. */
+  wrong?: string
+  /** The message that told the agents so. */
+  said?: number
 }
 /** Points with words and lines on a picture, in parts of its size; or the answers to those of a message. */
 export interface Marks {
@@ -199,6 +211,8 @@ export interface Queue {
   /** When an agent last asked what waits, 0 for never. */
   checked: number
   checkedBy: string
+  /** About when agents look next, 0 when their looks have no rhythm. */
+  next: number
 }
 export interface FullFeature extends Feature {
   doc: string
@@ -320,6 +334,8 @@ export interface Decision {
   by: string
   byKind: string
   created: number
+  /** What answering takes of the person, empty when the agent did not say. */
+  takes: '' | Takes
   /** What rules can cover it, '' for none, and the meaning of the answer that was chosen. */
   kind: '' | Rule['kind']
   chosen: string
@@ -351,6 +367,7 @@ export interface Rules {
   proposals: (Rule & { because: Preview[] })[]
   asked: Partial<Record<Rule['kind'], Preview[]>>
 }
+export type Takes = 'minute' | 'phone' | 'computer' | 'calm'
 export interface Image {
   id: number
   ref: string
@@ -492,12 +509,18 @@ export class Refused extends Error {
 }
 
 /** Asks the server. What it refuses is thrown in its own words. */
+/** While somebody answers one thing after the other, the server keeps what takes the last answer back. */
+export const keeping = { on: false }
+
 export async function ask<T = void>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch('/api/v1' + path, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(keeping.on && method !== 'GET' ? { 'Otf-Keep': '1' } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {

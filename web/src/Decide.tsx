@@ -1,6 +1,6 @@
 // What waits for a person, with what is needed to answer it: a choice an agent put, a change to accept, something to try.
 import { useState, type ReactNode } from 'react'
-import { ask, useData, type Change, type Decision, type Finding, type Image, type Input } from './api'
+import { ask, useData, type Change, type Decision, type Finding, type Image, type Input, type Takes } from './api'
 import { PICTURES, useAddPictures } from './Drop'
 import { t } from './i18n'
 import { Enlarge } from './Large'
@@ -11,6 +11,7 @@ import { open, reads } from './Pieces'
 import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { go, Link } from './router'
+import { understood } from './Understood'
 import { local } from './Rules'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
@@ -27,6 +28,8 @@ interface Choice {
 /** Something that waits for a person, and what they can answer. */
 export interface Turn {
   key: string
+  /** What answering takes of the person. */
+  takes: Takes
   /** What is wanted, in a list. */
   kind: string
   icon: IconName
@@ -101,6 +104,16 @@ export function useTurns(): Turn[] | undefined {
   ]
 }
 
+/** A question with pictures is looked at in peace, and any other is a yes or no, unless the agent said what it takes. */
+const takesOf = (d: Decision): Takes => d.takes || (d.options.some((o) => o.image) ? 'calm' : 'minute')
+/** What is to be tried names the phone when it needs one. */
+const tryOn = (c: Change): Takes =>
+  /phone|ipad|android|mobile|telefon|cellulare/i.test(
+    [c.title, c.trial, ...(c.asks ?? []).map((a) => a.text)].join(' '),
+  )
+    ? 'phone'
+    : 'computer'
+
 export function useMake() {
   const { project } = useHere()
   const base = `/projects/${project.slug}`
@@ -118,6 +131,7 @@ export function useMake() {
       if (d.state === 'heard')
         return {
           key: d.ref,
+          takes: takesOf(d),
           ...look,
           kind: t('A choice to confirm'),
           question: d.question,
@@ -145,6 +159,7 @@ export function useMake() {
       const about = d.refs[0]
       return {
         key: d.ref,
+        takes: takesOf(d),
         ...look,
         kind: t('A choice for you'),
         question: d.question,
@@ -168,6 +183,7 @@ export function useMake() {
     /** `read` says that the old and the new words stand beside it. */
     proposed: (c: Change, read?: boolean): Turn => ({
       key: c.ref,
+      takes: 'minute',
       kind: c.wordsOnly ? t('Words to correct') : t('Proposed'),
       icon: 'circle-dot',
       hue: 'violet',
@@ -229,6 +245,7 @@ export function useMake() {
     }),
     trial: (c: Change): Turn => ({
       key: c.ref + '?',
+      takes: tryOn(c),
       kind: t('Out, to be tried'),
       icon: 'rocket',
       hue: 'teal',
@@ -258,6 +275,7 @@ export function useMake() {
     }),
     review: (c: Change): Turn => ({
       key: c.ref,
+      takes: need(c, project) === 'try' ? tryOn(c) : need(c, project) === 'look' ? 'computer' : 'minute',
       ...(({
         try: { kind: t('To try'), icon: 'bell', hue: 'orange' },
         look: {
@@ -275,6 +293,7 @@ export function useMake() {
     }),
     held: (i: Input): Turn => ({
       key: i.ref,
+      takes: 'minute',
       kind: t('From outside'),
       icon: 'inbox',
       hue: 'yellow',
@@ -298,6 +317,7 @@ export function useMake() {
     }),
     split: (i: Input): Turn => ({
       key: i.ref,
+      takes: 'calm',
       kind: t('Divided, for your yes'),
       icon: 'list-checks',
       hue: 'orange',
@@ -309,9 +329,10 @@ export function useMake() {
     }),
     answered: (i: Input): Turn => ({
       key: i.ref,
-      kind: t('An answer for you'),
-      icon: 'message-square',
-      hue: 'cyan',
+      takes: 'minute',
+      ...((understood(i.notes)
+        ? { kind: t('Is it understood?'), icon: 'circle-help', hue: 'orange' }
+        : { kind: t('An answer for you'), icon: 'message-square', hue: 'cyan' }) as Look),
       href: at('/inbox/' + i.ref),
       question: plain(i.text).title,
       context: i.notes.at(-1)!.text,
@@ -320,6 +341,7 @@ export function useMake() {
     }),
     question: (f: Finding): Turn => ({
       key: f.ref,
+      takes: 'minute',
       kind: t('A question'),
       icon: 'circle-help',
       hue: 'blue',

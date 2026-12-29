@@ -1,13 +1,15 @@
 // The chat on Home: a thought written there becomes an idea in line for an agent, and what agents say to it is named here.
 import { useState } from 'react'
 import { ask, refresh, useData, type Decision, type Input } from './api'
-import { Bubble, Line, Side, short, Teller } from './Chat'
+import { Answers, Questions, useAsked } from './Asks'
+import { Bubble, Line, Side, Teller } from './Chat'
 import { Over, PICTURES, pictures, sendPicture, useDrop } from './Drop'
+import { WhenRead } from './Hand'
 import { ago, many, t } from './i18n'
 import { run, useHere } from './parts'
 import { reads } from './Pieces'
 import { plain } from './plain'
-import { place, useQueue } from './queue'
+import { place, short, useQueue } from './queue'
 import { Link } from './router'
 import { Pulse } from './Timeline'
 import { Face } from './ui/Face'
@@ -37,6 +39,7 @@ export function useThoughts() {
   const [sending, setSending] = useState(0)
   const [busy, setBusy] = useState(false)
   const [opened, setOpened] = useState(false)
+  const asked = useAsked()
 
   const open = () => {
     setOpened(true)
@@ -87,6 +90,8 @@ export function useThoughts() {
   }
   return {
     all,
+    newest: all.findLast((x) => x.i.notes.some((n) => n.waits)),
+    asked,
     text,
     setText,
     images,
@@ -118,6 +123,7 @@ export function Write({ of }: Of) {
       }}
     >
       <Over n={over} where={t('Goes with your thought.')} />
+      {!of.text.trim() && !of.images.length && <Questions asked={of.asked} />}
       <Line
         label={t('Write a thought')}
         text={of.text}
@@ -184,7 +190,7 @@ export function Write({ of }: Of) {
 }
 
 /** What became of a thought until now, in a few words. */
-function Stand({ i, answered }: { i: Input; answered: boolean }) {
+function Stand({ i, answered, when }: { i: Input; answered: boolean; when: boolean }) {
   const { project } = useHere()
   const line = useQueue().find(i.ref)
   const read = i.notes.findLast((n) => n.waits && n.read)
@@ -204,11 +210,17 @@ function Stand({ i, answered }: { i: Input; answered: boolean }) {
   if (i.state !== 'new') return t('Closed')
   if (read)
     return t('{name} read it {time}, and has not answered yet.', { name: short(read.readBy), time: ago(read.read) })
-  if (line) return place(line.place)
+  if (line)
+    return (
+      <>
+        <span>{place(line.place)}</span>
+        {when && <WhenRead />}
+      </>
+    )
   return answered ? null : t('Not in line')
 }
 
-function One({ of: { i, answer } }: { of: Thought }) {
+function One({ of: { i, answer }, when }: { of: Thought; when: boolean }) {
   const { project } = useHere()
   const href = `/${project.slug}/inbox/${i.ref}`
   const { title, rest } = plain(i.text.replace(/!\[[^\]]*\]\(image:\d+\)/g, ''))
@@ -238,7 +250,7 @@ function One({ of: { i, answer } }: { of: Thought }) {
           <Link href={href} className="text-accent hover:underline">
             {i.ref}
           </Link>
-          <Stand i={i} answered={!!answer} />
+          <Stand i={i} answered={!!answer} when={when} />
         </p>
       </div>
       {answer && (
@@ -267,13 +279,14 @@ function One({ of: { i, answer } }: { of: Thought }) {
 
 /** The newest first, under the field in the middle of the page. */
 export const Thoughts = ({ of }: Of) =>
-  of.all.length > 0 && (
+  of.all.length + of.asked.all.length > 0 && (
     <ol aria-label={t('Your thoughts')} className="mt-4 grid grid-cols-1 gap-6">
+      <Answers asked={of.asked} />
       {of.all
         .slice(-FEW)
         .toReversed()
         .map((x) => (
-          <One key={x.i.ref} of={x} />
+          <One key={x.i.ref} of={x} when={x === of.newest} />
         ))}
     </ol>
   )
@@ -284,6 +297,7 @@ export const Beside = ({ of, working }: Of & { working: number }) => (
     opened={of.opened}
     close={of.close}
     n={of.all.length}
+    asked={of.asked}
     none={t('Write it as it comes. It becomes an idea, and an agent answers there.')}
     head={
       <p className="flex min-w-0 items-center gap-2 text-meta text-muted">
@@ -298,7 +312,8 @@ export const Beside = ({ of, working }: Of & { working: number }) => (
     }
   >
     {of.all.map((x) => (
-      <One key={x.i.ref} of={x} />
+      <One key={x.i.ref} of={x} when={x === of.newest} />
     ))}
+    <Answers asked={of.asked} />
   </Side>
 )

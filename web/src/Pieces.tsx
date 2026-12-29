@@ -1,9 +1,10 @@
 // A message that holds several things: its text, with the words of each piece marked, beside the pieces.
 import { useState, type ReactNode } from 'react'
 import { ask, type Input, type Piece, type Split } from './api'
-import { short, Teller } from './Chat'
+import { Teller } from './Chat'
 import { many, t } from './i18n'
 import { run, useHere } from './parts'
+import { short } from './queue'
 import { Link } from './router'
 import type { Hue } from './ui/Chip'
 import { Face } from './ui/Face'

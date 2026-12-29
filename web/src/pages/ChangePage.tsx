@@ -36,6 +36,7 @@ import { Reader, Tasks } from '../Reading'
 import { go, Link, usePlace } from '../router'
 import { TraceView } from '../Trace'
 import { Words } from '../Words'
+import { Understood } from '../Understood'
 import { ChangeBar, Known, Todo, tries } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -148,6 +149,9 @@ function One({ c }: { c: FullChange }) {
               <ChangeLine c={c} />
               <Amiss c={c} tasks={here + '?tab=tasks'} />
             </div>
+            {(c.stage === 'proposed' || c.stage === 'backlog' || c.stage === 'next') && (
+              <Understood talk={c.talk} open={c.stage !== 'next'} />
+            )}
             <Todo c={c} at={at} choose={setPicked} />
             {c.wordsOnly && <Words c={c} />}
             <Doing change={c} />

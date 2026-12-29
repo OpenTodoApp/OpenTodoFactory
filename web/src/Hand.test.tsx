@@ -17,7 +17,7 @@ const item = (n: number, q: Partial<Queued> = {}): Queued => ({
 })
 let queue: Queue
 beforeEach(() => {
-  queue = { items: [1, 2, 3, 4].map((n) => item(n)), checked: Date.now() / 1000 - 300, checkedBy: 'Claude' }
+  queue = { items: [1, 2, 3, 4].map((n) => item(n)), checked: Date.now() / 1000 - 300, checkedBy: 'Claude', next: 0 }
   vi.stubGlobal(
     'fetch',
     async () => new Response(JSON.stringify(queue), { headers: { 'Content-Type': 'application/json' } }),
