@@ -234,6 +234,17 @@ ALTER TABLE runs ADD COLUMN over_at INTEGER NOT NULL DEFAULT 0; -- when what it 
 ALTER TABLE projects ADD COLUMN closed_why TEXT NOT NULL DEFAULT ''; -- why nothing goes to the main branch now, empty while it is open
 ALTER TABLE projects ADD COLUMN closed_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE projects ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0;
+`, `
+CREATE TABLE rules ( -- questions of a kind that are answered without asking a person
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, kind TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT '', -- whose reports it is about
+  switched_on INTEGER NOT NULL DEFAULT 0, by TEXT NOT NULL, made_from TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+  made INTEGER NOT NULL DEFAULT 0, -- 0 when a person only said that they want none
+  PRIMARY KEY (project_id, kind)) STRICT;
+ALTER TABLE decisions ADD COLUMN kind TEXT NOT NULL DEFAULT ''; -- of question, when a rule can answer it
+ALTER TABLE decisions ADD COLUMN chosen TEXT NOT NULL DEFAULT ''; -- which answer of that kind was given
+ALTER TABLE decisions ADD COLUMN ruled INTEGER NOT NULL DEFAULT 0; -- a rule answered it
+ALTER TABLE decisions ADD COLUMN undone_at INTEGER NOT NULL DEFAULT 0; -- when a person took back what the rule decided
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

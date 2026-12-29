@@ -23,6 +23,8 @@ type Option struct {
 	Label  string `json:"label"`
 	Effect string `json:"effect"` // what happens when it is chosen, in a sentence
 	Image  int64  `json:"image,omitempty"`
+	// Is names the answer it gives, of those of the question's kind.
+	Is string `json:"is,omitempty"`
 	// Accepts and Drops are the proposed changes that choosing it accepts and gives up.
 	Accepts []string `json:"accepts,omitempty"`
 	Drops   []string `json:"drops,omitempty"`
@@ -47,9 +49,16 @@ type Decision struct {
 	By          string   `json:"by"`
 	ByKind      string   `json:"byKind"`
 	Created     int64    `json:"created"`
+	// Kind is what sort of question it is, when a rule can answer it, and Chosen which answer of the kind was given. Ruled says
+	// that a rule answered it, and Undone when a person took that back.
+	Kind   string `json:"kind"`
+	Chosen string `json:"chosen"`
+	Ruled  bool   `json:"ruled"`
+	Undone int64  `json:"undone"`
 }
 
-// Decisions are a project's in a state, the last first: those about one of refs when there are any.
+// Decisions are a project's in a state, the last first: those about one of refs when there are any. The state ruled is what
+// rules decided; what the rule for merging did is only there, since every change has one.
 func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ...string) ([]Decision, error) {
 	about, err := json.Marshal(append([]string{}, refs...))
 	if err != nil {
@@ -59,7 +68,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 		var d Decision
 		var num int64
 		var options, refs, accepts string
-		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created); err != nil {
+		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone); err != nil {
 			return d, err
 		}
 		d.Ref = p.ref(num)
@@ -72,8 +81,8 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 			}
 		}
 		return d, nil
-	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at FROM decisions
-	  WHERE project_id = ?1 AND (?2 = '' OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
+	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at FROM decisions
+	  WHERE project_id = ?1 AND (?2 = 'ruled' AND ruled = 1 OR ?2 <> 'ruled' AND (kind <> 'merge' OR ruled = 0 OR undone_at > 0)) AND (?2 IN ('','ruled') OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
 	  AND (?3 = '[]' OR EXISTS (SELECT 1 FROM json_each(refs) a JOIN json_each(?3) b ON a.value = b.value) OR EXISTS (SELECT 1 FROM json_each(accepts) a JOIN json_each(?3) b ON a.value = b.value))
 	  ORDER BY max(created_at, decided_at) DESC, id DESC LIMIT 500`, p.ID, state, string(about))
 }
@@ -132,8 +141,15 @@ const (
 	maxEffect   = 240
 )
 
-// Ask puts a question before the people of a project.
-func (s *Store) Ask(ctx context.Context, who Actor, p *Project, d Decision) (ref string, err error) {
+// Ask puts a question before the people of a project. It answers with its number.
+func (s *Store) Ask(ctx context.Context, who Actor, p *Project, d Decision) (string, error) {
+	out, _, err := s.AskOrRule(ctx, who, p, d)
+	return out.Ref, err
+}
+
+// AskOrRule puts a question before the people of a project, unless a rule that a person switched on answers it. Why says what
+// kept a rule that is on from answering it.
+func (s *Store) AskOrRule(ctx context.Context, who Actor, p *Project, d Decision) (out Decision, why string, err error) {
 	err = s.write(ctx, who, p, func(t *tx) error {
 		var bad Problems
 		for name, v := range map[string]struct {
@@ -183,18 +199,29 @@ func (s *Store) Ask(ctx context.Context, who Actor, p *Project, d Decision) (ref
 		} else if err != nil {
 			return err
 		}
+		bad = append(bad, d.checkKind()...)
 		if bad != nil {
 			slices.Sort(bad)
 			return bad
 		}
-		d.Refs, d.State = refs, Asked
-		ref, err = t.addDecision(d)
+		d.Refs, d.State, d.Ruled, d.Chosen = refs, Asked, false, ""
+		rule, option, no, err := t.ruling(&d)
 		if err != nil {
 			return err
 		}
-		return t.note("asked", ref, d.Question, "")
+		why = no
+		verb := "asked"
+		if rule != nil {
+			verb, d.State, d.Ruled, d.Decided = "ruled", Decided, true, t.now
+			d.Answer, d.Chosen, d.DecidedBy, d.Place = d.Options[option].Label, rule.Answer, rule.By, rule.Says()
+		}
+		if d.Ref, err = t.addDecision(d); err != nil {
+			return err
+		}
+		out = d
+		return t.note(verb, d.Ref, d.Question, d.Answer)
 	})
-	return ref, err
+	return out, why, err
 }
 
 func (t *tx) addDecision(d Decision) (string, error) {
@@ -211,9 +238,9 @@ func (t *tx) addDecision(d Decision) (string, error) {
 	options, _ := json.Marshal(d.Options)
 	refs, _ := json.Marshal(d.Refs)
 	accepts, _ := json.Marshal(d.Accepts)
-	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at)
-	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
-		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now)
+	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled)
+	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
+		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now, d.Kind, d.Chosen, d.Ruled)
 }
 
 // Record keeps a choice that was made elsewhere: what was asked, what was chosen, by whom and where. When an agent says
@@ -308,7 +335,7 @@ func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, o
 			return problem("%s is decided: %s", d.Ref, d.Answer)
 		}
 		words = strings.TrimSpace(words)
-		accepts, drops, by := d.Accepts, []string(nil), who.Name
+		accepts, drops, by, chosen := d.Accepts, []string(nil), who.Name, ""
 		switch {
 		case d.State == Heard:
 			words, by = d.Answer, d.DecidedBy
@@ -318,16 +345,21 @@ func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, o
 			if words != "" {
 				words = o.Label + ". " + words
 			} else {
-				words = o.Label
+				words, chosen = o.Label, o.Is
 			}
 		case words == "":
 			return problem("Choose an option, or answer in your own words.")
 		}
-		if err := t.exec("UPDATE decisions SET state = 'decided', answer = ?, decided_by = ?, decided_at = ? WHERE project_id = ? AND num = ? AND state <> 'decided'", words, by, t.now, p.ID, n); err != nil {
+		if err := t.exec("UPDATE decisions SET state = 'decided', answer = ?, chosen = ?, decided_by = ?, decided_at = ? WHERE project_id = ? AND num = ? AND state <> 'decided'", words, chosen, by, t.now, p.ID, n); err != nil {
 			return err
 		}
 		if err := t.apply(accepts, drops); err != nil {
 			return err
+		}
+		if chosen == outAgain {
+			if err := t.takeOut(&d); err != nil {
+				return err
+			}
 		}
 		for _, r := range d.Refs { // the talk goes on from here, and an agent takes it up
 			num, err := ParseRef(p, r)

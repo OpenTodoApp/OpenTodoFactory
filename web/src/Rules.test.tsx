@@ -1,0 +1,130 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { forget, type Decision, type Project, type Rule, type Rules, type Status } from './api'
+import RulesPage from './pages/Rules'
+import { HereContext } from './parts'
+import { Offer } from './Rules'
+
+const decided: Decision = {
+  ref: 'FAC-9',
+  question: 'It is solved. Shall the reply go out?',
+  context: '',
+  options: [
+    { label: 'Post and close', effect: '', is: 'close' },
+    { label: 'Only post', effect: '', is: 'open' },
+  ],
+  recommended: 0,
+  reason: '',
+  refs: ['FAC-2'],
+  accepts: [],
+  state: 'decided',
+  answer: 'Post and close',
+  decidedBy: 'Ada',
+  place: '',
+  decided: 2,
+  by: 'Claude (Ada)',
+  byKind: 'agent',
+  created: 1,
+  kind: 'solved',
+  chosen: 'close',
+  ruled: false,
+  undone: 0,
+}
+const rule: Rule = {
+  kind: 'solved',
+  answer: 'close',
+  from: 'anyone',
+  on: true,
+  by: 'Ada',
+  made: 'FAC-9',
+  at: 3,
+  decided: [],
+}
+const both = { answers: ['close', 'open'] }
+const asked = {
+  solved: [
+    { ref: 'FAC-9', about: 'FAC-2', trusted: true, ...both },
+    { ref: 'FAC-8', about: 'FAC-1', trusted: false, ...both },
+  ],
+}
+let has: Rules
+const calls: string[] = []
+beforeEach(() => {
+  calls.length = 0
+  has = { rules: [], proposals: [], asked }
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method && init.method !== 'GET') {
+      calls.push(`${init.method} ${url} ${init.body ?? ''}`.trim())
+      return new Response(null, { status: 204 })
+    }
+    return new Response(JSON.stringify(url.endsWith('/rules') ? has : []), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+})
+afterEach(() => {
+  cleanup()
+  forget()
+  vi.unstubAllGlobals()
+})
+const show = (what: React.ReactNode, role: Project['role'] = 'admin') =>
+  render(
+    <HereContext
+      value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC', role } as Project, edit: true }}
+    >
+      {what}
+    </HereContext>,
+  )
+
+test('an answer becomes a rule, after its words are chosen and what it saves is said', async () => {
+  show(<Offer of={decided} />)
+  fireEvent.click(await screen.findByText('Make a rule of it'))
+  screen.getByText('In the last 7 days it would have saved you one question: FAC-2.')
+  fireEvent.click(screen.getByText('only from people you trust'))
+  fireEvent.click(screen.getByRole('radio', { name: 'from anyone' }))
+  screen.getByText('In the last 7 days it would have saved you 2 questions: FAC-2, FAC-1.')
+  expect(calls).toEqual([])
+  fireEvent.click(screen.getByText('Switch the rule on'))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toContain('PUT /api/v1/projects/factory/rules/solved')
+  expect(calls[0]).toContain('"from":"anyone"')
+})
+
+test('no rule is offered to who may not make one, for other questions, or when a rule is on', async () => {
+  const none = async (d: Decision, role?: Project['role']) => {
+    show(<Offer of={d} />, role)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByText('Make a rule of it')).toBeNull()
+    cleanup()
+    forget()
+  }
+  await none(decided, 'editor')
+  await none({ ...decided, kind: '', chosen: '' })
+  await none({ ...decided, ruled: true })
+  has.rules = [rule]
+  await none(decided)
+})
+
+test('the page shows what a rule decided, takes it back, and switches the rule off', async () => {
+  const one = { ...decided, ruled: true }
+  has.rules = [{ ...rule, decided: [one, { ...one, ref: 'FAC-10', question: 'Another', state: 'open', undone: 5 }] }]
+  has.proposals = [
+    {
+      ...rule,
+      kind: 'look',
+      answer: 'designs',
+      from: '',
+      because: [{ ref: 'FAC-7', about: 'FAC-5', trusted: true, ...both }],
+    },
+  ]
+  show(<RulesPage />)
+  await screen.findByText('Factory proposes')
+  fireEvent.click(screen.getByText('It decided 2 times'))
+  fireEvent.click(screen.getByText('Undo it'))
+  await waitFor(() => expect(calls).toEqual(['POST /api/v1/projects/factory/decisions/FAC-9/undo']))
+  fireEvent.click(screen.getByText('Always ask me from now on'))
+  await waitFor(() => expect(calls).toHaveLength(2))
+  expect(calls[1]).toContain('"on":false')
+  fireEvent.click(screen.getByText('Not now'))
+  await waitFor(() => expect(calls[2]).toBe('PUT /api/v1/projects/factory/rules/look {"none":true}'))
+})
