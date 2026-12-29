@@ -50,7 +50,7 @@ export function Reader({ children: md }: { children: string }) {
   }
   if (names < 3)
     return (
-      <div className="panel max-w-4xl px-6 py-5">
+      <div className="panel px-6 py-5">
         <Markdown airy>{md}</Markdown>
       </div>
     )
@@ -208,7 +208,7 @@ export function Tasks({
   const done = all.filter((x) => x.done).length
   const [left, setLeft] = useState(false)
   return (
-    <div className="grid max-w-5xl grid-cols-1 gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-body">
         <span className="font-medium text-strong">{t('{done} of {all} tasks done', { done, all: all.length })}</span>
         <span aria-hidden="true" className="h-2 min-w-32 flex-1 overflow-hidden rounded-full bg-stat-track">

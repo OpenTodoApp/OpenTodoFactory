@@ -146,7 +146,7 @@ function One({ c }: { c: FullChange }) {
       <DropPictures of={c.ref} />
       <Markable value={chat.write}>
         <Peeking here={c.ref}>
-          <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+          <div className="grid grid-cols-1 gap-7">
             <Title name={c.title} number={c.ref}>
               {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
             </Title>

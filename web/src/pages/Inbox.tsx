@@ -426,7 +426,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   return (
     <Markable value={chat.write}>
       <DropPictures of={i.ref} />
-      <div className={`mx-auto grid grid-cols-1 gap-7 sm:pt-4 ${i.split ? 'max-w-5xl' : 'max-w-3xl'}`}>
+      <div className="grid grid-cols-1 gap-7">
         <Title name={title} number={i.ref}>
           <p className="text-body">
             {t('by {who}', { who: i.by })}, <Ago at={i.created} />

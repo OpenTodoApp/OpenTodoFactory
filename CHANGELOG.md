@@ -12,6 +12,8 @@ project can turn on.
 - A calmer and clearer look, light and dark: the page is one sheet on a quiet ground, the menu and the chat lie beside it, and
   each place of the menu keeps its own colour. Titles are larger, and the bar with your buttons floats at the foot of the page.
   Home opens with how many things wait for you, and the first shows its drawings, so you see what it is about before you open it.
+- Every page has the same width and begins at the same edge, and so does the bar with your buttons: nothing jumps when you go
+  from one page to the next. Only the board goes on to the right, where its columns need the room.
 - What came out is shown in pictures, the newest first, under Released in Changes. Open one, and a line that you drag, or move
   with the arrow keys, shows how it was and how it is, beside what you had said. “Next” leads to the one before. If something is
   still missing, say it there: it becomes an idea in line for the agents, linked to the change.

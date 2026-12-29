@@ -36,7 +36,7 @@ export const page = <T extends ComponentType<any>>(fetchPage: () => Promise<{ de
 
 /** The outline of a page while it is on its way. */
 export const Outline = () => (
-  <div className="mx-auto w-full max-w-[80rem] px-4 pt-6 pb-16 sm:px-6">
+  <div className="column pt-6 pb-16 lg:pt-10">
     <div className="mb-5 h-8 w-40 animate-pulse rounded-chip bg-sunken motion-reduce:animate-none" />
     <Waiting />
   </div>

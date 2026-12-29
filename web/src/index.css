@@ -891,6 +891,31 @@
   .mention {
     @apply rounded-chip border border-default bg-raised px-1 py-px font-medium text-accent;
   }
+  /* The one width of all pages and of the bar under them, and the edge at which they begin: in the middle of what the menu and the
+     chat leave free, also on pages without a chat, so that nothing moves from one page to the next. */
+  :root {
+    --page: 72rem;
+    --page-edge: 1rem;
+    @media (width >= 40rem) {
+      --page-edge: 1.5rem;
+    }
+    @media (width >= 80rem) {
+      --page-edge: max(1.5rem, (100vw - 15rem - 24rem - var(--page)) / 2);
+    }
+  }
+  .column {
+    width: 100%;
+    max-width: calc(var(--page-edge) + var(--page) + 1.5rem);
+    padding-inline: var(--page-edge) min(var(--page-edge), 1.5rem);
+  }
+  /* The bar stands out by half a rem on both sides. */
+  .column-bar {
+    max-width: calc(var(--page) + 1rem);
+    margin-inline: calc(var(--page-edge) - 0.5rem) min(var(--page-edge) - 0.5rem, 1rem);
+  }
+  .column--open {
+    max-width: none;
+  }
   .prose-md--airy {
     max-width: 44rem;
     line-height: 1.7;
