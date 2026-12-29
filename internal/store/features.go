@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -307,6 +309,47 @@ func (s *Store) Restore(ctx context.Context, who Actor, p *Project, slug string,
 		}
 		return t.note("restored", slug, k.Title, "")
 	})
+}
+
+// Arrange lists features under the areas of the product, whole or not at all: each area's name with the slugs in it.
+// An empty name takes them out of any. It answers with how many moved.
+func (s *Store) Arrange(ctx context.Context, who Actor, p *Project, areas map[string][]string) (moved int, err error) {
+	err = s.write(ctx, who, p, func(t *tx) error {
+		var bad Problems
+		in := map[string]string{}
+		for area, slugs := range areas {
+			area = strings.TrimSpace(area)
+			for _, slug := range slugs {
+				id, err := t.feature(slug)
+				if errors.Is(err, ErrNotFound) {
+					bad = append(bad, fmt.Sprintf("There is no feature %q.", slug))
+					continue
+				} else if err != nil {
+					return err
+				}
+				if other, twice := in[slug]; twice && other != area {
+					bad = append(bad, fmt.Sprintf("%s is in two areas: %q and %q.", slug, other, area))
+					continue
+				}
+				in[slug] = area
+				res, err := t.ExecContext(ctx, "UPDATE features SET area = ? WHERE id = ? AND area <> ?", area, id, area)
+				if err != nil {
+					return err
+				}
+				n, _ := res.RowsAffected()
+				moved += int(n)
+			}
+		}
+		if len(bad) > 0 {
+			slices.Sort(bad)
+			return bad
+		}
+		if moved == 0 {
+			return nil
+		}
+		return t.note("arranged", "", "", fmt.Sprint(moved))
+	})
+	return moved, err
 }
 
 // setRequirements makes the built requirements of a feature exactly these, keeping the evidence of those that stay.

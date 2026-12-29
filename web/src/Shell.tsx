@@ -8,7 +8,7 @@ import { AppMark } from './ui/AppMark'
 import { Face } from './ui/Face'
 import { Icon, type IconName } from './ui/Icon'
 import { Kbd } from './ui/Kbd'
-import { SidebarGroup, SidebarItem } from './ui/Sidebar'
+import { SidebarItem } from './ui/Sidebar'
 
 const mac = /Mac|iP/.test(navigator.platform)
 
@@ -28,16 +28,10 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
-  const at = parts[1] === 'changes' ? 'pipeline' : (parts[1] ?? '')
+  const page = parts[1] ?? ''
+  const at = { changes: 'pipeline', findings: 'inbox', docs: 'features', tests: 'features' }[page] ?? page
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const c = data?.counts
-  const active = c
-    ? (c.stages.proposed ?? 0) +
-      (c.stages.next ?? 0) +
-      (c.stages.building ?? 0) +
-      (c.stages.review ?? 0) +
-      (c.stages.backlog ?? 0)
-    : 0
   const item = (id: string, icon: IconName, label: string, count?: number) => (
     <SidebarItem
       href={`/${project.slug}${id && '/' + id}`}
@@ -82,24 +76,19 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <nav aria-label={t('Factory')} className="space-y-0.5">
-            {item('', 'activity', t('Line'))}
-            {item('inbox', 'inbox', t('Inbox'), c?.inputs)}
-            {item('pipeline', 'list-checks', t('Pipeline'), active)}
-            {item('findings', 'lightbulb', t('Findings'), c?.findings)}
+            {item('', 'activity', t('Today'))}
+            {item('inbox', 'lightbulb', t('Ideas'), c?.inputs)}
+            {item('pipeline', 'list-checks', t('Work'))}
+            {item('features', 'layers', t('Product'))}
           </nav>
-          <SidebarGroup title={t('Product')}>
-            {item('features', 'layers', t('Features'), c?.features)}
-            {item('tests', 'shield-check', t('Tests'))}
-            {item('docs', 'book-open', t('Documentation'))}
-          </SidebarGroup>
         </div>
         <nav aria-label={t('Project')} className="space-y-0.5 border-t border-soft pt-2">
-          {item('activity', 'history', t('Activity'))}
           {item('settings', 'settings', t('Settings'))}
           <Menu
             label={status.me!.name}
             className="flex min-h-9 w-full items-center gap-2 rounded-control px-2 text-start text-body hover:bg-hover"
             items={[
+              { name: t('Activity'), icon: 'history', do: () => go(`/${project.slug}/activity`) },
               { name: t('Your account'), icon: 'settings', do: () => go(`/${project.slug}/settings/account`) },
               {
                 name: t('Sign out'),

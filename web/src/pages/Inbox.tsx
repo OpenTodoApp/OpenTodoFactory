@@ -9,12 +9,11 @@ import {
   copy,
   Dialog,
   Empty,
+  IdeasTabs,
   Menu,
   Page,
-  Ref,
   run,
   Section,
-  Tabs,
   TextArea,
   useHere,
   Waiting,
@@ -39,7 +38,7 @@ export default function InboxPage({ open }: { open?: string }) {
   if (open) {
     const i = data?.find((x) => x.ref === open)
     return (
-      <Page title={open} crumbs={[{ name: t('Inbox'), href: at('new') }]}>
+      <Page title={open} crumbs={[{ name: t('Ideas'), href: at('new') }]}>
         {i ? (
           <One input={i} job={job} />
         ) : (
@@ -51,7 +50,7 @@ export default function InboxPage({ open }: { open?: string }) {
   const waiting = data?.filter((i) => !i.held) ?? []
   return (
     <Page
-      title={t('Inbox')}
+      title={t('Ideas')}
       actions={
         edit && (
           <>
@@ -69,25 +68,14 @@ export default function InboxPage({ open }: { open?: string }) {
         )
       }
     >
-      <Tabs
-        at={state}
-        tabs={[
-          { id: 'new', name: t('To do'), href: at('new') },
-          { id: 'done', name: t('Became work'), href: at('done') },
-          { id: 'dismissed', name: t('Dismissed'), href: at('dismissed') },
-        ]}
-      />
+      <IdeasTabs at={state} />
       <JobPanel job={job} />
       {!data && <Waiting error={error} />}
       {data && !data.length && (
-        <Empty icon="inbox" title={state === 'new' ? t('The inbox is empty') : t('Nothing here now')}>
+        <Empty icon="inbox" title={state === 'new' ? t('No idea is waiting') : t('Nothing here now')}>
           {state === 'new' && (
             <>
-              <p>
-                {t(
-                  'Everything raw goes here: ideas, what people say about a feature, GitHub issues. An agent turns it into requirements and tells you of duplicates and contradictions.',
-                )}
-              </p>
+              <p>{t('Ideas, feedback and GitHub issues come in here, and an agent turns them into work.')}</p>
               {project.issues === 'off' && project.repo && (
                 <Link href={`/${project.slug}/settings/automation`} className="ui-btn ui-btn--secondary ui-btn--md">
                   {t('Bring in GitHub issues')}
@@ -104,10 +92,9 @@ export default function InboxPage({ open }: { open?: string }) {
               href={`/${project.slug}/inbox/${i.ref}`}
               className="block rounded-card border border-default bg-surface p-3 hover:border-strong"
             >
-              <span className="line-clamp-3 text-body whitespace-pre-line text-default wrap-anywhere">{i.text}</span>
+              <span className="line-clamp-2 text-body whitespace-pre-line text-default wrap-anywhere">{i.text}</span>
               <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-                <Who name={i.by} kind={i.byKind} />
-                <Ref>{i.ref}</Ref>
+                <span>{i.by}</span>
                 <Marks i={i} />
                 {i.changes.length > 0 && (
                   <span>
@@ -132,7 +119,7 @@ export default function InboxPage({ open }: { open?: string }) {
 function Marks({ i }: { i: Input }) {
   return (
     <>
-      <Chip hue={i.kind === 'feedback' ? 'pink' : 'yellow'}>{i.kind === 'feedback' ? t('Feedback') : t('Idea')}</Chip>
+      {i.kind === 'feedback' && <Chip hue="pink">{t('Feedback')}</Chip>}
       {i.source && <Chip hue="slate">{t('GitHub issue')}</Chip>}
       {i.held ? <Chip hue="orange">{t('Held')}</Chip> : !i.known && <Chip hue="orange">{t('From outside')}</Chip>}
       {i.feature && <span>{i.feature}</span>}

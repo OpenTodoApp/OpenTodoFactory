@@ -303,6 +303,39 @@ var All = []Tool{
 		}) (string, error) {
 			return in.Ref + " is " + in.State + ".", c.Store.SettleFinding(ctx, c.Actor, c.project, in.Ref, in.State, in.Outcome)
 		}),
+	tool("arrange", "Arrange features by area", "Lists features under the areas of the product, so that people find their way: 6 to 12 areas a user of the product would name, in their words. Read project_map first. Features you leave out stay where they are.", true, []string{"areas"},
+		Schema{"project": project, "areas": array(object([]string{"name", "features"}, Schema{"name": str("Two or three words, such as “Planning and calendar”. Empty takes the features out of any area."), "features": array(text, "Slugs.")}), "")},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			Areas   []struct {
+				Name     string   `json:"name"`
+				Features []string `json:"features"`
+			} `json:"areas"`
+		}) (string, error) {
+			areas := map[string][]string{}
+			for _, a := range in.Areas {
+				areas[a.Name] = append(areas[a.Name], a.Features...)
+			}
+			moved, err := c.Store.Arrange(ctx, c.Actor, c.project, areas)
+			if err != nil {
+				return "", err
+			}
+			all, err := c.Store.Features(ctx, c.project.ID)
+			if err != nil {
+				return "", err
+			}
+			out := fmt.Sprintf("%d features moved.", moved)
+			var without []string
+			for _, f := range all {
+				if f.Area == "" {
+					without = append(without, f.Slug)
+				}
+			}
+			if len(without) > 0 {
+				out += " Without an area: " + strings.Join(without, ", ") + "."
+			}
+			return out, nil
+		}),
 	tool("write_doc", "Write a page", "Makes a page of the documentation, or replaces it. Read “docs” for the pages there are, and a page before you replace it.", true, []string{"title", "body"},
 		Schema{"project": project, "slug": str("Of a page to replace; a new one gets its own from the title."), "title": text, "section": str("The group it is listed in."), "body": str("Markdown, without the title."), "features": array(text, "Slugs of the features it is about.")},
 		func(ctx context.Context, c *call, in struct {

@@ -19,6 +19,7 @@ const VERB: Record<string, string> = {
   shipped: 'shipped it',
   added: 'added it',
   described: 'described it',
+  arranged: 'moved {note} features between areas',
   restored: 'restored an earlier revision',
   said: 'said it',
   answered: 'turned it into work',
@@ -65,7 +66,7 @@ export function EventLine({ e, whole }: { e: Event; whole?: boolean }) {
             <span className="text-default">{e.title}</span>
           </>
         )}
-        {e.note && !moved && !(whole && ['said', 'found', 'tended'].includes(e.verb)) && (
+        {e.note && !moved && e.verb !== 'arranged' && !(whole && ['said', 'found', 'tended'].includes(e.verb)) && (
           <span className={whole ? '' : 'text-default'}>
             {whole ? ' · ' : ' '}
             {inline(e.note)}

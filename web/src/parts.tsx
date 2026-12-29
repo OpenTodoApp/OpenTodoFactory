@@ -569,7 +569,66 @@ export function Tabs({ tabs, at }: { tabs: { id: string; name: string; href: str
   )
 }
 
-/** A change in one row of a list. */
+/** The parts of Ideas, on each of its pages. */
+export function IdeasTabs({ at }: { at: string }) {
+  const { project } = useHere()
+  const href = (to: string) => `/${project.slug}/${to}`
+  return (
+    <Tabs
+      at={at}
+      tabs={[
+        { id: 'new', name: t('To do'), href: href('inbox') },
+        { id: 'findings', name: t('Findings'), href: href('findings') },
+        { id: 'done', name: t('Became work'), href: href('inbox?state=done') },
+        { id: 'dismissed', name: t('Dismissed'), href: href('inbox?state=dismissed') },
+      ]}
+    />
+  )
+}
+
+/** The parts of Product, on each of its pages. */
+export function ProductTabs({ at }: { at: string }) {
+  const { project } = useHere()
+  const href = (to: string) => `/${project.slug}/${to}`
+  return (
+    <Tabs
+      at={at}
+      tabs={[
+        { id: 'features', name: t('Features'), href: href('features') },
+        { id: 'docs', name: t('Documentation'), href: href('docs') },
+        { id: 'tests', name: t('Tests'), href: href('tests') },
+      ]}
+    />
+  )
+}
+
+/** A part of a page that opens when it is wanted. */
+export function Fold({
+  title,
+  aside,
+  open,
+  id,
+  children,
+}: {
+  title: ReactNode
+  aside?: ReactNode
+  open?: boolean
+  id?: string
+  children: ReactNode
+}) {
+  return (
+    <details id={id} open={open} className="group scroll-mt-4 border-b border-soft last:border-0">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-1 py-1.5 text-body hover:bg-hover">
+        <Icon name="chevron-right" className="shrink-0 text-muted transition-transform group-open:rotate-90" />
+        <span className="min-w-0 flex-1 font-medium text-strong wrap-anywhere">{title}</span>
+        {aside}
+      </summary>
+      <div className="pt-1 pb-5 ps-7 pe-1">{children}</div>
+    </details>
+  )
+}
+
+/** A change in one row of a list: its name, and only what sets it apart. */
 export function ChangeRow({
   change: c,
   stage = true,
@@ -583,19 +642,15 @@ export function ChangeRow({
 }) {
   const { project } = useHere()
   return (
-    <div className="group flex min-h-(--size-row) items-center gap-2.5 border-b border-soft px-2 py-1 last:border-0 hover:bg-hover">
+    <div className="group flex min-h-11 items-center gap-3 border-b border-soft px-2 py-1 last:border-0 hover:bg-hover">
       {lead}
-      <PriorityMark value={c.priority} />
-      <Ref>{c.ref}</Ref>
-      <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-3">
-        <Link
-          href={`/${project.slug}/changes/${c.ref}`}
-          className="min-w-0 truncate text-body text-default hover:text-strong"
-        >
+      <div className="min-w-0 flex-1">
+        <Link href={`/${project.slug}/changes/${c.ref}`} className="block truncate text-body text-default">
           {c.title}
         </Link>
         <WorkLine change={c} />
       </div>
+      {c.priority !== 'none' && <PriorityMark value={c.priority} />}
       <span className="hidden shrink-0 items-center gap-2.5 md:flex">
         {c.waits.length > 0 && (
           <span
@@ -606,13 +661,13 @@ export function ChangeRow({
             {c.waits.length}
           </span>
         )}
-        {c.links.slice(-2).map((l) => (
+        {c.links.slice(-1).map((l) => (
           <LinkMark key={l.url} link={l} />
         ))}
-        <Progress done={c.done} all={c.tasks} />
-        <QualityBar q={c.quality} />
       </span>
-      {stage && <StageMark stage={c.stage} />}
+      {stage &&
+        (c.left ? <span className="text-meta text-muted">{t('Unfinished')}</span> : <StageMark stage={c.stage} />)}
+      <Ref>{c.ref}</Ref>
       {children}
     </div>
   )

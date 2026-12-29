@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { useData, type Test, type TestState } from '../api'
 import { t } from '../i18n'
-import { Empty, Page, TEST, useHere, Waiting } from '../parts'
-import { Link } from '../router'
+import { Empty, Fold, Page, ProductTabs, TEST, useHere, Waiting } from '../parts'
 import { TestList } from './FeaturePage'
 
 const STATES: TestState[] = ['failing', 'planned', 'written', 'passing']
@@ -14,7 +13,8 @@ export default function TestsPage() {
   const shown = data?.filter((x) => !state || x.state === state) ?? []
   const features = [...new Set(shown.map((x) => x.feature))]
   return (
-    <Page title={t('Tests')}>
+    <Page title={t('Product')}>
+      <ProductTabs at="tests" />
       {!data && <Waiting error={error} />}
       {data && !data.length && (
         <Empty icon="shield-check" title={t('No test is known yet')}>
@@ -42,16 +42,11 @@ export default function TestsPage() {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-1 gap-6">
+      <div>
         {features.map((f) => (
-          <section key={f}>
-            <h2 className="mb-1.5 text-h3 text-strong">
-              <Link href={`/${project.slug}/features/${f}?tab=tests`} className="hover:underline">
-                {f}
-              </Link>
-            </h2>
+          <Fold key={f} open={features.length < 4} title={f}>
             <TestList tests={shown.filter((x) => x.feature === f)} />
-          </section>
+          </Fold>
         ))}
       </div>
     </Page>

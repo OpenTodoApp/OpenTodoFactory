@@ -10,6 +10,7 @@ import {
   Ago,
   Confirm,
   copy,
+  Fold,
   LinkMark,
   Menu,
   OP,
@@ -28,7 +29,6 @@ import {
   TestDot,
   useHere,
   Waiting,
-  Who,
   WorkLine,
 } from '../parts'
 import { go, Link, usePlace } from '../router'
@@ -45,7 +45,7 @@ export default function ChangePage({ name }: { name: string }) {
   const base = `/projects/${project.slug}`
   const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
   const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'feedback'>()
-  const crumbs = [{ name: t('Pipeline'), href: `/${project.slug}/pipeline` }]
+  const crumbs = [{ name: t('Work'), href: `/${project.slug}/pipeline` }]
   if (!c)
     return (
       <Page title={name} crumbs={crumbs}>
@@ -56,9 +56,10 @@ export default function ChangePage({ name }: { name: string }) {
   const put = (body: object) => run(() => ask('PUT', `${base}/changes/${c.ref}`, body))
   const done = c.stage === 'shipped' || c.stage === 'dropped'
   const here = `/${project.slug}/changes/${c.ref}`
+  const [why, ...more] = c.why.split(/^### (?:What changes\n)?/m)
   return (
     <Page
-      title={c.ref + ' ' + c.title}
+      title={c.title}
       crumbs={crumbs}
       wide
       actions={
@@ -147,44 +148,49 @@ export default function ChangePage({ name }: { name: string }) {
               </Section>
             )}
             <Section title={t('Why')}>
-              <Markdown>{c.why}</Markdown>
+              <Markdown>{why}</Markdown>
+              {more.length > 0 && (
+                <div className="mt-3">
+                  <Fold title={t('In detail')}>
+                    <Markdown small>{more.join('\n### ')}</Markdown>
+                  </Fold>
+                </div>
+              )}
             </Section>
             <Section title={t('Requirements')} count={c.requirements.length}>
-              <div className="grid grid-cols-1 gap-3">
-                {c.requirements.map((d, n) => (
-                  <DeltaCard key={n} d={d} />
-                ))}
-              </div>
+              {c.requirements.map((d, n) => (
+                <DeltaCard key={n} d={d} open={c.requirements.length === 1} />
+              ))}
             </Section>
-            {c.design.trim() && (
-              <Section title={t('Design')}>
-                <Markdown>{c.design}</Markdown>
-              </Section>
-            )}
-            <Section title={t('Tasks')} action={<Progress done={c.done} all={c.tasks} />}>
-              <Markdown
-                small
-                onTick={
-                  edit && !done
-                    ? (line) =>
-                        void put({
-                          tasks: c.taskList.replace(
-                            line,
-                            line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
-                          ),
-                        })
-                    : undefined
-                }
-              >
-                {c.taskList}
-              </Markdown>
-            </Section>
+            <div>
+              {c.design.trim() && (
+                <Fold title={t('Design')}>
+                  <Markdown>{c.design}</Markdown>
+                </Fold>
+              )}
+              <Fold title={t('Tasks')} open={!!c.work || c.tasks < 6} aside={<Progress done={c.done} all={c.tasks} />}>
+                <Markdown
+                  small
+                  onTick={
+                    edit && !done
+                      ? (line) =>
+                          void put({
+                            tasks: c.taskList.replace(
+                              line,
+                              line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
+                            ),
+                          })
+                      : undefined
+                  }
+                >
+                  {c.taskList}
+                </Markdown>
+              </Fold>
+            </div>
           </div>
           <aside className="order-first lg:order-none">
             <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-body lg:sticky lg:top-0">
-              <Fact name={t('Stage')}>
-                <StageMark stage={c.stage} />
-              </Fact>
+              <Fact name={t('Stage')}>{c.left ? t('Unfinished') : <StageMark stage={c.stage} />}</Fact>
               <Fact name={t('Priority')}>
                 {edit && !done ? (
                   <Menu
@@ -241,8 +247,8 @@ export default function ChangePage({ name }: { name: string }) {
                   </span>
                 </Fact>
               )}
-              <Fact name={t('Written by')}>
-                <Who name={c.by} kind={c.byKind} />
+              <Fact name={t('Number')}>
+                <Ref>{c.ref}</Ref>
               </Fact>
               <Fact name={c.shipped ? t('Shipped') : t('Updated')}>
                 <Ago at={c.shipped || c.updated} />
@@ -280,29 +286,33 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
   )
 }
 
-function DeltaCard({ d }: { d: FeatureDelta }) {
+function DeltaCard({ d, open }: { d: FeatureDelta; open: boolean }) {
   const { project } = useHere()
   const [whole, setWhole] = useState(false)
   const lines = d.op === 'modify' && d.before && d.text ? diff(d.before, d.text) : undefined
   return (
-    <article className="rounded-card border border-default bg-surface">
-      <header className="flex flex-wrap items-center gap-2 border-b border-soft px-3 py-2">
-        <Chip hue={OP[d.op].hue}>{t(OP[d.op].name)}</Chip>
-        <h3 className="min-w-0 flex-1 text-body font-semibold text-strong wrap-anywhere">
+    <Fold
+      open={open}
+      title={
+        <>
           {d.name}
           {d.newName && ` → ${d.newName}`}
-        </h3>
+        </>
+      }
+      aside={<Chip hue={OP[d.op].hue}>{t(OP[d.op].name)}</Chip>}
+    >
+      <p className="mb-2 flex flex-wrap gap-x-4 text-meta text-muted">
+        <Link href={`/${project.slug}/features/${d.feature}`} className="hover:underline">
+          {d.feature}
+        </Link>
         {lines && (
-          <button type="button" className="ui-btn ui-btn--link text-meta" onClick={() => setWhole(!whole)}>
+          <button type="button" className="text-accent hover:underline" onClick={() => setWhole(!whole)}>
             {whole ? t('Show the difference') : t('Show the whole text')}
           </button>
         )}
-        <Link href={`/${project.slug}/features/${d.feature}`} className="text-meta text-muted hover:underline">
-          {d.feature}
-        </Link>
-      </header>
+      </p>
       {(d.text || lines) && (
-        <div className="px-3 py-3">
+        <div>
           {lines && !whole ? (
             <div className="text-body">
               {lines.map((l, n) => (
@@ -329,6 +339,6 @@ function DeltaCard({ d }: { d: FeatureDelta }) {
           )}
         </div>
       )}
-    </article>
+    </Fold>
   )
 }

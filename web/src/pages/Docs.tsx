@@ -2,7 +2,21 @@ import { useState } from 'react'
 import { ask, useData, type Doc, type Feature } from '../api'
 import { t } from '../i18n'
 import { Markdown } from '../md'
-import { Ago, Confirm, copy, Dialog, Empty, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
+import {
+  Ago,
+  Confirm,
+  copy,
+  Dialog,
+  Empty,
+  Fold,
+  Menu,
+  Page,
+  ProductTabs,
+  run,
+  TextArea,
+  useHere,
+  Waiting,
+} from '../parts'
 import { go, Link } from '../router'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -24,7 +38,7 @@ export default function DocsPage({ slug }: { slug?: string }) {
   const exported = (kind: string) => location.assign(`/api/v1/projects/${project.slug}/export?kind=${kind}`)
   return (
     <Page
-      title={d?.title ?? t('Documentation')}
+      title={d?.title ?? t('Product')}
       crumbs={slug ? [{ name: t('Documentation'), href: `/${project.slug}/docs` }] : undefined}
       wide
       actions={
@@ -70,6 +84,7 @@ export default function DocsPage({ slug }: { slug?: string }) {
         </>
       }
     >
+      {!slug && <ProductTabs at="docs" />}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav
           aria-label={t('Pages')}
@@ -137,23 +152,24 @@ export default function DocsPage({ slug }: { slug?: string }) {
             ) : (
               <>
                 <h2 className="mb-1 text-h3 text-strong">{t('How each feature works')}</h2>
-                <p className="mb-3 text-body text-muted">
-                  {t('Written from what is built, always up to date. It is part of the export.')}
-                </p>
-                <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2 xl:grid-cols-3">
-                  {features
-                    ?.filter((f) => f.built)
-                    .map((f) => (
-                      <li key={f.slug}>
-                        <Link
-                          href={`/${project.slug}/features/${f.slug}?tab=doc`}
-                          className="block truncate rounded-control px-2 py-1 text-body hover:bg-hover"
-                        >
-                          {f.title}
-                        </Link>
-                      </li>
-                    ))}
-                </ul>
+                {[...new Set(features?.filter((f) => f.built).map((f) => f.area))].map((area) => (
+                  <Fold key={area} title={area || t('Everything else')}>
+                    <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                      {features
+                        ?.filter((f) => f.built && f.area === area)
+                        .map((f) => (
+                          <li key={f.slug}>
+                            <Link
+                              href={`/${project.slug}/features/${f.slug}?tab=doc`}
+                              className="block truncate rounded-control px-2 py-1.5 text-body hover:bg-hover"
+                            >
+                              {f.title}
+                            </Link>
+                          </li>
+                        ))}
+                    </ul>
+                  </Fold>
+                ))}
               </>
             )}
           </div>

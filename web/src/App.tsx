@@ -15,7 +15,7 @@ const FeaturePage = lazy(() => import('./pages/FeaturePage'))
 const FeaturesPage = lazy(() => import('./pages/Features'))
 const FindingsPage = lazy(() => import('./pages/Findings'))
 const InboxPage = lazy(() => import('./pages/Inbox'))
-const LinePage = lazy(() => import('./pages/Line'))
+const TodayPage = lazy(() => import('./pages/Today'))
 const PipelinePage = lazy(() => import('./pages/Pipeline'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const TestsPage = lazy(() => import('./pages/Tests'))
@@ -73,7 +73,7 @@ function Inside() {
       <Shell>
         <Suspense fallback={null}>
           {!page ? (
-            <LinePage key={key} />
+            <TodayPage key={key} />
           ) : page === 'inbox' ? (
             <InboxPage key={key} open={id} />
           ) : page === 'features' ? (

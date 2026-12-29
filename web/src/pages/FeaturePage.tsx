@@ -11,7 +11,7 @@ import {
   type Test,
 } from '../api'
 import { ChangeEditor } from '../ChangeEditor'
-import { many, t } from '../i18n'
+import { t } from '../i18n'
 import { inline, Markdown } from '../md'
 import {
   Ago,
@@ -19,12 +19,12 @@ import {
   Confirm,
   copy,
   Dialog,
+  Fold,
   Menu,
-  OP,
   Page,
+  Ref,
   run,
   Section,
-  StageMark,
   Tabs,
   TestDot,
   TextArea,
@@ -53,7 +53,10 @@ export default function FeaturePage({ slug }: { slug: string }) {
   useEffect(() => {
     if (ready && wanted) document.getElementById('r-' + wanted)?.scrollIntoView({ block: 'start' })
   }, [ready, wanted])
-  const crumbs = [{ name: t('Features'), href: `/${project.slug}/features` }]
+  const crumbs = [
+    { name: t('Product'), href: `/${project.slug}/features` },
+    ...(f?.area ? [{ name: f.area, href: `/${project.slug}/features?area=${encodeURIComponent(f.area)}` }] : []),
+  ]
   if (!f)
     return (
       <Page title={slug} crumbs={crumbs}>
@@ -89,6 +92,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
                 icon: 'copy',
                 do: () => void run(async () => copy(await ask<string>('GET', base + '/document'))),
               },
+              { name: t('History'), icon: 'history', do: () => go(here + '?tab=history') },
               edit && { name: t('Edit the description'), icon: 'notebook-pen', do: () => setOpen('edit') },
               edit && { name: t('Delete'), icon: 'trash-2', danger: true, do: () => setOpen('delete') },
             ]}
@@ -101,39 +105,32 @@ export default function FeaturePage({ slug }: { slug: string }) {
       <p className="mb-2 max-w-3xl text-prose text-default">{inline(f.purpose)}</p>
       <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
         <Chip hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Chip>
-        {f.area && <span>{f.area}</span>}
-        <span>{many('{n} requirement|{n} requirements', f.requirements.length)}</span>
         <TestsOf tests={f.tests} />
-        <span>
-          {t('Updated')} <Ago at={f.updated} />
-        </span>
       </div>
       <Tabs
         at={tab}
         tabs={[
-          at('', t('Requirements'), f.requirements.length),
+          at('', t('What it does'), f.requirements.length),
           at('doc', t('How it works')),
+          at('changes', t('Work'), mine.length),
           at('tests', t('Tests'), f.testList.length),
-          at('changes', t('Open changes'), mine.length),
           at('feedback', t('Feedback'), f.said.length),
-          at('way', t('Its way')),
-          at('history', t('History')),
         ]}
       />
       {tab === '' && (
-        <div className="grid grid-cols-1 gap-3">
+        <div className="grid grid-cols-1 gap-6">
           {f.new.length > 0 && (
             <Section title={t('Coming')}>
-              <div className="grid grid-cols-1 gap-2">
-                {f.new.map((c) => (
-                  <ComingCard key={c.change + c.name} c={c} />
-                ))}
-              </div>
+              {f.new.map((c) => (
+                <ComingCard key={c.change + c.name} c={c} />
+              ))}
             </Section>
           )}
-          {f.requirements.map((r) => (
-            <RequirementCard key={r.name} r={r} />
-          ))}
+          <div>
+            {f.requirements.map((r) => (
+              <RequirementCard key={r.name} r={r} open={f.requirements.length < 3 || r.name === wanted} />
+            ))}
+          </div>
           {!f.requirements.length && !f.new.length && (
             <p className="text-body text-muted">
               {t('It has no requirement yet. Add them with a change: they become part of the feature when it ships.')}
@@ -166,11 +163,14 @@ export default function FeaturePage({ slug }: { slug: string }) {
       )}
       {tab === 'tests' && <TestList tests={f.testList} />}
       {tab === 'changes' && (
-        <div className="rounded-card border border-default bg-surface">
+        <div>
           {mine.map((c) => (
             <ChangeRow key={c.ref} change={c} />
           ))}
           {!mine.length && <p className="p-4 text-body text-muted">{t('No open change touches it.')}</p>}
+          <Fold title={t('How it came to be')}>
+            <TraceView of={f.slug} />
+          </Fold>
         </div>
       )}
       {tab === 'feedback' && (
@@ -181,7 +181,6 @@ export default function FeaturePage({ slug }: { slug: string }) {
           {!f.said.length && <p className="text-body text-muted">{t('Nobody said anything about it yet.')}</p>}
         </div>
       )}
-      {tab === 'way' && <TraceView of={f.slug} />}
       {tab === 'history' && <History base={base} />}
       {open === 'edit' && <EditFeature f={f} base={base} onClose={() => setOpen(undefined)} />}
       {open === 'change' && (
@@ -215,24 +214,34 @@ function Written({ base }: { base: string }) {
   return data === undefined ? <Waiting error={error} /> : <Markdown>{data.replace(/^# .*\n/, '')}</Markdown>
 }
 
-function RequirementCard({ r }: { r: Requirement }) {
+function RequirementCard({ r, open }: { r: Requirement; open: boolean }) {
   const { project } = useHere()
   return (
-    <article id={'r-' + r.name} className="scroll-mt-4 rounded-card border border-default bg-surface">
-      <header className="flex flex-wrap items-center gap-2 border-b border-soft px-4 py-2.5">
-        <h3 className="min-w-0 flex-1 text-h3 text-strong wrap-anywhere">{r.name}</h3>
-        {r.next?.map((c) => (
+    <Fold
+      id={'r-' + r.name}
+      open={open}
+      title={r.name}
+      aside={
+        !!r.next?.length && (
           <Link
-            key={c.change}
-            href={`/${project.slug}/changes/${c.change}`}
-            data-tip={c.title}
-            className="hover:underline"
+            href={`/${project.slug}/changes/${r.next[0].change}`}
+            data-tip={r.next.map((c) => c.change + ' ' + c.title).join(', ')}
           >
-            <Chip hue={OP[c.op].hue}>
-              {c.change} {t(OP[c.op].name).toLowerCase()}
-            </Chip>
+            <Chip hue="orange">{t('Changing')}</Chip>
           </Link>
-        ))}
+        )
+      }
+    >
+      <Markdown small>{r.text}</Markdown>
+      <Scenarios of={r.scenarios} />
+      <div className="mt-2.5 flex items-center gap-2 text-meta text-muted">
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          {r.evidence && (
+            <>
+              {t('Built in')} {inline(r.evidence)}
+            </>
+          )}
+        </span>
         <button
           type="button"
           className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm"
@@ -241,20 +250,8 @@ function RequirementCard({ r }: { r: Requirement }) {
         >
           <Icon name="copy" />
         </button>
-      </header>
-      <div className="px-4 py-3">
-        <Markdown small>{r.text}</Markdown>
-        <Scenarios of={r.scenarios} />
-        {r.evidence && (
-          <p className="mt-2.5 flex items-start gap-1.5 text-meta text-muted">
-            <Icon name="git-pull-request" size="xs" className="mt-0.5" />
-            <span className="min-w-0 wrap-anywhere">
-              {t('Built in')} {inline(r.evidence)}
-            </span>
-          </p>
-        )}
       </div>
-    </article>
+    </Fold>
   )
 }
 
@@ -275,23 +272,16 @@ function Scenarios({ of }: { of: Requirement['scenarios'] }) {
 function ComingCard({ c }: { c: Coming }) {
   const { project } = useHere()
   return (
-    <details className="group rounded-card border border-dashed border-strong bg-surface">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-body">
-        <Icon name="chevron-right" className="text-muted transition-transform group-open:rotate-90" />
-        <span className="min-w-0 flex-1 truncate font-medium">{c.name}</span>
-        <Link
-          href={`/${project.slug}/changes/${c.change}`}
-          className="font-mono text-hint text-accent hover:underline"
-          data-tip={c.title}
-        >
-          {c.change}
+    <Fold
+      title={c.name}
+      aside={
+        <Link href={`/${project.slug}/changes/${c.change}`} data-tip={c.title} className="hover:underline">
+          <Ref>{c.change}</Ref>
         </Link>
-        <StageMark stage={c.stage} />
-      </summary>
-      <div className="border-t border-soft px-4 py-3">
-        <Markdown small>{c.text ?? ''}</Markdown>
-      </div>
-    </details>
+      }
+    >
+      <Markdown small>{c.text ?? ''}</Markdown>
+    </Fold>
   )
 }
 

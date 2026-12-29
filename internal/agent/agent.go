@@ -84,11 +84,12 @@ const (
 	Inbox   = "inbox"
 	Discuss = "discuss"
 	Review  = "review"
+	Arrange = "arrange"
 	Ask     = "ask"
 )
 
 // may are the tools of the model. It writes proposals and findings; it starts nothing, ships nothing and leaves GitHub alone.
-var may = []string{"project_map", "read", "search", "inbox", "discuss", "pipeline", "findings", "propose", "settle_finding", "write_doc"}
+var may = []string{"project_map", "read", "search", "inbox", "discuss", "pipeline", "findings", "propose", "settle_finding", "arrange", "write_doc"}
 
 const system = `You are the analyst inside OpenTodo Factory, where a product's features, requirements, tests and open changes are kept. People throw rough ideas and feedback in; you turn them into precise work that a coding agent can build without asking, and you keep the whole consistent.
 
@@ -117,6 +118,8 @@ func (a *Agent) task(kind, words string, refs []string, slug string) string {
 		return fmt.Sprintf("Turn the inbox of the project “%s” into work.", slug)
 	case Discuss:
 		return fmt.Sprintf(`Think along about these inputs of the project “%s”, before anybody turns them into work: %s. For each, read it and what is near it, then write with discuss: what the person really needs, two or three ways to answer it that differ in more than size, with what each gives and costs in this product, the one you would take and why, and the questions only a person can answer, at most three. Go on from what is written under it already, and answer what a person asked there. Propose no changes this time.`, slug, strings.Join(refs, ", "))
+	case Arrange:
+		return fmt.Sprintf("Arrange the features of the project “%s” by area, with arrange: 6 to 12 areas a user of the product would name, in the language of the features. Leave those that have a good area where they are, and none without one. Change nothing else.", slug)
 	case Review:
 		return fmt.Sprintf(`Look over the project “%s” as a careful product engineer who sees it for the first time. Read the features that are unfinished, that overlap or that matter most, not only the map. Write what you find with propose, as findings: features or requirements that contradict each other, things said twice, gaps a person would run into, and a few opportunities that what is built makes cheap. At most 15, each with what to do about it, and none that is on the list already. Do not propose changes this time.`, slug)
 	}

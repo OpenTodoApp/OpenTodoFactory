@@ -164,6 +164,8 @@ export interface Change {
   inputs: string[]
   quality: Quality
   work?: Work
+  /** Begun, and nobody is on it. */
+  left: boolean
 }
 export interface FeatureDelta extends Delta {
   feature: string
@@ -230,7 +232,7 @@ export interface Hit {
 }
 export interface Job {
   id: number
-  kind: 'inbox' | 'discuss' | 'review' | 'ask'
+  kind: 'inbox' | 'discuss' | 'review' | 'arrange' | 'ask'
   state: 'running' | 'done' | 'failed' | 'stopped'
   by: string
   started: number

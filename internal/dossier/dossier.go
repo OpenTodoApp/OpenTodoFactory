@@ -89,15 +89,18 @@ func Map(w Whole) string {
 	return b.String()
 }
 
+const left = "left" // not a stage: what was begun and nobody is on
+
 func pipeline(b *page, all []store.Change) {
 	if len(all) == 0 {
 		b.line("Nothing is planned.")
 	}
-	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review"}
-	for _, stage := range []string{store.Building, store.Review, store.Next, store.Backlog, store.Proposed} {
+	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review",
+		left: "Left unfinished: begun, and nobody is on them. See what is missing in the code before you go on"}
+	for _, stage := range []string{store.Building, store.Review, store.Next, store.Backlog, store.Proposed, left} {
 		first := true
 		for _, c := range all {
-			if c.Stage != stage {
+			if c.Left != (stage == left) || !c.Left && c.Stage != stage {
 				continue
 			}
 			if first {

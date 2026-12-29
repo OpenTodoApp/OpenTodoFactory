@@ -57,6 +57,8 @@ type Change struct {
 	Quality Quality  `json:"quality"`
 	// Work is who is on it now.
 	Work *Work `json:"work,omitempty"`
+	// Left is a change that was begun and that nobody is on: no one reports, and no pull request is open.
+	Left bool `json:"left"`
 }
 
 // Link is where a change is elsewhere: an issue, a pull request, a commit.
@@ -152,6 +154,9 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 	}
 	if err != nil {
 		return nil, err
+	}
+	for i, c := range all {
+		all[i].Left = c.Stage == Building && c.Work == nil && !slices.ContainsFunc(c.Links, func(l Link) bool { return l.Kind == "pr" && l.State == "open" })
 	}
 	return all, s.measure(ctx, p.ID, all)
 }

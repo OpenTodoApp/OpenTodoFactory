@@ -21,35 +21,42 @@ import { go, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
-const OPEN: Stage[] = ['building', 'review', 'next', 'proposed', 'backlog']
+const OPEN: Stage[] = ['building', 'review', 'proposed', 'next', 'backlog']
+const FEW = 8
 
 export default function PipelinePage() {
   const { project, edit } = useHere()
   const { query } = usePlace()
-  const only = query.get('stage') as Stage | null
-  const past = only === 'shipped' || only === 'dropped'
+  const at = query.get('stage') ?? ''
+  const left = at === 'left'
+  const only =
+    at === 'ready' ? (['next', 'backlog'] as Stage[]) : left ? (['building'] as Stage[]) : at ? [at as Stage] : null
+  const past = at === 'shipped' || at === 'dropped'
   const base = `/projects/${project.slug}`
-  const { data, error } = useData<Change[]>(`${base}/changes${past ? '?stage=' + only : ''}`)
+  const { data, error } = useData<Change[]>(`${base}/changes${past ? '?stage=' + at : ''}`)
   const { data: ready } = useData<Ready>(base + '/ready')
   const [picked, setPicked] = useState<string[]>([])
   const [filter, setFilter] = useState('')
   const [handing, setHanding] = useState<string[]>()
   const [adding, setAdding] = useState(false)
+  const [whole, setWhole] = useState<Stage[]>([])
   const [drag, setDrag] = useState<string>()
   const [over, setOver] = useState<string>()
   const blocked = new Map(ready?.blocked.map((b) => [b.ref, b.on]))
   const words = filter.toLowerCase()
   const all = (data ?? []).filter(
-    (c) => !words || (c.ref + ' ' + c.title + ' ' + c.features.join(' ')).toLowerCase().includes(words),
+    (c) =>
+      (past || c.left === left) &&
+      (at !== 'ready' || !blocked.has(c.ref)) &&
+      (!words || (c.ref + ' ' + c.title + ' ' + c.features.join(' ')).toLowerCase().includes(words)),
   )
-  const stages = past ? [only!] : only ? [only] : OPEN
+  const stages = only ?? OPEN
   const move = (refs: string[], stage: Stage | '', before = '') =>
     run(() => ask('POST', base + '/move', { refs, stage, before })).then(() => setPicked([]))
   const rank = async (refs: string[], priority: Priority) => {
     await run(() => Promise.all(refs.map((r) => ask('PUT', `${base}/changes/${r}`, { priority }))))
     setPicked([])
   }
-  const count = (s: Stage) => data?.filter((c) => c.stage === s).length
   const tab = (id: string, name: string, n?: number) => ({
     id,
     name: t(name),
@@ -58,7 +65,7 @@ export default function PipelinePage() {
   })
   return (
     <Page
-      title={t('Pipeline')}
+      title={t('Work')}
       actions={
         <>
           <input
@@ -77,13 +84,12 @@ export default function PipelinePage() {
           )}
         </>
       }
-      wide
     >
       <Tabs
-        at={only ?? ''}
+        at={past || left ? at : ''}
         tabs={[
-          tab('', 'Open', past ? undefined : data?.length),
-          ...(past ? [] : OPEN.filter((s) => count(s)).map((s) => tab(s, STAGE[s].name, count(s)))),
+          tab('', 'Open'),
+          tab('left', 'Unfinished', past ? undefined : data?.filter((c) => c.left).length),
           tab('shipped', 'Shipped'),
           tab('dropped', 'Dropped'),
         ]}
@@ -98,11 +104,13 @@ export default function PipelinePage() {
           <Menu
             label={t('Move to')}
             className="ui-btn ui-btn--secondary ui-btn--sm"
-            items={(['next', 'backlog', 'dropped'] as Stage[]).map((s) => ({
-              name: t(STAGE[s].name),
-              icon: STAGE[s].icon,
-              do: () => void move(picked, s),
-            }))}
+            items={((left ? ['shipped', 'next', 'backlog', 'dropped'] : ['next', 'backlog', 'dropped']) as Stage[]).map(
+              (s) => ({
+                name: t(STAGE[s].name),
+                icon: STAGE[s].icon,
+                do: () => void move(picked, s),
+              }),
+            )}
           >
             {t('Move to')}
             <Icon name="chevron-down" size="xs" />
@@ -122,25 +130,28 @@ export default function PipelinePage() {
       )}
       {!data && <Waiting error={error} />}
       {data && !all.length && (
-        <Empty icon="list-checks" title={filter ? t('Nothing fits the filter') : t('Nothing here now')}>
-          {!filter &&
-            !past &&
-            t(
-              'A change says exactly what will be different: which requirements it adds, alters or removes, with their scenarios and tests.',
-            )}
-        </Empty>
+        <Empty icon="list-checks" title={filter ? t('Nothing fits the filter') : t('Nothing here now')}></Empty>
       )}
-      <div className="grid grid-cols-1 gap-6">
+      {left && !!all.length && (
+        <p className="mb-4 text-body text-muted">
+          {t('Begun in the repository, with nobody on it. Hand it to an agent, or say that it is shipped.')}
+        </p>
+      )}
+      <div className="grid grid-cols-1 gap-8">
         {stages.map((stage) => {
           const rows = all.filter((c) => c.stage === stage)
           if (!rows.length) return null
+          const few = rows.length > FEW + 2 && !whole.includes(stage) && !filter
+          const quiet = picked.length
+            ? ''
+            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'
           return (
             <section key={stage} aria-label={t(STAGE[stage].name)}>
-              <div className="mb-1 flex items-center gap-2 px-2">
+              <div className="group mb-1 flex items-center gap-2 px-2">
                 {edit && !past && (
                   <input
                     type="checkbox"
-                    className="size-4 accent-(--ot-accent)"
+                    className={`size-4 accent-(--ot-accent) ${quiet}`}
                     aria-label={t('Choose all in {stage}', { stage: t(STAGE[stage].name) })}
                     checked={rows.every((c) => picked.includes(c.ref))}
                     onChange={(e) =>
@@ -153,12 +164,11 @@ export default function PipelinePage() {
                   />
                 )}
                 <h2>
-                  <StageMark stage={stage} />
+                  {left ? <span className="text-h3 text-strong">{t('Unfinished')}</span> : <StageMark stage={stage} />}
                 </h2>
                 <span className="text-meta text-muted tabular-nums">{rows.length}</span>
               </div>
               <div
-                className="rounded-card border border-default bg-surface"
                 onDragOver={(e) => drag && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault()
@@ -167,7 +177,7 @@ export default function PipelinePage() {
                   setOver(undefined)
                 }}
               >
-                {rows.map((c) => (
+                {rows.slice(0, few ? FEW : undefined).map((c) => (
                   <div
                     key={c.ref}
                     draggable={edit && !past && !filter}
@@ -184,7 +194,7 @@ export default function PipelinePage() {
                         !past && (
                           <input
                             type="checkbox"
-                            className="size-4 shrink-0 accent-(--ot-accent)"
+                            className={`size-4 shrink-0 accent-(--ot-accent) ${quiet}`}
                             aria-label={t('Choose {ref}', { ref: c.ref })}
                             checked={picked.includes(c.ref)}
                             onChange={() =>
@@ -218,7 +228,11 @@ export default function PipelinePage() {
                               icon: 'arrow-down',
                               do: () => void move([c.ref], stage, 'end'),
                             },
-                            ...(['next', 'backlog', 'dropped'] as Stage[])
+                            ...(
+                              (left
+                                ? ['shipped', 'next', 'backlog', 'dropped']
+                                : ['next', 'backlog', 'dropped']) as Stage[]
+                            )
                               .filter((s) => s !== stage)
                               .map((s) => ({
                                 name: t(STAGE[s].name),
@@ -234,6 +248,15 @@ export default function PipelinePage() {
                   </div>
                 ))}
               </div>
+              {few && (
+                <button
+                  type="button"
+                  className="ui-btn ui-btn--link mt-1 px-2 text-meta"
+                  onClick={() => setWhole([...whole, stage])}
+                >
+                  {t('Show all {n}', { n: rows.length })}
+                </button>
+              )}
             </section>
           )
         })}

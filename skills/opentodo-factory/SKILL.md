@@ -19,6 +19,7 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |
 | Turn inputs into work | `inbox`, `discuss`, `propose` | `otf inbox`, `otf discuss`, `otf propose FILE` |
+| Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 
 ## Asked to build

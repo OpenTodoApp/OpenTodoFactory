@@ -1,22 +1,14 @@
 // The app's words in Italian, by their English. What the server says is here too, where people meet it.
 export const it: Record<string, string> = {
-  'A GitHub issue': 'Una issue di GitHub',
-  'A change says exactly what will be different: which requirements it adds, alters or removes, with their scenarios and tests.':
-    'Una modifica dice esattamente che cosa cambierà: quali requisiti aggiunge, cambia o toglie, con i loro scenari e test.',
-  'A feature is something the product does, with the requirements that say exactly how. Add one, or read them in from a repository in the settings.':
-    'Una funzionalità è qualcosa che il prodotto fa, con i requisiti che dicono esattamente come. Aggiungine una, o leggile da una repository nelle impostazioni.',
   'A merged pull request ships its change': 'Una pull request unita rilascia la sua modifica',
   'A test says which requirement and which scenario it checks. Agents plan them with a change and report how they stand while they build.':
     'Un test dice quale requisito e quale scenario controlla. Gli agenti li prevedono con la modifica e riferiscono come vanno mentre sviluppano.',
   'About the whole product': 'Su tutto il prodotto',
   Accept: 'Approva',
-  'Accepted, and nothing it needs is missing': 'Approvate, e non manca nulla di ciò che serve',
   Activity: 'Registro',
   Add: 'Aggiungi',
   'Add an AI key': 'Aggiungi una chiave AI',
   'Add an idea': 'Aggiungi un’idea',
-  'Add an idea in your own words, or read in what a repository already has. From here you see it become requirements, code and tests.':
-    'Aggiungi un’idea con parole tue, o leggi quello che una repository ha già. Da qui la vedi diventare requisiti, codice e test.',
   'Add to it': 'Aggiungi qualcosa',
   Adds: 'Aggiunge',
   Agents: 'Agenti',
@@ -106,18 +98,13 @@ export const it: Record<string, string> = {
   'Every issue': 'Tutte le issue',
   'Every new idea becomes requirements, scenarios and tasks.': 'Ogni nuova idea diventa requisiti, scenari e attività.',
   'Everything else': 'Tutto il resto',
-  'Everything raw goes here: ideas, what people say about a feature, GitHub issues. An agent turns it into requirements and tells you of duplicates and contradictions.':
-    'Qui va tutto ciò che è grezzo: idee, quello che si dice di una funzionalità, issue di GitHub. Un agente lo trasforma in requisiti e ti segnala duplicati e contraddizioni.',
   'Everything, as Markdown': 'Tutto, in Markdown',
   Export: 'Esporta',
   Factory: 'Factory',
-  'Factory watches for changes that contradict each other, things said twice and requirements that cannot be tested. The AI finds the rest.':
-    'Factory controlla le modifiche che si contraddicono, le cose dette due volte e i requisiti che non si possono provare. L’AI trova il resto.',
   Feature: 'Funzionalità',
   Features: 'Funzionalità',
   'Features, requirements, changes, pages, {ref}…': 'Funzionalità, requisiti, modifiche, pagine, {ref}…',
   Feedback: 'Feedback',
-  'Feedback to deal with': 'Feedback da gestire',
   Filter: 'Filtra',
   Findings: 'Segnalazioni',
   'For people, in Markdown. It is part of the documentation you export.':
@@ -143,7 +130,6 @@ export const it: Record<string, string> = {
   'How to build it, when that is not plain.': 'Come svilupparla, quando non è evidente.',
   'How to connect one': 'Come collegarne uno',
   Idea: 'Idea',
-  'Ideas, feedback and issues, as they were said': 'Idee, feedback e issue, così come sono arrivati',
   'In claude.ai open Settings, Connectors, Add custom connector. Paste the address, connect, and sign in here. Then turn it on in the project.':
     'In claude.ai apri Impostazioni, Connettori, Aggiungi connettore personalizzato. Incolla l’indirizzo, collega ed entra qui. Poi attivalo nel progetto.',
   'In one or two sentences. Its requirements come next, with a change.':
@@ -185,7 +171,6 @@ export const it: Record<string, string> = {
   'Its way': 'Percorso',
   Join: 'Entra',
   'Join the project as {name}?': 'Entrare nel progetto come {name}?',
-  'Just happened': 'Appena successo',
   Key: 'Sigla',
   Language: 'Lingua',
   'Last read': 'Ultima lettura',
@@ -198,7 +183,6 @@ export const it: Record<string, string> = {
     'Esamina il progetto “{project}” di OpenTodo Factory in cerca di contraddizioni, duplicati, lacune e opportunità: leggi la mappa e le funzionalità più importanti, poi scrivi quello che trovi come findings con propose.',
   'Look the project over': 'Esamina il progetto',
   Low: 'Bassa',
-  'Made from {refs}': 'Nata da {refs}',
   'Make a link': 'Crea un link',
   'Make a token': 'Crea un token',
   'Make a token below. For a Mac: otf-darwin-arm64.': 'Crea un token qui sotto. Per un Mac: otf-darwin-arm64.',
@@ -217,7 +201,6 @@ export const it: Record<string, string> = {
   'Name of the requirement': 'Nome del requisito',
   'Name the repository in the project’s settings and give the server a GitHub token to make issues from here.':
     'Indica la repository nelle impostazioni del progetto e dai al server un token GitHub per creare le issue da qui.',
-  'Needs you': 'Aspetta te',
   'New change': 'Nuova modifica',
   'New changes wait for a person’s yes': 'Le nuove modifiche aspettano il sì di una persona',
   'New feature': 'Nuova funzionalità',
@@ -245,8 +228,6 @@ export const it: Record<string, string> = {
   'Nothing found.': 'Nessun risultato.',
   'Nothing here now': 'Qui ora non c’è niente',
   'Nothing stands out': 'Niente da segnalare',
-  'Nothing waits for you. Agents can go on with what is ready.':
-    'Niente aspetta te. Gli agenti possono andare avanti con ciò che è pronto.',
   'Nothing was made of it yet.': 'Non è ancora diventata niente.',
   'Nothing written yet.': 'Ancora niente di scritto.',
   'Off: what agents propose goes straight into the pipeline, and an agent may build it. Everything stays on record, and you can stop or drop anything.':
@@ -257,7 +238,6 @@ export const it: Record<string, string> = {
   'Only reads': 'Solo lettura',
   'Only what is written here.': 'Solo ciò che si scrive qui.',
   Open: 'Aperte',
-  'Open changes': 'Modifiche aperte',
   'Open it again': 'Riapri',
   'Open the change': 'Apri la modifica',
   'OpenSpec folders': 'Cartelle OpenSpec',
@@ -279,12 +259,10 @@ export const it: Record<string, string> = {
   Project: 'Progetto',
   Projects: 'Progetti',
   Proposed: 'Proposta',
-  'Pull request open, tests in': 'Pull request aperta, test arrivati',
   'Pull requests that name a number such as {ref} move that change by themselves.':
     'Le pull request che citano un numero come {ref} fanno avanzare quella modifica da sole.',
   'Put it in the inbox': 'Metti nell’inbox',
   Question: 'Domanda',
-  'Raw material': 'Materia prima',
   'Read in what the repository has': 'Leggi quello che la repository ha già',
   'Read the repository': 'Leggi la repository',
   'Read: {features} features new or altered, {changes} new changes, {shipped} shipped, {docs} pages.':
@@ -295,7 +273,6 @@ export const it: Record<string, string> = {
   'Reads the inbox': 'Legge l’inbox',
   'Reads the map': 'Legge la mappa',
   'Reads the pipeline': 'Legge la pipeline',
-  'Ready to build': 'Pronte da sviluppare',
   Remove: 'Togli',
   Removes: 'Toglie',
   Renames: 'Rinomina',
@@ -317,12 +294,9 @@ export const it: Record<string, string> = {
   'Set. Paste another to change it.': 'Impostato. Incollane un altro per cambiarlo.',
   Settings: 'Impostazioni',
   Settle: 'Chiudi',
-  Settled: 'Chiuse',
   Settles: 'Chiude',
   'Setup code': 'Codice di configurazione',
-  Shaped: 'Trasformate',
   Shipped: 'Rilasciata',
-  'Shipped in the last 30 days': 'Rilasciate negli ultimi 30 giorni',
   'Show the difference': 'Mostra la differenza',
   'Show the whole text': 'Mostra tutto il testo',
   'Sign in': 'Accedi',
@@ -342,7 +316,6 @@ export const it: Record<string, string> = {
   'Test planned': 'Test previsto',
   'Test written, not run': 'Test scritto, non eseguito',
   Tested: 'Provata',
-  'Tested and reviewed': 'Test e revisione',
   Tests: 'Test',
   Text: 'Testo',
   'The AI could not finish': 'L’AI non è riuscita a finire',
@@ -353,8 +326,6 @@ export const it: Record<string, string> = {
   'The AI was stopped': 'L’AI è stata fermata',
   'The brief is copied.': 'Il brief è copiato.',
   'The documentation': 'La documentazione',
-  'The inbox is empty': 'L’inbox è vuota',
-  'The line is empty': 'La linea è vuota',
   'The new one': 'Quella nuova',
   'The one you have': 'Quella attuale',
   'The otf command, for scripts and other agents': 'Il comando otf, per script e altri agenti',
@@ -386,7 +357,6 @@ export const it: Record<string, string> = {
   'Tokens and connected apps': 'Token e app collegate',
   'Tokens read and written': 'Token letti e scritti',
   'Turn into work': 'Trasforma in lavoro',
-  'Turned into requirements, waiting for your yes': 'Diventate requisiti, aspettano il tuo sì',
   'Turned into work': 'Trasformata in lavoro',
   'Under every new idea it writes ways to answer it and what each costs. You answer, it goes on, and you decide when it becomes work.':
     'Sotto ogni nuova idea scrive i modi di realizzarla e quanto costa ciascuno. Tu rispondi, lei prosegue, e decidi tu quando diventa lavoro.',
@@ -413,7 +383,6 @@ export const it: Record<string, string> = {
     'Quando tutte le pull request di una modifica sono unite, i suoi requisiti entrano nelle funzionalità.',
   'Which feature?': 'Quale funzionalità?',
   'Which requirement?': 'Quale requisito?',
-  'Who is on it, live': 'Chi ci lavora, in tempo reale',
   Why: 'Perché',
   'Why it goes': 'Perché sparisce',
   'Why, for whoever said it': 'Perché, per chi l’ha detta',
@@ -425,9 +394,6 @@ export const it: Record<string, string> = {
   'Writes the page': 'Scrive la pagina',
   'Writes under': 'Scrive sotto',
   'Written as a change from the start, by {name}.': 'Scritta subito come modifica, da {name}.',
-  'Written by': 'Scritta da',
-  'Written from what is built, always up to date. It is part of the export.':
-    'Scritta da ciò che è sviluppato, sempre aggiornata. Fa parte dell’esportazione.',
   'You are in no project': 'Non sei in nessun progetto',
   'You are invited': 'Sei invitato',
   'Your account': 'Il tuo account',
@@ -471,50 +437,56 @@ export const it: Record<string, string> = {
     'Lo propone {name}. Nessuno la sviluppa finché qualcuno non dice sì.',
   '{n} change|{n} changes': '{n} modifica|{n} modifiche',
   '{n} chosen': '{n} scelte',
-  '{n} requirement|{n} requirements': '{n} requisito|{n} requisiti',
-  '{n} proposal waits for your yes|{n} proposals wait for your yes':
-    '{n} proposta aspetta il tuo sì|{n} proposte aspettano il tuo sì',
-  '{n} input from outside waits to be let in|{n} inputs from outside wait to be let in':
-    '{n} richiesta da fuori aspetta di entrare|{n} richieste da fuori aspettano di entrare',
-  '{n} talk about an input waits for your answer|{n} talks about inputs wait for your answer':
-    '{n} ragionamento aspetta la tua risposta|{n} ragionamenti aspettano la tua risposta',
-  '{n} question only you can answer|{n} questions only you can answer':
-    '{n} domanda a cui puoi rispondere solo tu|{n} domande a cui puoi rispondere solo tu',
-  '{n} change went quiet while being built|{n} changes went quiet while being built':
-    '{n} modifica in sviluppo non dà notizie|{n} modifiche in sviluppo non danno notizie',
-  '{n} change has failing tests|{n} changes have failing tests':
-    '{n} modifica ha test falliti|{n} modifiche hanno test falliti',
   '{passing} of {all} scenarios pass, {failing} fail, {planned} have a test that did not run':
     'Scenari superati {passing} su {all}, falliti {failing}, con un test non eseguito {planned}',
   '{passing} of {all} tests pass': 'Test superati {passing} su {all}',
   '{ref} is next up.': '{ref} è la prossima da sviluppare.',
   '“{app}” wants to work in your projects as {name}. It will send you back to {host}.':
     '“{app}” vuole lavorare nei tuoi progetti come {name}. Ti riporterà a {host}.',
-  "That is not the code in the server's log.": 'Non è il codice del server.',
-  'This server already has an owner. Sign in.': 'Questo server ha già un proprietario. Accedi.',
-  'The email address or the password is wrong.': 'L’indirizzo email o la password sono sbagliati.',
-  'Write an email address, such as ada@example.com.': 'Scrivi un indirizzo email, come ada@example.com.',
-  'Write a name of 1 to 60 characters.': 'Scrivi un nome da 1 a 60 caratteri.',
-  'Choose a password of at least 10 characters.': 'Scegli una password di almeno 10 caratteri.',
-  'This invitation was used already or is too old. Ask for a new one.':
-    'Questo invito è già stato usato o è scaduto. Chiedine uno nuovo.',
-  'There is an account with this address. Sign in with it, then open the invitation again.':
-    'C’è già un account con questo indirizzo. Accedi, poi riapri l’invito.',
-  'You may not do this in this project.': 'In questo progetto non puoi farlo.',
-  'Only the owner of the server may do this.': 'Può farlo solo il proprietario del server.',
-  'Too many attempts. Wait a minute.': 'Troppi tentativi. Aspetta un minuto.',
-  'That name is in use.': 'Questo nome è già usato.',
-  'Something went wrong. Try again.': 'Qualcosa è andato storto. Riprova.',
   'The server cannot be reached.': 'Il server non risponde.',
-  'The AI is at work in this project already. Wait for it, or stop it.':
-    'L’AI sta già lavorando in questo progetto. Aspettala, o fermala.',
-  'Anthropic does not accept the key. Check it in the settings.':
-    'Anthropic non accetta la chiave. Controllala nelle impostazioni.',
-  'The key may not use this model. Check both in the settings.':
-    'La chiave non può usare questo modello. Controlla entrambi nelle impostazioni.',
-  "Anthropic's limit for this key is reached. Try again later.":
-    'È stato raggiunto il limite di Anthropic per questa chiave. Riprova più tardi.',
-  'Anthropic could not be reached. Try again later.': 'Anthropic non risponde. Riprova più tardi.',
-  'Anthropic refused the request. Opus 5.6 needs an organization that keeps data for 30 days; another model can be set in the settings.':
-    'Anthropic ha rifiutato la richiesta. Opus 5.6 richiede un’organizzazione che conserva i dati per 30 giorni; nelle impostazioni puoi scegliere un altro modello.',
+  'Add an idea, or read in what a repository already has.':
+    'Aggiungi un’idea, o leggi quello che una repository ha già.',
+  'Add one, or read them in from a repository in the settings.':
+    'Aggiungine una, o leggile da una repository nelle impostazioni.',
+  Answer: 'Rispondi',
+  'Arrange them by area': 'Dividile per area',
+  'Begun in the repository, with nobody on it. Hand it to an agent, or say that it is shipped.':
+    'Iniziate nella repository, ma nessuno ci lavora. Affidale a un agente, o segnale come rilasciate.',
+  'Being built now': 'In sviluppo adesso',
+  'Contradictions, duplicates and gaps show up here.': 'Qui compaiono contraddizioni, doppioni e lacune.',
+  'Find a feature': 'Cerca una funzionalità',
+  'Gone quiet': 'Fermo da un po’',
+  'How it came to be': 'Come è nata',
+  Ideas: 'Idee',
+  'Ideas, feedback and GitHub issues come in here, and an agent turns them into work.':
+    'Idee, feedback e issue di GitHub arrivano qui, e un agente li trasforma in lavoro.',
+  'In the OpenTodo Factory project “{project}”, read project_map and list the features under 6 to 12 areas a user would name, with arrange.':
+    'Nel progetto “{project}” di OpenTodo Factory, leggi project_map e dividi le funzionalità in 6-12 aree che un utente riconoscerebbe, con arrange.',
+  Next: 'Poi',
+  'No idea is waiting': 'Nessuna idea in attesa',
+  'Nobody is building.': 'Nessuno sta sviluppando.',
+  'Nothing here yet': 'Ancora niente qui',
+  'Nothing is ready to build.': 'Niente è pronto da sviluppare.',
+  'Nothing waits for you.': 'Niente aspetta te.',
+  Number: 'Numero',
+  Ready: 'Pronte',
+  'Rename the area': 'Rinomina l’area',
+  'Show all {n}': 'Mostra tutte ({n})',
+  'Show the open ones': 'Mostra quelle aperte',
+  'Show the settled ones': 'Mostra quelle risolte',
+  'Tests fail': 'Test falliti',
+  'To accept': 'Da approvare',
+  'To review': 'Da rivedere',
+  Today: 'Oggi',
+  Unfinished: 'A metà',
+  'What happened': 'Che cosa è successo',
+  'Your turn': 'Tocca a te',
+  'moved {note} features between areas': 'ha spostato {note} funzionalità tra le aree',
+  '{done} of {all}': '{done} di {all}',
+  '{n} feature is in no area|{n} features are in no area':
+    '{n} funzionalità non ha un’area|{n} funzionalità non hanno un’area',
+  '{n} feature|{n} features': '{n} funzionalità|{n} funzionalità',
+  'In detail': 'In dettaglio',
+  'Read it': 'Leggi',
+  'Have a look': 'Guarda',
 }

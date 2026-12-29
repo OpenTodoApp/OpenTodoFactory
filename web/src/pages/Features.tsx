@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ask, useData, type Feature } from '../api'
 import { many, t } from '../i18n'
-import { Dialog, Empty, Page, run, TextArea, useHere, Waiting } from '../parts'
-import { go, Link } from '../router'
+import { Dialog, Empty, Menu, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
+import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
-import { Chip, type Hue } from '../ui/Chip'
+import { type Hue } from '../ui/Chip'
 import { Field } from '../ui/Field'
 import { Icon } from '../ui/Icon'
-import { Select } from '../ui/Select'
+import { JobPanel, NoKey, useJob } from './Inbox'
 
 export const FEATURE: Record<Feature['state'], { name: string; hue: Hue }> = {
   built: { name: 'Built', hue: 'green' },
@@ -31,121 +31,168 @@ export function TestsOf({ tests }: { tests: Record<string, number> }) {
 
 export default function FeaturesPage() {
   const { project, edit } = useHere()
+  const { query } = usePlace()
+  const area = query.get('area')
   const { data, error } = useData<Feature[]>(`/projects/${project.slug}/features`)
+  const job = useJob()
   const [filter, setFilter] = useState('')
-  const [state, setState] = useState('')
   const [adding, setAdding] = useState(false)
+  const [renaming, setRenaming] = useState<string>()
   const words = filter.toLowerCase()
-  const shown = data?.filter(
-    (f) =>
-      (!state || f.state === state) &&
-      (!words || (f.title + ' ' + f.slug + ' ' + f.purpose + ' ' + f.area).toLowerCase().includes(words)),
-  )
-  const areas = [...new Set(shown?.map((f) => f.area))].sort((a, b) =>
+  const base = `/${project.slug}/features`
+  const areas = [...new Set(data?.map((f) => f.area))].sort((a, b) =>
     a === '' ? 1 : b === '' ? -1 : a.localeCompare(b),
   )
+  const loose = data?.filter((f) => !f.area).length ?? 0
+  const list = !!words || area !== null || areas.length < 2
+  const shown = data?.filter((f) =>
+    words ? (f.title + ' ' + f.slug + ' ' + f.purpose).toLowerCase().includes(words) : area === null || f.area === area,
+  )
+  const name = (a: string) => a || t('Everything else')
+  const all = areas.filter(Boolean)
+  const move = (to: string, slugs: string[]) =>
+    run(() => ask('POST', `/projects/${project.slug}/arrange`, { [to]: slugs }))
   return (
     <Page
-      title={t('Features')}
+      title={area === null ? t('Product') : name(area)}
+      crumbs={area === null ? undefined : [{ name: t('Product'), href: base }]}
       actions={
         <>
-          <Select
-            aria-label={t('State')}
-            value={state}
-            onChange={(e) => setState(e.target.value)}
-            className="h-8 w-auto py-1"
-          >
-            <option value="">{t('All')}</option>
-            {Object.entries(FEATURE).map(([id, f]) => (
-              <option key={id} value={id}>
-                {t(f.name)}
-              </option>
-            ))}
-          </Select>
           <input
             type="search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('Filter')}
-            aria-label={t('Filter')}
-            className="ui-input h-8 w-36 py-1"
+            placeholder={t('Find a feature')}
+            aria-label={t('Find a feature')}
+            className="ui-input h-8 w-44 py-1"
           />
           {edit && (
-            <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+            <Button size="sm" onClick={() => setAdding(true)}>
               <Icon name="plus" />
               {t('New feature')}
             </Button>
           )}
+          {edit && area && (
+            <Menu
+              label={t('More')}
+              items={[{ name: t('Rename the area'), icon: 'pencil', do: () => setRenaming(area) }]}
+            >
+              <Icon name="ellipsis" />
+            </Menu>
+          )}
         </>
       }
     >
+      {area === null && <ProductTabs at="features" />}
+      <JobPanel job={job} />
       {!data && <Waiting error={error} />}
       {data && !shown!.length && (
         <Empty icon="layers" title={data.length ? t('Nothing fits the filter') : t('No feature yet')}>
-          {!data.length &&
-            t(
-              'A feature is something the product does, with the requirements that say exactly how. Add one, or read them in from a repository in the settings.',
-            )}
+          {!data.length && t('Add one, or read them in from a repository in the settings.')}
         </Empty>
       )}
-      <div className="grid grid-cols-1 gap-6">
-        {areas.map((area) => {
-          const all = shown!.filter((f) => f.area === area)
-          return (
-            <section key={area}>
-              {(areas.length > 1 || area) && (
-                <h2 className="mb-1 flex gap-2 px-2 text-h3 text-strong">
-                  {area || t('Everything else')}{' '}
-                  <span className="text-meta font-normal text-muted tabular-nums">{all.length}</span>
-                </h2>
-              )}
-              <ul className="rounded-card border border-default bg-surface">
-                {all.map((f) => (
-                  <li key={f.slug} className="border-b border-soft last:border-0">
-                    <Link
-                      href={`/${project.slug}/features/${f.slug}`}
-                      className="flex min-h-12 items-center gap-3 px-3 py-1.5 hover:bg-hover"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body font-medium text-strong">{f.title}</span>
-                        <span className="block truncate text-meta text-muted">{f.purpose}</span>
-                      </span>
-                      <TestsOf tests={f.tests} />
-                      {f.feedback > 0 && (
-                        <span
-                          className="inline-flex items-center gap-1 text-meta text-muted"
-                          data-tip={t('Feedback to deal with')}
-                        >
-                          <Icon name="message-square" size="xs" />
-                          {f.feedback}
-                        </span>
-                      )}
-                      <span className="hidden w-28 text-end text-meta text-muted tabular-nums sm:block">
-                        {many('{n} requirement|{n} requirements', f.built)}
-                      </span>
-                      <span className="flex w-28 justify-end whitespace-nowrap">
-                        <Chip hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Chip>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )
-        })}
-      </div>
-      {adding && (
-        <NewFeature areas={[...new Set(data?.map((f) => f.area).filter(Boolean))]} onClose={() => setAdding(false)} />
+      {edit && area === null && !words && loose > 12 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-card bg-sunken px-4 py-3 text-body">
+          <span className="min-w-48 flex-1">
+            {many('{n} feature is in no area|{n} features are in no area', loose)}
+          </span>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={job.running}
+            onClick={() =>
+              job.start(
+                'arrange',
+                [],
+                t(
+                  'In the OpenTodo Factory project “{project}”, read project_map and list the features under 6 to 12 areas a user would name, with arrange.',
+                  { project: project.slug },
+                ),
+              )
+            }
+          >
+            <Icon name="sparkles" />
+            {t('Arrange them by area')}
+          </Button>
+        </div>
       )}
+      {!list && (
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {areas.map((a) => {
+            const of = data!.filter((f) => f.area === a)
+            return (
+              <li key={a}>
+                <Link
+                  href={`${base}?area=${encodeURIComponent(a)}`}
+                  className="flex h-26 flex-col justify-between rounded-card border border-default bg-surface p-4 hover:border-strong"
+                >
+                  <span className="truncate text-title text-strong">{name(a)}</span>
+                  <span className="text-body text-muted">{many('{n} feature|{n} features', of.length)}</span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {list && (
+        <ul>
+          {shown?.map((f) => (
+            <li
+              key={f.slug}
+              className="flex min-h-11 items-center gap-3 border-b border-soft px-2 last:border-0 hover:bg-hover"
+            >
+              <Link href={`${base}/${f.slug}`} className="min-w-0 flex-1 truncate py-2 text-body text-default">
+                {f.title}
+              </Link>
+              {f.tests.failing ? <TestsOf tests={f.tests} /> : null}
+              {f.state !== 'built' && <span className="text-meta text-muted">{t(FEATURE[f.state].name)}</span>}
+              {edit && all.length > 0 && (
+                <Menu
+                  label={t('Area')}
+                  items={all.map((a) => ({ name: a, on: a === f.area, do: () => void move(a, [f.slug]) }))}
+                >
+                  <Icon name="ellipsis" />
+                </Menu>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding && <NewFeature areas={all} at={area ?? ''} onClose={() => setAdding(false)} />}
+      {renaming !== undefined && (
+        <Dialog
+          title={t('Rename the area')}
+          onClose={() => setRenaming(undefined)}
+          footer={
+            <Button
+              variant="primary"
+              disabled={!renaming.trim()}
+              onClick={async () => {
+                await move(
+                  renaming.trim(),
+                  data!.filter((f) => f.area === area).map((f) => f.slug),
+                )
+                setRenaming(undefined)
+                go(`${base}?area=${encodeURIComponent(renaming.trim())}`, true)
+              }}
+            >
+              {t('Save')}
+            </Button>
+          }
+        >
+          <Field label={t('Name')} data-focus value={renaming} onChange={(e) => setRenaming(e.target.value)} />
+        </Dialog>
+      )}
+      {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
   )
 }
 
-function NewFeature({ areas, onClose }: { areas: string[]; onClose: () => void }) {
+function NewFeature({ areas, at, onClose }: { areas: string[]; at: string; onClose: () => void }) {
   const { project } = useHere()
   const [title, setTitle] = useState('')
   const [purpose, setPurpose] = useState('')
-  const [area, setArea] = useState('')
+  const [area, setArea] = useState(at)
   const slug = title
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')

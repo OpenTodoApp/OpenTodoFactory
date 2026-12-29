@@ -20,6 +20,14 @@ func (s *Server) workRoutes() {
 		f, err := s.Store.Feature(r.Context(), p.ID, r.PathValue("slug"))
 		return s.ok(w, f, err)
 	})
+	s.byHand("POST /arrange", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in map[string][]string
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		_, err := s.Store.Arrange(r.Context(), v.actor(), p, in)
+		return s.ok(w, nil, err)
+	})
 	s.byHand("PUT /features/{slug}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in store.FeatureEdit
 		if err := read(r, &in); err != nil {
@@ -217,7 +225,7 @@ func (s *Server) workRoutes() {
 		if err := read(r, &in); err != nil {
 			return err
 		}
-		if in.Kind != agent.Inbox && in.Kind != agent.Review && (in.Kind != agent.Discuss || len(in.Refs) == 0) && (in.Kind != agent.Ask || in.Text == "") {
+		if in.Kind != agent.Inbox && in.Kind != agent.Review && in.Kind != agent.Arrange && (in.Kind != agent.Discuss || len(in.Refs) == 0) && (in.Kind != agent.Ask || in.Text == "") {
 			return errUnclear
 		}
 		j, err := s.agent.Start(v.actor(), p, in.Kind, in.Text, in.Refs)

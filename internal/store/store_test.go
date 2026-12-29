@@ -469,3 +469,45 @@ func TestRealRepositories(t *testing.T) {
 		})
 	}
 }
+
+func TestFeaturesAreArrangedWholeOrNotAtAll(t *testing.T) {
+	ctx := context.Background()
+	s, p, _, claude := opened(t)
+	if _, err := s.Propose(ctx, claude, p, reminders()); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Arrange(ctx, claude, p, map[string][]string{"Tasks": {"reminders", "nothing"}, "Notes": {"no-such"}})
+	if bad, ok := err.(Problems); !ok || len(bad) != 2 {
+		t.Fatalf("not both said: %v", err)
+	}
+	if all, _ := s.Features(ctx, p.ID); all[0].Area != "" {
+		t.Error("half of it was kept")
+	}
+	if n, err := s.Arrange(ctx, claude, p, map[string][]string{" Tasks ": {"reminders"}}); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if all, _ := s.Features(ctx, p.ID); all[0].Area != "Tasks" {
+		t.Errorf("area %q", all[0].Area)
+	}
+}
+
+func TestWhatNobodyIsOnIsLeft(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	if _, err := s.Propose(ctx, claude, p, reminders()); err != nil {
+		t.Fatal(err)
+	}
+	left := func() bool { all, _ := s.Changes(ctx, p, "", 0); return all[0].Left }
+	if err := s.Move(ctx, ada, p, []string{"OT-1"}, Building, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !left() {
+		t.Error("nobody is on it, and it does not say so")
+	}
+	if err := s.Start(ctx, claude, p, []string{"OT-1"}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	if left() {
+		t.Error("Claude is on it")
+	}
+}

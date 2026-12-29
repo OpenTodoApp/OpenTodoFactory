@@ -139,6 +139,9 @@ func (s *Store) Import(ctx context.Context, who Actor, p *Project, files map[str
 				if err != nil {
 					return err
 				}
+				if err := t.exec("UPDATE features SET title = ? WHERE project_id = ? AND slug = ? AND title = ?", titled(slug), p.ID, slug, plainly(slug)); err != nil {
+					return err
+				}
 				continue
 			}
 			title := spec.ParseSpec(specs[slug]).Title
@@ -204,8 +207,25 @@ func titled(slug string) string {
 	if s == "" {
 		return s
 	}
+	words := strings.Fields(plainly(slug))
+	for i, w := range words {
+		if as, ok := spelled[strings.ToLower(w)]; ok {
+			words[i] = as
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// plainly is a slug as words, as titles were made before spelled.
+func plainly(slug string) string {
+	s := strings.ReplaceAll(slug, "-", " ")
 	return strings.ToUpper(s[:1]) + s[1:]
 }
+
+// spelled are words that a slug cannot write as people do.
+var spelled = map[string]string{"a2a": "A2A", "ai": "AI", "android": "Android", "api": "API", "apple": "Apple", "caldav": "CalDAV", "ci": "CI", "claude": "Claude", "cli": "CLI", "css": "CSS",
+	"e2ee": "E2EE", "github": "GitHub", "html": "HTML", "http": "HTTP", "ical": "iCal", "ios": "iOS", "ip": "IP", "json": "JSON", "mcp": "MCP", "mfa": "MFA", "obsidian": "Obsidian", "oidc": "OIDC", "pdf": "PDF",
+	"pwa": "PWA", "qr": "QR", "sql": "SQL", "sso": "SSO", "todoist": "Todoist", "ui": "UI", "url": "URL", "ux": "UX"}
 
 // importSpec makes a feature what the repository says it is, except for the requirements a change made here shipped last:
 // the repository does not know those until it archives the change.
@@ -285,6 +305,11 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 			}
 		}
 		if have, err = t.addChange(c.slug, title, stage, "openspec"); err != nil {
+			return err
+		}
+	}
+	if !fresh {
+		if err := t.exec("UPDATE changes SET title = ? WHERE id = ? AND title = ?", titled(c.slug), have.id, plainly(c.slug)); err != nil {
 			return err
 		}
 	}
