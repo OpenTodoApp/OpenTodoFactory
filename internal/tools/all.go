@@ -131,7 +131,8 @@ var All = []Tool{
 				"built": array(object([]string{"name", "text"}, Schema{"name": text, "text": text}), "Only for a new feature that the product has already: its requirements.")}), "Features to add, or whose description to change."),
 			"changes": array(object(nil, Schema{"ref": str("Of a change to alter, such as OT-12. Leave it out for a new one."), "slug": str("Of a new change."), "title": str("What people get, in plain words: “Jump to a space by its number”."), "summary": str("What changes for the person who uses the product, in one or two plain sentences, up to 280 characters. A person says yes or no from this: no names from the code, no numbers of other changes. Needed for a new change; add it to those that have none."), "why": str("The problem, who has it and what gets better. Markdown."),
 				"design": str("How to build it, when that is not plain. Markdown."), "tasks": str("A checklist: “- [ ] 1.1 Do this” lines. “- [ ] 1.2 @person Try it on an iPhone. Expect: …”, with its steps on indented lines, is one only a person can do; they are asked for it once it is in review."), "priority": oneOf("Default none.", store.Priorities...),
-				"waits": array(text, "Changes that have to ship first: refs, or slugs of this same proposal."),
+				"waits":     array(text, "Changes that have to ship first: refs, or slugs of this same proposal."),
+				"wordsOnly": Schema{"type": "boolean", "description": "true when only the description is wrong: you checked in the code that the product already does what the new text says. It may modify and rename built requirements, and has no tasks. Nobody builds it: a person's yes puts the new words in place. When the code has to change too, leave it out."},
 				"requirements": array(object([]string{"feature", "op", "name"}, Schema{"feature": str("Its slug."), "op": oneOf("What it does to the requirement.", "add", "modify", "remove", "rename"), "name": str("The requirement's name; for modify, remove and rename exactly as it is built."),
 					"newName": str("Only for rename."), "text": str("The whole text. For remove: why it goes.")}), "What the change does. For an existing change these replace all it had."),
 				"tests": reports, "links": links, "inputs": array(text, "The inputs it answers, such as OT-3.")}), "Work to add or alter."),
@@ -153,7 +154,9 @@ var All = []Tool{
 			if len(got.Accepted) > 0 {
 				out += "\nA person had pressed “Build it” on what this came from, so it is accepted, before what else waits to be built: " + strings.Join(got.Accepted, ", ") + ". Go on with start_work when it is your turn to build.\n"
 			}
-			if got.Stage == store.Proposed && len(got.Accepted) == 0 && slices.ContainsFunc(in.Changes, func(x store.ProposedChange) bool { return x.Ref == "" }) {
+			if words := slices.ContainsFunc(in.Changes, func(x store.ProposedChange) bool { return x.WordsOnly != nil && *x.WordsOnly }); words {
+				out += "\nA correction of words waits for a person's yes in every project, and is done with it: do not start it. Give them the link."
+			} else if got.Stage == store.Proposed && len(got.Accepted) == 0 && slices.ContainsFunc(in.Changes, func(x store.ProposedChange) bool { return x.Ref == "" }) {
 				out += "\nNew changes wait for a person to accept them there. Give them the link."
 			}
 			return out, nil

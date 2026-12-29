@@ -92,6 +92,11 @@ func (s *Store) Discuss(ctx context.Context, who Actor, p *Project, refs []strin
 			if err := t.say(num, words, wish, was); err != nil {
 				return err
 			}
+			if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
+				if err := t.answered(num); err != nil {
+					return err
+				}
+			}
 			verb := "discussed"
 			if handed {
 				verb = "handed over"
@@ -184,6 +189,18 @@ func (s *Store) AcceptFor(ctx context.Context, who Actor, p *Project, refs []str
 				return err
 			}
 			if c.stage != Proposed {
+				continue
+			}
+			if c.words {
+				var here bool
+				if err := t.QueryRowContext(ctx, "SELECT num = ? FROM messages WHERE id = ?", c.num, message).Scan(&here); err != nil {
+					return err
+				} else if !here {
+					return problem("%s corrects words only, and is done with the yes: it has to stand under %s itself, where the new words can be read.", ref, ref)
+				}
+				if err := t.correct(&c, by, short(words)); err != nil {
+					return err
+				}
 				continue
 			}
 			if err := t.exec("UPDATE changes SET stage = ?, updated_at = ? WHERE id = ?", Next, t.now, c.id); err != nil {

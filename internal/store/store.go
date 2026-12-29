@@ -217,6 +217,8 @@ ALTER TABLE projects ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0; -- when a
 ALTER TABLE projects ADD COLUMN checked_by TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE projects ADD COLUMN agents_merge INTEGER NOT NULL DEFAULT 0; -- agents merge what was accepted, once its checks pass
+`, `
+ALTER TABLE changes ADD COLUMN words_only INTEGER NOT NULL DEFAULT 0; -- corrects how built requirements read; the product stays as it is
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

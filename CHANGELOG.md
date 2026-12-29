@@ -27,6 +27,8 @@ project can turn on.
   first” brings back ways to go. What you write under an entry goes to the agents too. No API key is needed: agents that are
   connected ask with `next` what waits, in order and with the rules. Each entry shows its place in the line, who is on it and
   when an agent last looked, and Home shows the whole line.
+- When the product is right and only its description is wrong, a change can correct just the words: you see the old text
+  beside the new one, and your yes puts it in place, with nothing to build.
 - A project can let agents merge what you accepted, once its checks pass: Settings, “Your yes”. It is off at first. With it
   on, a built change asks nothing of you, and a failed check or a conflict stays with the agents. Where the merge is yours, the change says what it brings, how to see it, what to press on
   GitHub and what happens then.

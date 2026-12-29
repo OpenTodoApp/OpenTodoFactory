@@ -917,3 +917,105 @@ func TestAgentsMergeOnlyWhereAPersonLetsThem(t *testing.T) {
 		t.Error("agents are told to merge where a person does")
 	}
 }
+
+func TestWordsAreCorrectedWithAYes(t *testing.T) {
+	s, p, ada, claude := opened(t)
+	ctx := t.Context()
+	p.AgentsAccept = true
+	if err := s.SetProject(ctx, ada, *p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Propose(ctx, claude, p, Proposal{Features: []ProposedFeature{{Slug: "badge", FeatureEdit: FeatureEdit{Purpose: ptr("A badge")}, Built: []spec.Requirement{{Name: "Count", Text: rem}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	better := strings.Replace(rem, "SHALL", "MUST", 1)
+	if better == rem {
+		t.Fatal("the texts have to differ")
+	}
+	propose := func(slug string, e ChangeEdit, inputs ...string) (string, error) {
+		e.Title, e.Summary, e.WordsOnly = ptr(slug), ptr("It reads right."), ptr(true)
+		got, err := s.Propose(ctx, claude, p, Proposal{Changes: []ProposedChange{{Slug: slug, ChangeEdit: e, Inputs: inputs}}})
+		if err != nil {
+			return "", err
+		}
+		if len(got.Accepted) > 0 {
+			t.Errorf("%s was accepted unread", slug)
+		}
+		return got.Changes[0], nil
+	}
+	modify := func(text string) *[]FeatureDelta {
+		return &[]FeatureDelta{{Feature: "badge", Delta: spec.Delta{Op: spec.Modify, Name: "Count", Text: text}}}
+	}
+	// More than words is an ordinary change.
+	if _, err := propose("tasks", ChangeEdit{Requirements: modify(better), Tasks: ptr("- [ ] 1.1 Build")}); err == nil {
+		t.Error("it has tasks")
+	}
+	if _, err := propose("adds", ChangeEdit{Requirements: &[]FeatureDelta{{Feature: "badge", Delta: spec.Delta{Op: spec.Add, Name: "New", Text: rem}}}}); err == nil {
+		t.Error("it adds a requirement")
+	}
+	// A yes to the feedback it came from is none to the words, which nobody has read yet.
+	said, err := s.AddInput(ctx, ada, p, "feedback", "", "The text is wrong")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{said}, "", "go"); err != nil {
+		t.Fatal(err)
+	}
+	ref, err := propose("words", ChangeEdit{Requirements: modify(better)}, said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EditChange(ctx, claude, p, ref, ChangeEdit{Tasks: ptr("- [ ] 1.1 Build")}); err == nil {
+		t.Error("it took a task later")
+	}
+	// No agent gets past the person, though the project lets agents accept.
+	for _, stage := range []string{Next, Backlog, Shipped} {
+		if err := s.Move(ctx, claude, p, []string{ref}, stage, ""); err == nil {
+			t.Errorf("an agent moved it to %s", stage)
+		}
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Claude", false); err == nil {
+		t.Error("an agent began it")
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Links: []Link{{Kind: "commit", URL: "https://github.com/a/b/commit/1"}}, Stage: Shipped}); err == nil {
+		t.Error("an agent shipped it")
+	}
+	f, err := s.Feature(ctx, p.ID, "badge")
+	if err != nil || f.Requirements[0].Text != rem {
+		t.Fatal("the words changed before the yes", err)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{ref}, "", "go"); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Change(ctx, p, ref)
+	if err != nil || c.Stage != Shipped || c.Waiting != 0 {
+		t.Fatalf("after the yes it is %s, waiting %d (%v)", c.Stage, c.Waiting, err)
+	}
+	f, err = s.Feature(ctx, p.ID, "badge")
+	if err != nil || f.Requirements[0].Text != better || !strings.Contains(f.Requirements[0].Evidence, ref+", yes from "+ada.Name) {
+		t.Fatalf("%+v %v", f.Requirements, err)
+	}
+	events, err := s.Events(ctx, p.ID, ref, 0, 100)
+	if err != nil || !slices.ContainsFunc(events, func(e Event) bool { return e.Verb == "accepted" && e.By == ada.Name }) {
+		t.Errorf("who said yes is not kept: %+v %v", events, err)
+	}
+	// In words, under the change itself; and a second correction does not pile up.
+	again, err := propose("again", ChangeEdit{Requirements: modify(rem)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{again}, "Yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	c, err = s.Change(ctx, p, again)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AcceptFor(ctx, claude, p, []string{again}, c.Talk[len(c.Talk)-1].ID); err != nil {
+		t.Fatal(err)
+	}
+	f, err = s.Feature(ctx, p.ID, "badge")
+	if err != nil || f.Requirements[0].Text != rem || strings.Count(f.Requirements[0].Evidence, "corrected") != 1 {
+		t.Fatalf("%+v %v", f.Requirements, err)
+	}
+}
