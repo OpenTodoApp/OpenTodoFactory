@@ -126,6 +126,8 @@ type FullChange struct {
 	Talk         []Note         `json:"talk"`
 	// Repo is what the repository says of its tasks, when it is something else.
 	Repo *RepoTasks `json:"repo,omitempty"`
+	// Amiss is what does not fit between the last note of whoever is on it, the tasks and the links.
+	Amiss []Amiss `json:"amiss,omitempty"`
 }
 
 // RepoTasks is the checklist of a change in its repository, beside the one here.
@@ -304,6 +306,11 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 	if err := s.rd.QueryRowContext(ctx, "SELECT why, design, tasks FROM changes WHERE id = ?", c.ID).Scan(&c.Why, &c.Design, &c.TaskList); err != nil {
 		return nil, err
 	}
+	note := ""
+	if c.Work != nil {
+		note = c.Work.Note
+	}
+	c.Amiss = amiss(&c.Change, c.TaskList, note)
 	tests := map[string][]Test{}
 	c.Requirements, err = list(ctx, s.rd, func(r scanner) (FeatureDelta, error) {
 		var d FeatureDelta

@@ -239,6 +239,33 @@ func first(s string) string {
 	return strings.TrimSuffix(s, ".")
 }
 
+// OpenTask is an open task that is an agent's.
+type OpenTask struct{ Number, Text string }
+
+// Name is its number, or what it says first.
+func (o OpenTask) Name() string {
+	if o.Number != "" {
+		return o.Number
+	}
+	return "“" + first(o.Text) + "”"
+}
+
+// Open are the open tasks of a checklist that are the agents': all but those that are, or seem to be, a person's.
+func Open(md string) []OpenTask {
+	var all []OpenTask
+	for _, line := range strings.Split(md, "\n") {
+		m := taskLine.FindStringSubmatch(line)
+		if m == nil || m[1] != " " {
+			continue
+		}
+		head := taskOwner.FindStringSubmatch(m[2])
+		if owner := strings.ToLower(head[2]); owner == "agent" || owner == "" && !byPerson.MatchString(m[2]) {
+			all = append(all, OpenTask{strings.Trim(head[1], ". "), m[2][len(head[0]):]})
+		}
+	}
+	return all
+}
+
 // Section is the text of one "## " part of a document, or "".
 func Section(md string, titles ...string) string {
 	for _, part := range sections(md) {

@@ -368,7 +368,7 @@ var All = []Tool{
 			return c.brief(ctx, in.Refs)
 		}),
 	tool("report_work", "Report progress", "Says how a change is going: people follow it live. Tick tasks, add the pull request, report tests, and move it on. When it is built and cannot go on yet, say so with “waiting”: then it is not quiet, and nobody else is sent to it.", true, []string{"ref"},
-		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
+		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones. The answer counts them, and names what does not fit your note or your links."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
 			"tasks": str("The whole checklist, when its words changed. A task whose number and words stay the same keeps its tick, also when you send it open. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
 			"stage": oneOf("review when it waits to be reviewed; release when it is merged and waits to go out; shipped when people have it (a pull request or commit has to be linked); next to give it back.", stages...),
 			"waiting": object([]string{"why", "note"}, Schema{"why": oneOf("branch: the branch it goes to is closed. pull: another pull request has to be merged first. person: they have to try or answer something, which is asked with @person or ask.", store.Holds...), "note": str("Why, in a sentence that a person understands."),
@@ -386,7 +386,7 @@ var All = []Tool{
 			if err != nil {
 				return "", err
 			}
-			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref)
+			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref) + dossier.Standing(now)
 			if w := now.Work; w != nil && w.Hold.Waits() {
 				out += "\n\nIt stays built and waiting until " + map[string]string{store.HoldPull: "that pull request is merged, or until ", store.HoldPerson: "the person has answered, or until "}[w.Hold.Why] + "you go on with it: start_work, or report the stage."
 			}

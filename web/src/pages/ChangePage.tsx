@@ -155,7 +155,10 @@ function One({ c }: { c: FullChange }) {
             <Title name={c.title} number={c.ref}>
               {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
             </Title>
-            <ChangeLine c={c} />
+            <div className="grid gap-3">
+              <ChangeLine c={c} />
+              <Amiss c={c} tasks={here + '?tab=tasks'} />
+            </div>
             <Todo c={c} at={at} choose={setPicked} />
             {c.wordsOnly && <Words c={c} />}
             <Doing change={c} />
@@ -296,6 +299,27 @@ function One({ c }: { c: FullChange }) {
       </Peeking>
     </Page>
   )
+}
+
+const AMISS = {
+  finished: 'The last report says finished, but tasks are open: {tasks}',
+  nothingLeft: 'Every task is done, but it is still being built',
+  pullLinked: 'The pull request is there, but the task to open it is not ticked: {tasks}',
+}
+
+/** What does not fit in what was reported. Its agent was told, so it is a sign and asks for nothing. */
+export function Amiss({ c, tasks }: { c: Pick<FullChange, 'amiss'>; tasks: string }) {
+  return c.amiss?.map((a) => (
+    <Link
+      key={a.kind}
+      href={tasks}
+      data-tip={t('The agent was told, and nothing is needed from you.')}
+      className="flex w-fit items-start gap-2 text-meta text-muted hover:text-strong"
+    >
+      <Icon name="circle-help" size="sm" className="mt-0.5 shrink-0 text-warning" />
+      <span className="min-w-0 wrap-anywhere">{t(AMISS[a.kind], { tasks: a.tasks.join(', ') })}</span>
+    </Link>
+  ))
 }
 
 /** One of several, each with what it means. */
