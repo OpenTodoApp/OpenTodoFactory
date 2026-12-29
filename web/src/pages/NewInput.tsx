@@ -2,6 +2,7 @@
 // is not added yet is kept on this device.
 import { useEffect, useRef, useState } from 'react'
 import { ask, refresh } from '../api'
+import { Bar } from '../Bar'
 import { Over, pictures, sendPicture, useDrop } from '../Drop'
 import { Editor, ModeSwitch, useMode, type Handle } from '../Editor'
 import { useEntries } from '../entries'
@@ -174,17 +175,6 @@ export default function NewInputPage() {
               ),
             }}
           />
-          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-            <p className="min-w-48 flex-1 text-meta max-sm:basis-full text-muted">
-              {t('Kept on this device until you add it.')}
-            </p>
-            <Button variant="ghost" onClick={leave}>
-              {begun ? t('Discard') : t('Cancel')}
-            </Button>
-            <Button variant="primary" disabled={!ready} onClick={() => void save()}>
-              {d.kind === 'feedback' ? t('Add feedback') : t('Add idea')}
-            </Button>
-          </div>
         </div>
         <div>
           {facts.map((f) => (
@@ -198,6 +188,14 @@ export default function NewInputPage() {
           ))}
         </div>
       </div>
+      <Bar state={t('Kept on this device until you add it.')}>
+        <Button size="lg" onClick={leave}>
+          {begun ? t('Discard') : t('Cancel')}
+        </Button>
+        <Button size="lg" variant="primary" disabled={!ready} onClick={() => void save()}>
+          {d.kind === 'feedback' ? t('Add feedback') : t('Add idea')}
+        </Button>
+      </Bar>
       {dialog}
     </Page>
   )

@@ -84,7 +84,7 @@ export const Pulse = ({ on }: { on: boolean }) => (
 )
 
 /** One piece for each task, as many full as are done; the next one breathes. */
-function Steps({ done, all, live }: { done: number; all: number; live: boolean }) {
+export function Steps({ done, all, live }: { done: number; all: number; live: boolean }) {
   if (!all) return null
   if (all > 12)
     return (

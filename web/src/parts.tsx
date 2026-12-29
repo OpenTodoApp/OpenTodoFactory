@@ -73,7 +73,7 @@ export function Messages() {
       ref={box}
       popover="manual"
       role={now.bad ? 'alert' : 'status'}
-      className="fixed inset-auto bottom-28 sm:bottom-20 left-1/2 z-tooltip m-0 flex w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-popover border border-strong bg-pop px-3 py-2 text-body whitespace-pre-line text-default shadow-3"
+      className="fixed inset-auto bottom-28 left-1/2 z-tooltip m-0 flex w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-popover border border-strong bg-pop px-3 py-2 text-body whitespace-pre-line text-default shadow-3"
     >
       <Icon
         name={now.bad ? 'triangle-alert' : 'check'}
@@ -315,7 +315,7 @@ export function Page({
   title,
   lead,
   crumbs,
-  actions,
+  tools,
   wide,
   head,
   children,
@@ -323,7 +323,8 @@ export function Page({
   title: ReactNode
   lead?: ReactNode
   crumbs?: { name: string; href: string }[]
-  actions?: ReactNode
+  /** What finds or filters what is on the page. What does something is in the bar. */
+  tools?: ReactNode
   /** As wide as the window, for a board. */
   wide?: boolean
   /** A head of its own in place of the title, which stays the name of the tab. */
@@ -355,7 +356,7 @@ export function Page({
             <h1 className="text-h2 text-strong wrap-anywhere">{title}</h1>
             {lead && <p className="mt-0.5 max-w-3xl text-body text-muted wrap-anywhere">{lead}</p>}
           </div>
-          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+          {tools}
         </header>
       )}
       {children}

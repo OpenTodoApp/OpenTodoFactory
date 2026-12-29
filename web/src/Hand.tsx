@@ -169,28 +169,30 @@ export function useInLine(q: (Queued & { place: number }) | undefined, talk: Not
       </span>
     </span>
   )
-  const acts =
-    edit &&
-    (last && last.by === status.me!.name ? (
-      <Button size="lg" onClick={() => unsay(last.id)}>
-        {t('Take it back')}
+  const own = last?.by === status.me!.name
+  const undo = !edit ? null : own ? (
+    <Button size="lg" onClick={() => unsay(last!.id)}>
+      {t('Take it back')}
+    </Button>
+  ) : (
+    q.why === 'build' && (
+      <Button size="lg" onClick={() => move({ refs: [q.ref], stage: 'backlog' })}>
+        {t('Not now')}
       </Button>
-    ) : (
-      q.why === 'build' && (
-        <>
-          <Button size="lg" onClick={() => move({ refs: [q.ref], stage: 'backlog' })}>
-            {t('Not now')}
-          </Button>
-          {q.place > 1 && !q.waits.length && (
-            <Button size="lg" onClick={() => tell([q.ref], '', 'go')}>
-              <Icon name="arrow-up" />
-              {t('Do it sooner')}
-            </Button>
-          )}
-        </>
-      )
-    ))
-  return { state, acts }
+    )
+  )
+  const acts = undo && (
+    <>
+      {undo}
+      {!own && q.place > 1 && !q.waits.length && (
+        <Button size="lg" onClick={() => tell([q.ref], '', 'go')}>
+          <Icon name="arrow-up" />
+          {t('Do it sooner')}
+        </Button>
+      )}
+    </>
+  )
+  return { state, acts, undo }
 }
 
 /** Ideas or feedback as a list, of which several can be handed over at once. */

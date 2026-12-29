@@ -437,7 +437,7 @@ export async function ask<T = void>(method: string, path: string, body?: unknown
     const said = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null
     throw new Refused(said?.error?.code ?? 'internal', said?.error?.message ?? res.statusText, res.status)
   }
-  if (res.status === 204) return undefined as T
+  if (res.status === 204) return null as T // done, with nothing to say: undefined is what `run` gives when it was refused
   return (res.headers.get('Content-Type')?.startsWith('application/json') ? res.json() : res.text()) as Promise<T>
 }
 

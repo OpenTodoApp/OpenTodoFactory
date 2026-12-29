@@ -1,0 +1,68 @@
+import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { forget, type Project, type Status } from './api'
+import { Frame } from './Bar'
+import HomePage from './pages/Home'
+import { HereContext } from './parts'
+
+let decisions: object[]
+beforeEach(() => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const [path] = url.split('?')
+    const data = path.endsWith('/decisions')
+      ? decisions
+      : path.endsWith('/queue')
+        ? { items: [], checked: 0, checkedBy: '' }
+        : path.endsWith('/flow')
+          ? { came: 0, out: 0 }
+          : path.endsWith('/factory')
+            ? { counts: { features: 1 } }
+            : url.endsWith('/changes')
+              ? [{ ref: 'FAC-3', stage: 'building', links: [], waits: [], updated: 1 }]
+              : []
+    return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
+  })
+})
+afterEach(() => {
+  cleanup()
+  forget()
+  vi.unstubAllGlobals()
+})
+async function show() {
+  render(
+    <HereContext value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC' } as Project, edit: true }}>
+      <Frame>
+        <HomePage />
+      </Frame>
+    </HereContext>,
+  )
+  return screen.findByRole('region', { name: 'What to do now' })
+}
+const asked = (ref: string, about: string, created: number) => ({
+  ref,
+  question: ref,
+  state: 'open',
+  refs: [about],
+  accepts: [],
+  options: [],
+  recommended: 0,
+  by: 'Claude',
+  byKind: 'agent',
+  created,
+})
+
+test('Something waits: the bar says how much, and opens what holds others up most', async () => {
+  decisions = [asked('FAC-8', 'FAC-1', 1), asked('FAC-9', 'FAC-3', 2)]
+  const bar = await show()
+  expect(bar.textContent).toContain('2 things wait for you')
+  expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['New idea', '/factory/new'],
+    ['Open the first', '/factory/decisions/FAC-9'],
+  ])
+})
+
+test('Nothing waits: the bar says so, with only the button for a new idea', async () => {
+  decisions = []
+  const bar = await show()
+  expect(bar.textContent).toBe('Nothing waits for youNew idea')
+})

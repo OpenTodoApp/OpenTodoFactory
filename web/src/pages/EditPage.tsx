@@ -12,6 +12,7 @@ import {
   type Op,
   type Priority,
 } from '../api'
+import { Bar } from '../Bar'
 import { Editor, ModeSwitch, useMode, type Mode } from '../Editor'
 import { t } from '../i18n'
 import { Num, OP, Page, PRIORITIES, PRIORITY, run, TextArea, useHere, Waiting } from '../parts'
@@ -202,30 +203,11 @@ function Form({ c, feature }: { c?: FullChange; feature: string }) {
   return (
     <Page
       title={c ? t('Edit {ref}', { ref: c.ref }) : t('New change')}
-      head={
-        <div className="sticky top-0 z-sticky -mx-4 -mt-6 mb-6 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-b border-default bg-(--ot-sheet) px-4 py-2 sm:-mx-6 sm:px-6">
-          <h1 className="min-w-0 flex-1 truncate text-title text-strong">
-            {c ? t('Edit {ref}', { ref: c.ref }) : t('New change')}{' '}
-            <span className="font-normal text-muted max-sm:hidden">{d.title}</span>
-          </h1>
-          {dirty && c && <span className="text-meta text-muted max-md:hidden">{t('Not saved yet')}</span>}
-          <Button
-            onClick={() => {
-              saved.current = true
-              localStorage.removeItem(key)
-              go(back)
-            }}
-          >
-            {dirty ? t('Discard') : t('Cancel')}
-          </Button>
-          <Button variant="primary" disabled={busy || !d.title.trim() || (!!c && !dirty)} onClick={save}>
-            {sure ? t('Save mine') : t('Save')}
-          </Button>
-        </div>
-      }
+      lead={c && d.title}
+      crumbs={[{ name: t('Changes'), href: `/${project.slug}/pipeline` }]}
     >
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label={t('What to edit')} className="flex gap-1 overflow-x-auto lg:sticky lg:top-20 lg:flex-col">
+        <nav aria-label={t('What to edit')} className="flex gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col">
           {PARTS.map((p) => (
             <button
               key={p.id}
@@ -350,6 +332,21 @@ function Form({ c, feature }: { c?: FullChange; feature: string }) {
           )}
         </div>
       </div>
+      <Bar state={dirty ? t('Not saved yet') : undefined}>
+        <Button
+          size="lg"
+          onClick={() => {
+            saved.current = true
+            localStorage.removeItem(key)
+            go(back)
+          }}
+        >
+          {dirty ? t('Discard') : t('Cancel')}
+        </Button>
+        <Button size="lg" variant="primary" disabled={busy || !d.title.trim() || (!!c && !dirty)} onClick={save}>
+          {sure ? t('Save mine') : t('Save')}
+        </Button>
+      </Bar>
     </Page>
   )
 }
