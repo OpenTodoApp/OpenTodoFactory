@@ -42,11 +42,14 @@ func marked(kind string, body []byte, m *store.Marks) (string, []byte, error) {
 	if err != nil || at.Width*at.Height > maxDots {
 		return "", nil, errDraw
 	}
-	from, _, err := image.Decode(bytes.NewReader(body))
+	from, format, err := image.Decode(bytes.NewReader(body))
 	if err != nil {
 		return "", nil, errDraw
 	}
 	to := image.NewRGBA(image.Rect(0, 0, from.Bounds().Dx(), from.Bounds().Dy()))
+	if format == "webp" {
+		from = brighter(from)
+	}
 	draw.Draw(to, to.Bounds(), image.White, image.Point{}, draw.Src) // under what is see-through
 	draw.Draw(to, to.Bounds(), from, from.Bounds().Min, draw.Over)
 	w, h := float64(to.Rect.Dx()), float64(to.Rect.Dy())
@@ -81,6 +84,21 @@ func marked(kind string, body []byte, m *store.Marks) (string, []byte, error) {
 	}
 	err = jpeg.Encode(&out, to, &jpeg.Options{Quality: 88})
 	return "image/jpeg", out.Bytes(), err
+}
+
+// brighter puts right the light of a lossy WebP: it is kept from 16 to 235, and is read as if it were from 0 to 255.
+func brighter(from image.Image) image.Image {
+	var y []uint8
+	switch v := from.(type) {
+	case *image.YCbCr:
+		y = v.Y
+	case *image.NYCbCrA:
+		y = v.Y
+	}
+	for i, v := range y {
+		y[i] = uint8(min(max((int(v)-16)*255+109, 0)/219, 255))
+	}
+	return from
 }
 
 // line draws from one place to another with round ends; from a place to itself it is a disc.
