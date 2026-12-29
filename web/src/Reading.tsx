@@ -1,6 +1,6 @@
 // Long texts, made to be read: short paragraphs, sections that open and close with their names beside them, and a
 // checklist by what is to do.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FullChange } from './api'
 import { t } from './i18n'
 import { Label, Ring } from './List'
@@ -8,43 +8,6 @@ import { inline, Markdown } from './md'
 import { checklist, outline, type Part, type Task, type TaskGroup } from './outline'
 import { Fold } from './parts'
 import { Icon } from './ui/Icon'
-
-/** A text that shows its beginning, and the rest when asked. */
-export function Clamp({ children, tall = 320 }: { children: ReactNode; tall?: number }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [long, setLong] = useState(false)
-  const [all, setAll] = useState(false)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const look = new ResizeObserver(() => setLong(el.scrollHeight > tall * 1.3))
-    look.observe(el.firstElementChild!)
-    return () => look.disconnect()
-  }, [tall])
-  const cut = long && !all
-  return (
-    <div>
-      <div
-        ref={box}
-        style={cut ? { maxHeight: tall, maskImage: 'linear-gradient(#000 70%, transparent)' } : undefined}
-        className={cut ? 'overflow-hidden' : ''}
-      >
-        <div>{children}</div>
-      </div>
-      {long && (
-        <button
-          type="button"
-          aria-expanded={all}
-          className="mt-2 inline-flex items-center gap-1.5 text-body font-medium text-accent hover:underline"
-          onClick={() => setAll(!all)}
-        >
-          {all ? t('Show less') : t('Read on')}
-          <Icon name="chevron-down" size="xs" className={all ? 'rotate-180' : ''} />
-        </button>
-      )}
-    </div>
-  )
-}
 
 const id = (n: number, m?: number) => `part-${n}${m === undefined ? '' : '-' + m}`
 

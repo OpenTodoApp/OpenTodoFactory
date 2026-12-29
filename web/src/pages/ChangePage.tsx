@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
-import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
+import { ask, useData, type Change, type FullChange, type Priority, type Stage } from '../api'
 import { Effects, effects, Noticed, Requirements } from '../Behaviour'
-import { Pictures, TurnCard, useMake } from '../Decide'
+import { Chat, useChat } from '../Chat'
+import { Pictures } from '../Decide'
 import { DropPictures } from '../Drop'
-import { Beside, Chat } from '../Chat'
-import { Enlarge, type Picture } from '../Large'
 import { HandOff } from '../HandOff'
-import { Peeking } from '../Peek'
 import { t, when } from '../i18n'
+import { Enlarge } from '../Large'
 import { ChangeLine } from '../Line'
-import { AtWork, Comment, Head, Label, Sheet, Standing, State, Talk, useAreas } from '../List'
+import { Doing, Label, Sheet, Title, useAreas } from '../List'
 import { inline, Markdown } from '../md'
 import {
   Ago,
@@ -18,42 +17,32 @@ import {
   Dialog,
   Empty,
   LinkMark,
-  Menu,
   Page,
   PRIORITIES,
   PRIORITY,
-  PriorityMark,
   run,
   STAGE,
   STAGE_SAYS,
-  Tabs,
   TextArea,
   useHere,
   Waiting,
   Who,
+  type MenuItem,
 } from '../parts'
+import { Peeking } from '../Peek'
 import { plain } from '../plain'
-import { useQueue } from '../queue'
+import { Reader, Tasks } from '../Reading'
 import { go, Link, usePlace } from '../router'
-import { Clamp, Reader, Tasks } from '../Reading'
 import { TraceView } from '../Trace'
 import { Words } from '../Words'
-import { Known, Yours } from '../Yours'
+import { ChangeBar, Known, Todo, tries } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
-/** One change, as a pull request is read: what it is, what speaks for it, what to do now; the rest in tabs. */
+/** One change: what it is, how far it is and its pictures; what to do is in the bar, and the rest a press away. */
 export default function ChangePage({ name }: { name: string }) {
-  const { project, edit } = useHere()
-  const { query } = usePlace()
-  const tab = query.get('tab') ?? ''
-  const base = `/projects/${project.slug}`
-  const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
-  const { data: active } = useData<Change[]>(base + '/changes')
-  const areas = useAreas()
-  const [open, setOpen] = useState<'hand' | 'delete' | 'release'>()
-  const make = useMake()
-  const [trying, setTrying] = useState<string>()
+  const { project } = useHere()
+  const { data: c, error } = useData<FullChange>(`/projects/${project.slug}/changes/${encodeURIComponent(name)}`)
   useEffect(() => {
     // A number may be an idea or feedback instead.
     if (error?.status === 404 && name.startsWith(project.key + '-')) go(`/${project.slug}/inbox/${name}`, true)
@@ -64,214 +53,184 @@ export default function ChangePage({ name }: { name: string }) {
         <Waiting error={error} />
       </Page>
     )
+  return <One key={c.ref} c={c} />
+}
+
+function One({ c }: { c: FullChange }) {
+  const { project, edit } = useHere()
+  const tab = usePlace().query.get('tab') ?? ''
+  const base = `/projects/${project.slug}`
+  const [open, setOpen] = useState<'hand' | 'delete' | 'release' | 'move' | 'priority'>()
+  const [trying, setTrying] = useState<string>()
+  const [picked, setPicked] = useState<string>()
+  const done = c.stage === 'shipped' || c.stage === 'dropped'
+  const chat = useChat({ of: c.ref, talk: c.talk, decisions: c.decisions, reports: true, closed: done })
   const here = `/${project.slug}/changes/${c.ref}`
   const move = (stage: Stage, said?: string) => run(() => ask('POST', base + '/move', { refs: [c.ref], stage }), said)
   const put = (body: object) => run(() => ask('PUT', `${base}/changes/${c.ref}`, body))
-  const done = c.stage === 'shipped' || c.stage === 'dropped'
-  const why = c.why.replace(/^### What changes\n/m, '')
-  const asked = c.decisions.filter((d) => d.state === 'open' || d.state === 'heard')
-  const stage = c.left
-    ? { name: t('Unfinished'), icon: 'circle-dashed' as const, hue: 'yellow' as const }
-    : STAGE[c.stage]
-  const to = (ref: string) => `/${project.slug}/changes/${ref}`
-  const none = <span className="text-muted">{t('None')}</span>
+  const asks = tries(c)
+  const at = asks.find((a) => a.line === picked) ?? asks[0]
   const notice = c.wordsOnly ? 0 : effects(c)
-  const tabs = [
-    { id: '', name: t('Overview'), href: here, icon: 'message-square' as const },
-    ...(notice
-      ? [{ id: 'effects', name: t('What changes'), href: here + '?tab=effects', count: notice, icon: 'eye' as const }]
-      : []),
-    {
-      id: 'requirements',
-      name: t('Requirements'),
-      href: here + '?tab=requirements',
-      count: c.requirements.length,
-      icon: 'layers' as const,
-    },
-    ...(c.wordsOnly
-      ? []
-      : [
-          {
-            id: 'tasks',
-            name: t('Tasks'),
-            href: here + '?tab=tasks',
-            count: c.tasks ? `${c.done}/${c.tasks}` : undefined,
-            icon: 'list-checks' as const,
-          },
-        ]),
-    ...(c.design.trim()
-      ? [{ id: 'design', name: t('How it is built'), href: here + '?tab=design', icon: 'file-text' as const }]
-      : []),
-    { id: 'way', name: t('Its whole way'), href: here + '?tab=way', icon: 'history' as const },
+  const pages: { id: string; name: string; count?: number | string }[] = [
+    ...(notice ? [{ id: 'effects', name: t('What changes'), count: notice }] : []),
+    { id: 'requirements', name: t('Requirements'), count: c.requirements.length },
+    ...(c.wordsOnly ? [] : [{ id: 'tasks', name: t('Tasks'), count: c.tasks ? `${c.done}/${c.tasks}` : undefined }]),
+    ...(c.design.trim() ? [{ id: 'design', name: t('How it is built') }] : []),
+    ...(edit || c.images.length ? [{ id: 'pictures', name: t('Pictures'), count: c.images.length }] : []),
+    { id: 'way', name: t('Its whole way') },
+    { id: 'details', name: t('Details') },
   ]
+  const page = pages.find((x) => x.id === tab)
+  const links = (
+    <nav aria-label={t('More about it')} className="flex flex-wrap gap-x-6 gap-y-1 text-body text-muted">
+      {pages
+        .filter((x) => x !== page && (page || x.id !== 'effects')) // the overview names those itself
+        .map((x) => (
+          <Link
+            key={x.id}
+            href={`${here}?tab=${x.id}`}
+            className="inline-flex min-h-8 items-center gap-1.5 hover:text-strong pointer-coarse:min-h-11"
+          >
+            {x.name}
+            {!!x.count && <span className="text-meta tabular-nums">{x.count}</span>}
+            <Icon name="chevron-right" size="xs" />
+          </Link>
+        ))}
+    </nav>
+  )
   return (
     <Page title={c.title} head={<></>}>
       <DropPictures of={c.ref} />
       <Peeking here={c.ref}>
-        <Beside chat={<Chat of={c.ref} talk={c.talk} decisions={c.decisions} reports closed={done} />}>
-          <Head title={c.title} number={c.ref} state={<State name={t(stage.name)} icon={stage.icon} hue={stage.hue} />}>
-            <span>
-              <span className="font-medium text-default">{c.by}</span> {t('proposed it')} <Ago at={c.created} />
-              {(c.work || c.waits.length > 0 || c.stage === 'shipped') && (
-                <>
-                  {', '}
-                  <Standing of={c} />
-                </>
-              )}
-            </span>
-          </Head>
-          <Bar
-            c={c}
-            hand={() => setOpen('hand')}
-            release={() => setOpen('release')}
-            trial={() => setTrying(c.trial)}
-            remove={() => setOpen('delete')}
-            edit={() => go(`/${project.slug}/edit/${c.ref}`)}
-          />
-          <ChangeLine c={c} />
-          <Tabs at={tab} tabs={tabs} />
-          {tab === 'effects' ? (
-            <Effects c={c} />
-          ) : tab === 'requirements' ? (
-            <Requirements all={c.requirements} at={here + '?tab=requirements'} />
-          ) : tab === 'tasks' ? (
-            c.taskList.trim() ? (
-              <Tasks
-                repo={c.repo}
-                md={c.taskList}
-                yours={(c.asks ?? []).map((a) => a.line)}
-                onTick={
-                  edit && !done
-                    ? (line) =>
-                        void put({
-                          [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
-                            line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
-                          ],
-                        })
-                    : undefined
-                }
-              />
-            ) : (
-              <Empty icon="list-checks" title={t('No task is written down')} />
-            )
-          ) : tab === 'design' ? (
-            <Reader>{c.design}</Reader>
-          ) : tab === 'way' ? (
-            <TraceView of={c.ref} one />
-          ) : (
-            <Sheet
-              facts={[
-                [
-                  t('On it'),
-                  c.work ? <Who name={c.work.who} kind="agent" /> : <span className="text-muted">{t('Nobody')}</span>,
-                ],
-                [
-                  t('Priority'),
-                  edit && !done ? (
-                    <Menu
-                      label={t('Priority')}
-                      className="inline-flex items-center gap-2 rounded-chip hover:text-accent"
-                      items={PRIORITIES.map((p: Priority) => ({
-                        name: t(PRIORITY[p].name),
-                        on: p === c.priority,
-                        do: () => void put({ priority: p }),
-                      }))}
-                    >
-                      {c.priority !== 'none' && <PriorityMark value={c.priority} />}
-                      {t(PRIORITY[c.priority].name)}
-                      <Icon name="chevron-down" size="xs" className="text-muted" />
-                    </Menu>
-                  ) : (
-                    t(PRIORITY[c.priority].name)
-                  ),
-                ],
-                [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
-                [
-                  t('Features'),
-                  c.features.length
-                    ? c.features.map((f) => (
-                        <Link key={f} href={`/${project.slug}/features/${f}`} className="text-accent hover:underline">
-                          {f}
-                        </Link>
-                      ))
-                    : none,
-                ],
-                c.said.length > 0 && [
-                  t('Came from'),
-                  c.said.map((i) => (
-                    <Link key={i.ref} href={`/${project.slug}/inbox/${i.ref}`} className="group w-full">
-                      <span className="line-clamp-2 text-accent group-hover:underline">{plain(i.text).title}</span>
-                      <span className="text-meta text-muted">
-                        {i.ref}, {i.by}
-                      </span>
-                    </Link>
-                  )),
-                ],
-                [t('Pull requests'), c.links.length ? c.links.map((l) => <LinkMark key={l.url} link={l} />) : none],
-                c.waits.length > 0 && [
-                  t('Waits for'),
-                  c.waits.map((r) => (
-                    <Link key={r} href={to(r)} className="text-accent hover:underline">
-                      {r}
-                    </Link>
-                  )),
-                ],
-                [t('Updated'), when(c.shipped || c.updated)],
-              ]}
-            >
-              {asked.map((d) => (
-                <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
-              ))}
-              <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
-              {c.wordsOnly && <Words c={c} />}
-              {c.work && !!c.steps?.length && <AtWork change={c} />}
-              <Comment by={c.by} kind={c.byKind} at={c.created}>
-                {(c.summary || c.gist) && (
-                  <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>
-                )}
-                {c.summary && c.why.trim() && (
-                  <section className="border-t border-soft pt-4">
-                    <h2 className="mb-2 text-body font-semibold text-strong">{t('Why it came up')}</h2>
-                    <Clamp>
-                      <Markdown small airy>
-                        {why}
-                      </Markdown>
-                    </Clamp>
-                  </section>
-                )}
-              </Comment>
-              {!c.wordsOnly && <Noticed c={c} all={here + '?tab=effects'} />}
-              <Shots c={c} />
-              <Known
-                c={c}
-                others={active?.filter(
-                  (x) =>
-                    x.ref !== c.ref &&
-                    !x.left &&
-                    ['next', 'building', 'review', 'release'].includes(x.stage) &&
-                    x.features.some((f) => c.features.includes(f)),
-                )}
-              />
-              {edit && c.stage === 'shipped' && !c.trial && (
-                <Talk
-                  label={t('Say how it turned out')}
-                  hint={t('It becomes feedback, and the next idea may come of it.')}
-                  send={(text) =>
-                    run(
-                      () =>
-                        ask('POST', base + '/inputs', {
-                          kind: 'feedback',
-                          feature: c.features[0] ?? '',
-                          text: `${text}\n\n(${c.ref})`,
-                        }),
-                      t('It is in the feedback, for an agent to take up.'),
-                    )
+        {page ? (
+          <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6">
+            <header>
+              <Link
+                href={here}
+                className="mb-1 inline-flex min-h-8 max-w-full items-center gap-1.5 text-body text-muted hover:text-strong"
+              >
+                <Icon name="arrow-left" />
+                <span className="truncate">{c.title}</span>
+                <span className="shrink-0">{c.ref}</span>
+              </Link>
+              <h1 className="text-h2 text-strong">{page.name}</h1>
+            </header>
+            {tab === 'effects' ? (
+              <Effects c={c} />
+            ) : tab === 'requirements' ? (
+              <Requirements all={c.requirements} at={here + '?tab=requirements'} />
+            ) : tab === 'tasks' ? (
+              c.taskList.trim() ? (
+                <Tasks
+                  repo={c.repo}
+                  md={c.taskList}
+                  yours={(c.asks ?? []).map((a) => a.line)}
+                  onTick={
+                    edit && !done
+                      ? (line) =>
+                          void put({
+                            [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
+                              line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
+                            ],
+                          })
+                      : undefined
                   }
                 />
-              )}
-            </Sheet>
-          )}
-        </Beside>
+              ) : (
+                <Empty icon="list-checks" title={t('No task is written down')} />
+              )
+            ) : tab === 'design' ? (
+              <Reader>{c.design}</Reader>
+            ) : tab === 'pictures' ? (
+              <Pictures of={c.ref} images={c.images} />
+            ) : tab === 'way' ? (
+              <TraceView of={c.ref} one />
+            ) : (
+              <Details c={c} />
+            )}
+            <div className="border-t border-soft pt-4">{links}</div>
+          </div>
+        ) : (
+          <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+            <Title name={c.title} number={c.ref}>
+              {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
+            </Title>
+            <ChangeLine c={c} />
+            <Todo c={c} at={at} choose={setPicked} />
+            {c.wordsOnly && <Words c={c} />}
+            <Doing change={c} />
+            <Shots c={c} />
+            {!c.wordsOnly && <Noticed c={c} all={here + '?tab=effects'} />}
+            {links}
+          </div>
+        )}
+        <Chat chat={chat} />
+        <ChangeBar
+          c={c}
+          at={at}
+          chat={chat}
+          hand={() => setOpen('hand')}
+          release={() => setOpen('release')}
+          menu={[
+            edit && !done && { name: t('Edit'), icon: 'pencil', do: () => go(`/${project.slug}/edit/${c.ref}`) },
+            edit && !done && { name: t('Move'), icon: 'arrow-right', do: () => setOpen('move') },
+            edit && !done && { name: t('Priority'), icon: 'flag', do: () => setOpen('priority') },
+            {
+              name: t('Copy the brief'),
+              hint: t('All of it as one Markdown text'),
+              icon: 'copy',
+              do: () =>
+                void run(async () =>
+                  copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`), t('The brief is copied.')),
+                ),
+            },
+            edit && {
+              name: t('Have it tried'),
+              hint: t('Somebody is asked on Home once it is out'),
+              icon: 'bell',
+              do: () => setTrying(c.trial),
+            },
+            edit &&
+              c.stage !== 'shipped' && {
+                name: t('Delete'),
+                hint: t('It leaves no record'),
+                icon: 'trash-2',
+                danger: true,
+                do: () => setOpen('delete'),
+              },
+          ]}
+        />
+        {open === 'move' && (
+          <Choose
+            title={t('Move')}
+            onClose={() => setOpen(undefined)}
+            all={(
+              (c.wordsOnly
+                ? ['dropped']
+                : ['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped']) as Stage[]
+            ).map((s) => ({
+              name: t(STAGE[s].name),
+              icon: STAGE[s].icon,
+              hue: STAGE[s].hue,
+              hint: t(STAGE_SAYS[s]).replace(/^[^:]*: /, ''),
+              on: s === c.stage,
+              do: () => (s === c.stage ? undefined : s === 'shipped' ? setOpen('release') : void move(s)),
+            }))}
+          />
+        )}
+        {open === 'priority' && (
+          <Choose
+            title={t('Priority')}
+            onClose={() => setOpen(undefined)}
+            all={PRIORITIES.map((x: Priority) => ({
+              name: t(PRIORITY[x].name),
+              icon: 'flag' as const,
+              hue: PRIORITY[x].hue,
+              on: x === c.priority,
+              do: () => void put({ priority: x }),
+            }))}
+          />
+        )}
         {trying !== undefined && (
           <Dialog
             title={t('Have it tried')}
@@ -329,152 +288,149 @@ export default function ChangePage({ name }: { name: string }) {
   )
 }
 
-/** What is done most with a change, always in sight; the rest behind the dots. */
-function Bar({
-  c,
-  hand,
-  edit: change,
-  release,
-  trial,
-  remove,
-}: Record<'hand' | 'edit' | 'release' | 'trial' | 'remove', () => void> & { c: FullChange }) {
-  const { project, edit } = useHere()
-  const base = `/projects/${project.slug}`
-  const over = c.stage === 'shipped' || c.stage === 'dropped'
-  const line = useQueue().find(c.ref)
-  const button = 'ui-btn ui-btn--secondary ui-btn--sm'
-  const move = (stage: Stage) => run(() => ask('POST', base + '/move', { refs: [c.ref], stage }))
+/** One of several, each with what it means. */
+function Choose({ title, all, onClose }: { title: string; all: MenuItem[]; onClose: () => void }) {
   return (
-    <div role="toolbar" aria-label={t('What you can do')} className="mt-4 mb-2 flex flex-wrap items-center gap-2">
-      {edit && !over && (
-        <>
-          {!c.work && !line && c.stage !== 'proposed' && (
-            <button type="button" className={button} onClick={hand}>
-              <Icon name="play" className="text-accent" />
-              {t('Hand to an agent')}
+    <Dialog title={title} onClose={onClose}>
+      <ul className="-mx-2 grid gap-0.5">
+        {all.map((x) => (
+          <li key={x.name}>
+            <button
+              type="button"
+              aria-pressed={!!x.on}
+              onClick={() => (onClose(), x.do())}
+              className="flex min-h-11 w-full items-center gap-3 rounded-control px-2 py-1.5 text-start text-body hover:bg-hover"
+            >
+              <span data-hue={x.hue} className="text-hue-solid">
+                <Icon name={x.icon!} />
+              </span>
+              <span className="flex-1">
+                <span className="text-strong">{x.name}</span>
+                {x.hint && <span className="block text-meta text-muted">{x.hint}</span>}
+              </span>
+              {x.on && <Icon name="check" className="text-accent" />}
             </button>
-          )}
-          <Menu
-            label={t('Move')}
-            className={button}
-            items={(
-              (c.wordsOnly
-                ? ['dropped']
-                : ['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped']) as Stage[]
-            ).map((s) => ({
-              name: t(STAGE[s].name),
-              icon: STAGE[s].icon,
-              hue: STAGE[s].hue,
-              hint: t(STAGE_SAYS[s]).replace(/^[^:]*: /, ''),
-              on: s === c.stage,
-              do: () => (s === c.stage ? undefined : s === 'shipped' ? release() : void move(s)),
-            }))}
-          >
-            <span data-hue={STAGE[c.stage].hue} className="text-hue-solid">
-              <Icon name={STAGE[c.stage].icon} />
-            </span>
-            {t('Move')}
-            <Icon name="chevron-down" size="xs" className="text-muted" />
-          </Menu>
-          <Menu
-            label={t('Priority')}
-            className={button}
-            items={PRIORITIES.map((p: Priority) => ({
-              name: t(PRIORITY[p].name),
-              icon: 'flag' as const,
-              hue: PRIORITY[p].hue,
-              on: p === c.priority,
-              do: () => void run(() => ask('PUT', `${base}/changes/${c.ref}`, { priority: p })),
-            }))}
-          >
-            <span data-hue={PRIORITY[c.priority].hue} className="text-hue-solid">
-              <Icon name="flag" />
-            </span>
-            {c.priority === 'none' ? t('Priority') : t(PRIORITY[c.priority].name)}
-            <Icon name="chevron-down" size="xs" className="text-muted" />
-          </Menu>
-          <button type="button" className={button} onClick={change}>
-            <Icon name="pencil" className="text-muted" />
-            {t('Edit')}
-          </button>
-        </>
-      )}
-      <button
-        type="button"
-        className={button}
-        data-tip={t('The whole brief as one Markdown text: why, requirements, scenarios, design, tasks.')}
-        onClick={() =>
-          void run(async () => copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`), t('The brief is copied.')))
-        }
-      >
-        <Icon name="copy" className="text-muted" />
-        {t('Copy the brief')}
-      </button>
-      {edit && (
-        <Menu
-          label={t('More')}
-          className="ui-btn ui-btn--secondary ui-btn--icon ui-btn--sm"
-          items={[
-            {
-              name: t('Have it tried'),
-              hint: t('Somebody is asked on Home once it is out'),
-              icon: 'bell',
-              hue: 'orange',
-              do: trial,
-            },
-            c.stage !== 'shipped' && {
-              name: t('Delete'),
-              hint: t('It leaves no record'),
-              icon: 'trash-2',
-              hue: 'red',
-              danger: true,
-              do: remove,
-            },
-          ]}
-        >
-          <Icon name="ellipsis" />
-        </Menu>
-      )}
-    </div>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
   )
 }
 
-/** Its pictures: now beside after; and a way to add one. */
+/** Its facts, why it came up, and what else is known of it. */
+function Details({ c }: { c: FullChange }) {
+  const { project } = useHere()
+  const { data: active } = useData<Change[]>(`/projects/${project.slug}/changes`)
+  const areas = useAreas()
+  const none = <span className="text-muted">{t('None')}</span>
+  const link = (href: string, name: string) => (
+    <Link key={href} href={`/${project.slug}/${href}`} className="text-accent hover:underline">
+      {name}
+    </Link>
+  )
+  const why = c.why.replace(/^### What changes\n/m, '').trim()
+  return (
+    <Sheet
+      facts={[
+        [
+          t('Proposed by'),
+          <>
+            <Who name={c.by} kind={c.byKind} />
+            <span className="text-muted">
+              <Ago at={c.created} />
+            </span>
+          </>,
+        ],
+        [t('Priority'), t(PRIORITY[c.priority].name)],
+        [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
+        [t('Features'), c.features.length ? c.features.map((f) => link('features/' + f, f)) : none],
+        c.said.length > 0 && [
+          t('Came from'),
+          c.said.map((i) => (
+            <Link key={i.ref} href={`/${project.slug}/inbox/${i.ref}`} className="group w-full">
+              <span className="line-clamp-2 text-accent group-hover:underline">{plain(i.text).title}</span>
+              <span className="text-meta text-muted">
+                {i.ref}, {i.by}
+              </span>
+            </Link>
+          )),
+        ],
+        [t('Pull requests'), c.links.length ? c.links.map((l) => <LinkMark key={l.url} link={l} />) : none],
+        c.waits.length > 0 && [t('Waits for'), c.waits.map((r) => link('changes/' + r, r))],
+        [t('Updated'), when(c.shipped || c.updated)],
+      ]}
+    >
+      {why && (
+        <section>
+          <h2 className="mb-2 text-body font-semibold text-strong">{t('Why it came up')}</h2>
+          <Markdown small airy>
+            {why}
+          </Markdown>
+        </section>
+      )}
+      <Known
+        c={c}
+        others={active?.filter(
+          (x) =>
+            x.ref !== c.ref &&
+            !x.left &&
+            ['next', 'building', 'review', 'release'].includes(x.stage) &&
+            x.features.some((f) => c.features.includes(f)),
+        )}
+      />
+    </Sheet>
+  )
+}
+
+/** Its pictures: one large, now or after; the others under it. */
 function Shots({ c }: { c: FullChange }) {
-  const { edit } = useHere()
+  const { project } = useHere()
+  const [old, setOld] = useState(false)
   const before = c.images.findLast((i) => i.kind === 'before')
   const after = c.images.findLast((i) => i.kind === 'after')
   const others = c.images.filter((i) => i !== before && i !== after)
-  if (!c.images.length && !edit) return null
   const both = [
-    ...(before ? [{ id: before.id, name: t('Before') }] : []),
-    ...(after ? [{ id: after.id, name: t('After') }] : []),
+    ...(after ? [{ i: after, name: t('After') }] : []),
+    ...(before ? [{ i: before, name: t('Before') }] : []),
   ]
+  const at = old && both.length > 1 ? 1 : 0
+  const now = both[at]
+  if (!c.images.length) return null
   return (
-    <section className="grid grid-cols-1 gap-3">
-      {(before || after) && (
-        <div className={`grid gap-4 ${before && after ? 'md:grid-cols-2' : ''}`}>
-          {before && <Look i={before} name={t('Before')} all={both} at={0} />}
-          {after && <Look i={after} name={t('After')} all={both} at={both.length - 1} />}
-        </div>
+    <section aria-label={t('Pictures')} className="grid grid-cols-1 gap-4">
+      {now && (
+        <figure className="panel overflow-hidden">
+          <Enlarge
+            all={both.map((x) => ({ id: x.i.id, name: x.name }))}
+            at={at}
+            className="grid w-full place-items-center bg-sunken"
+          >
+            <img
+              src={`/api/v1/projects/${project.slug}/images/${now.i.id}`}
+              alt={now.i.label || now.name}
+              className="max-h-128 max-w-full object-contain"
+            />
+          </Enlarge>
+          <figcaption className="flex min-h-11 items-center gap-1 border-t border-default px-1.5 text-body">
+            {both.length > 1 ? (
+              both.map((x, n) => (
+                <button
+                  key={x.name}
+                  type="button"
+                  aria-pressed={n === at}
+                  onClick={() => setOld(n === 1)}
+                  className={`ui-btn ui-btn--ghost ui-btn--sm ${n === at ? 'bg-selected text-strong' : ''}`}
+                >
+                  {x.name}
+                </button>
+              ))
+            ) : (
+              <span className="px-2.5 text-muted">{now.name}</span>
+            )}
+          </figcaption>
+        </figure>
       )}
-      <Pictures of={c.ref} images={others} />
+      {others.length > 0 && <Pictures of={c.ref} images={others} only />}
     </section>
-  )
-}
-
-function Look({ i, name, all, at }: { i: Image; name: string; all: Picture[]; at: number }) {
-  const { project } = useHere()
-  const src = `/api/v1/projects/${project.slug}/images/${i.id}`
-  return (
-    <figure className="panel flex flex-col overflow-hidden">
-      <figcaption className="panel-head">
-        <span className="font-semibold text-strong">{name}</span>
-        <span className="min-w-0 truncate text-muted">{i.label}</span>
-      </figcaption>
-      <Enlarge all={all} at={at} className="grid min-h-40 w-full flex-1 place-items-center bg-sunken p-4">
-        <img src={src} alt={i.label || name} className="max-h-112 max-w-full rounded-control object-contain" />
-      </Enlarge>
-    </figure>
   )
 }

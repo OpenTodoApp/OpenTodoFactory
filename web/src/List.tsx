@@ -1,14 +1,13 @@
 // Lists and what stands on a page about one thing: rows with a state, labels and counts; comments; and the box that asks.
-import { useState, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { useData, type Change, type Feature, type Input, type Stage, type Work } from './api'
 import { ago, many, t } from './i18n'
 import { need, theirs } from './need'
 import { inline } from './md'
-import { Ago, Num, PriorityMark, STAGE, STAGE_SAYS, useHere, useMinute, Who } from './parts'
+import { Num, PriorityMark, STAGE, STAGE_SAYS, useHere, useMinute } from './parts'
 import { plain } from './plain'
 import { isAlert, place, useQueue } from './queue'
 import { Link } from './router'
-import { Button } from './ui/Button'
 import { hueOf, type Hue } from './ui/Chip'
 import { Face } from './ui/Face'
 import { Icon, type IconName } from './ui/Icon'
@@ -467,34 +466,6 @@ export function Sheet({
   )
 }
 
-/** Something someone wrote. */
-export function Comment({
-  by,
-  kind,
-  at,
-  said,
-  children,
-}: {
-  by: string
-  kind: string
-  at: number
-  said?: string
-  children: ReactNode
-}) {
-  return (
-    <article className="panel overflow-hidden">
-      <header className="panel-head min-h-9! gap-x-1.5 text-muted">
-        <span className="font-medium text-strong">
-          <Who name={by} kind={kind} />
-        </span>
-        {said}
-        <Ago at={at} />
-      </header>
-      <div className="grid grid-cols-1 gap-4 px-4 py-3.5">{children}</div>
-    </article>
-  )
-}
-
 export interface Check {
   tone: 'good' | 'warn' | 'bad' | 'open'
   title: ReactNode
@@ -551,85 +522,39 @@ export function Verdict({
   )
 }
 
-/** A field to answer in one's own words, always there. */
-export function Talk({
-  label,
-  hint,
-  send,
-}: {
-  label: string
-  hint?: string
-  send: (text: string) => Promise<unknown>
-}) {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const go = async () => {
-    if (!text.trim() || busy) return
-    setBusy(true)
-    if ((await send(text)) !== undefined) setText('')
-    setBusy(false)
-  }
+/** The tasks around where someone at work is; the one they are at breathes for as long as they give a sign. */
+export function Doing({ change: c }: { change: Change }) {
+  const at = c.steps?.findIndex((s) => !s.done) ?? -1
+  if (!c.work || !c.steps?.length) return null
   return (
-    <form
-      className="grid grid-cols-1 gap-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        void go()
-      }}
-    >
-      <label htmlFor="talk" className="text-body font-semibold text-strong">
-        {label}
-      </label>
-      <textarea
-        id="talk"
-        rows={3}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && void go()}
-        className="ui-input field-sizing-content max-h-[50dvh] min-h-20"
-      />
-      <div className="flex items-start gap-4">
-        <p className="flex-1 text-meta text-muted">{hint}</p>
-        <Button type="submit" disabled={!text.trim() || busy}>
-          {t('Comment')}
-        </Button>
-      </div>
-    </form>
+    <ol data-hue="violet" className="panel">
+      {c.steps.map((s, n) => (
+        <li
+          key={n}
+          className={`flex min-h-11 items-center gap-3 border-t border-soft px-4 py-2 text-body first:border-0 ${n === at ? 'font-medium text-strong' : 'text-muted'}`}
+        >
+          <span className="grid size-4 shrink-0 place-items-center text-hue-solid">
+            {s.done ? (
+              <Icon name="check" label={t('Done')} />
+            ) : (
+              <span
+                className={`size-2 rounded-full ${n === at && !c.work!.quiet ? 'pulse-dot bg-hue-solid' : 'border border-input'}`}
+              />
+            )}
+          </span>
+          <span className="line-clamp-2 min-w-0 wrap-anywhere">{inline(s.text)}</span>
+        </li>
+      ))}
+    </ol>
   )
 }
 
-/** Someone at work: on what, how far, and the tasks around where they are. */
-export function AtWork({ change: c }: { change: Change }) {
-  const w = c.work!
-  return (
-    <section className="panel overflow-hidden">
-      <header className="panel-head">
-        <span className="min-w-0 font-semibold text-strong">
-          <Who name={w.who} kind="agent" />
-        </span>
-        <Sign of={w} />
-        <span className="ms-auto flex items-center gap-3">
-          {c.tasks > 0 && (
-            <span aria-hidden="true" className="h-1.5 w-24 overflow-hidden rounded-full bg-stat-track">
-              <span className="block h-full bg-accent" style={{ width: `${(100 * c.done) / c.tasks}%` }} />
-            </span>
-          )}
-          <Tally done={c.done} all={c.tasks} />
-        </span>
-      </header>
-      {!!c.steps?.length && (
-        <ol>
-          {c.steps.map((s, n) => (
-            <li key={n} className="flex gap-2.5 border-t border-soft px-4 py-2 text-body first:border-0">
-              <Icon
-                name={s.done ? 'circle-check' : 'circle-dashed'}
-                className={`mt-[3px] ${s.done ? 'text-success' : 'text-muted'}`}
-              />
-              <span className={`line-clamp-2 min-w-0 ${s.done ? 'text-muted' : 'text-default'}`}>{inline(s.text)}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  )
-}
+/** What a page is about: its name with its number, and one sentence. */
+export const Title = ({ name, number, children }: { name: string; number: string; children?: ReactNode }) => (
+  <header className="grid gap-2">
+    <h1 className="text-h2 text-strong wrap-anywhere">
+      {name} <span className="font-normal text-muted">{number}</span>
+    </h1>
+    {children && <div className="text-prose text-muted wrap-anywhere">{children}</div>}
+  </header>
+)

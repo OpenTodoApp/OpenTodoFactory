@@ -556,8 +556,17 @@ type Side = Image['kind']
 const KIND: Record<Side, string> = { before: 'Before', after: 'After', variant: 'Variant', '': '' }
 
 /** The pictures of something, before beside after; and a way to add one. */
-export function Pictures({ of, images }: { of: string; images: Image[] }) {
-  const { project, edit } = useHere()
+export function Pictures({
+  of,
+  images,
+  only,
+}: {
+  of: string
+  images: Image[]
+  /** Only to look at. */ only?: boolean
+}) {
+  const { project, edit: may } = useHere()
+  const edit = may && !only
   const [kind, setKind] = useState<Image['kind']>()
   const base = `/projects/${project.slug}/images`
   const add = useAddPictures(of)

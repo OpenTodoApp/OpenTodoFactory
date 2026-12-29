@@ -1,7 +1,7 @@
 // The line of the factory: the five places from what came in to what was released. On Home with how much stands at each,
 // on a change with how far it got, and in small in the list of what happened.
 import type { ReactNode } from 'react'
-import { useData, type Change, type Flow, type FullChange, type Stage, type Trace } from './api'
+import { useData, type Change, type Flow, type FullChange, type Input, type Stage, type Trace } from './api'
 import { ago, many, t } from './i18n'
 import { STAGE, useHere, useMinute } from './parts'
 import { plain } from './plain'
@@ -150,11 +150,45 @@ export function ChangeLine({ c }: { c: FullChange }) {
     last((v) => v === 'shipped') ?? (c.shipped ? { by: '', at: c.shipped } : undefined),
   ]
   return (
-    <div className="@container mt-4 mb-3">
+    <Far
+      now={now}
+      took={took}
+      full={part(c)}
+      name={c.left ? t('Unfinished') : c.stage === 'release' ? t('Ready to go out') : undefined}
+      count={c.stage === 'building' && c.tasks > 0 ? `${c.done}/${c.tasks}` : undefined}
+    />
+  )
+}
+
+/** An idea or feedback: where it came in, or how far the first of what was made of it is. */
+export function InputLine({ i, made }: { i: Input; made: Pick<Change, 'stage'>[] }) {
+  useMinute()
+  const on = made.filter((c) => c.stage !== 'dropped').map((c) => placeOf(c.stage))
+  return <Far now={Math.max(0, ...on)} took={[{ by: i.by, at: i.created }]} />
+}
+
+/** The five places on one row, filled as far as it is; who and when show when one points at a place. */
+function Far({
+  now,
+  took,
+  full = 0,
+  name,
+  count,
+}: {
+  now: number
+  took: ({ by: string; at: number } | false | undefined)[]
+  /** How much of the place it stands at is done. */
+  full?: number
+  /** What the place it stands at is called instead. */
+  name?: string
+  count?: string
+}) {
+  return (
+    <div className="@container">
       <ol aria-label={t('How far it is')} className="flex items-center gap-2 text-meta">
         {PLACES.map((p, n) => {
           const here = n === now
-          const by = n <= now ? took[n] : undefined
+          const by = n <= now && took[n]
           const tip = [t(p.name), by && short(by.by), by && ago(by.at)].filter(Boolean).join(', ')
           return (
             <li
@@ -171,19 +205,15 @@ export function ChangeLine({ c }: { c: FullChange }) {
                     here ? 'font-semibold text-strong' : `@max-lg:sr-only ${n < now ? 'text-default' : 'text-muted'}`
                   }
                 >
-                  {t(here && c.left ? 'Unfinished' : here && c.stage === 'release' ? 'Ready to go out' : p.name)}
-                  {here && c.stage === 'building' && c.tasks > 0 && (
-                    <span className="ms-1.5 font-normal text-muted tabular-nums">
-                      {c.done}/{c.tasks}
-                    </span>
-                  )}
+                  {(here && name) || t(p.name)}
+                  {here && count && <span className="ms-1.5 font-normal text-muted tabular-nums">{count}</span>}
                 </span>
               </span>
               {n < PLACES.length - 1 && (
                 <span aria-hidden="true" className="h-0.5 min-w-2 flex-1 overflow-hidden rounded-full bg-stat-track">
                   <span
                     className="block h-full rounded-full bg-hue-solid"
-                    style={{ width: `${(n < now ? 1 : here ? part(c) : 0) * 100}%` }}
+                    style={{ width: `${(n < now ? 1 : here ? full : 0) * 100}%` }}
                   />
                 </span>
               )}

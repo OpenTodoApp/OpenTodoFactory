@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type FullChange, type Project, type Status } from './api'
 import { HereContext } from './parts'
 import { Words } from './Words'
-import { Yours } from './Yours'
+import { ChangeBar } from './Yours'
 
 const change = {
   ref: 'FAC-3',
@@ -21,10 +21,12 @@ const change = {
   waits: [],
   images: [],
   talk: [],
+  decisions: [],
   requirements: [
     { feature: 'line', op: 'modify', name: 'First', before: 'People come first.', text: 'People come last.' },
   ],
 } as unknown as FullChange
+const chat = { count: 0, can: true, open: () => {} }
 const calls: string[] = []
 
 beforeEach(() => {
@@ -43,8 +45,8 @@ afterEach(() => {
 test('a correction of words says that the product stays, and shows old and new', async () => {
   const { container } = render(
     <HereContext value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC' } as Project, edit: true }}>
-      <Yours c={change} hand={() => {}} release={() => {}} />
       <Words c={change} />
+      <ChangeBar c={change} chat={chat} menu={[]} hand={() => {}} release={() => {}} />
     </HereContext>,
   )
   expect(screen.getByText(/The product stays as it is/)).toBeTruthy()

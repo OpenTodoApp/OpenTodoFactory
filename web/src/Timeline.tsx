@@ -10,7 +10,7 @@ import type { Hue } from './ui/Chip'
 const MINUTE = 60
 const HOUR = 60 * MINUTE
 /** How long someone may say nothing: QuietAfter of the server. */
-const QUIET = 45 * MINUTE
+export const QUIET = 45 * MINUTE
 /** How far back the line may go, and where it has a mark. */
 const SPANS = [
   { span: HOUR, marks: [45, 30, 15].map((n) => n * MINUTE) },
@@ -67,7 +67,7 @@ export function clock(seconds: number): string {
 
 const brief = (who: string) => who.replace(/^.*?, thread /, '').replace(/ \([^)]*\)$/, '')
 
-function useNow() {
+export function useNow() {
   const [now, set] = useState(() => Date.now() / 1000)
   useEffect(() => {
     const tick = setInterval(() => document.hidden || set(Date.now() / 1000), 1000)
@@ -76,7 +76,7 @@ function useNow() {
   return now
 }
 
-const Pulse = ({ on }: { on: boolean }) => (
+export const Pulse = ({ on }: { on: boolean }) => (
   <span
     aria-hidden="true"
     className={`size-2 shrink-0 rounded-full ${on ? 'pulse-dot bg-success' : 'bg-stat-track'}`}
