@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type FullChange, type Project, type Status } from './api'
 import ChangePage from './pages/ChangePage'
@@ -76,7 +76,9 @@ async function show(more: Partial<FullChange>, edit = true, project: Partial<Pro
       </Frame>
     </HereContext>,
   )
-  return screen.findByRole('region', { name: 'What to do now' })
+  const bar = await screen.findByRole('region', { name: 'What to do now' })
+  await act(async () => {}) // it listens to the address only once its effects ran
+  return bar
 }
 /** The buttons in sight, without those that stand behind the dots. */
 const acts = (bar: HTMLElement) =>

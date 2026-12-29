@@ -43,6 +43,8 @@ project can turn on.
   questions it would have saved you, and switch it on. After three equal answers in a row Factory proposes one. The page Rules
   has them all, with everything they decided, and one press takes a decision back. Only people make rules, and none
   covers releases, deleting data or the rules themselves. That agents merge what was accepted is a rule there too.
+- When whoever reported something replies on GitHub after a rule had answered them, it comes back to you with what they wrote.
+  You can have it looked into again, and give the rule an exception; you see first which of its decisions would have come to you.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - The requirements, tasks, pictures, details and whole way of a change are pages of their own, a press away at its end.
 - Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and

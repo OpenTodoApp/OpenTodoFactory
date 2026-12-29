@@ -20,10 +20,11 @@ type Follower struct {
 	Store  *store.Store
 	Log    *slog.Logger
 
-	mu   sync.Mutex // one sync at a time: a repository is large
-	last map[string]string
-	next map[int64]time.Time
-	took map[int64]string // the repository whose open issues were all taken in
+	mu    sync.Mutex // one sync at a time: a repository is large
+	last  map[string]string
+	next  map[int64]time.Time
+	heard map[int64]time.Time // until when the replies under issues were read
+	took  map[int64]string    // the repository whose open issues were all taken in
 }
 
 // Every is how often GitHub is asked: up to three requests for each repository.
@@ -57,7 +58,7 @@ func (f *Follower) Sync(ctx context.Context, who store.Actor, p *store.Project) 
 
 // Run follows until it is told to stop.
 func (f *Follower) Run(ctx context.Context) {
-	f.last, f.next, f.took = map[string]string{}, map[int64]time.Time{}, map[int64]string{}
+	f.last, f.next, f.heard, f.took = map[string]string{}, map[int64]time.Time{}, map[int64]time.Time{}, map[int64]string{}
 	for tick := time.NewTicker(Every); ; {
 		select {
 		case <-ctx.Done():
@@ -108,6 +109,9 @@ func (f *Follower) pass(ctx context.Context, p *store.Project) error {
 		}
 		f.took[p.ID] = at
 	}
+	if err := f.replies(ctx, p); err != nil {
+		return err
+	}
 	if p.Synced == 0 {
 		return nil // nobody asked to read its specs
 	}
@@ -124,6 +128,26 @@ func (f *Follower) pass(ctx context.Context, p *store.Project) error {
 	}
 	f.last[p.Slug] = at
 	return nil
+}
+
+// replies asks what people wrote under issues, only while a rule has answered one lately.
+func (f *Follower) replies(ctx context.Context, p *store.Project) error {
+	at, err := f.Store.Awaited(ctx, p)
+	if err != nil || at == 0 {
+		return err
+	}
+	since, now := time.Unix(at, 0), time.Now()
+	if last := f.heard[p.ID]; last.After(since) {
+		since = last
+	}
+	all, err := f.Client.Replies(ctx, p.Repo, since)
+	if err == nil {
+		err = f.Store.TakeReplies(ctx, bot, p, all)
+	}
+	if err == nil {
+		f.heard[p.ID] = now.Add(-10 * time.Minute) // their clock is not ours
+	}
+	return err
 }
 
 // contributed brings in the pull requests of people from outside that no change knows, so that they are seen before
