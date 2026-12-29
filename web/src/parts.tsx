@@ -617,8 +617,16 @@ export function Tabs({
   tabs: { id: string; name: string; href: string; count?: number | string; icon?: IconName }[]
   at: string
 }) {
+  const nav = useRef<HTMLElement>(null)
+  useEffect(() => {
+    // Where they do not all fit, the open one is in sight.
+    nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [at])
   return (
-    <nav className="mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-default [scrollbar-width:none]">
+    <nav
+      ref={nav}
+      className="@container mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-default [scrollbar-width:none]"
+    >
       {tabs.map((x) => (
         <Link
           key={x.id}
@@ -626,7 +634,7 @@ export function Tabs({
           aria-current={x.id === at ? 'page' : undefined}
           className={`${TAB} ${x.id === at ? 'border-(--ot-accent-text) font-semibold text-strong' : 'border-transparent text-default'}`}
         >
-          {x.icon && <Icon name={x.icon} className="text-muted" />}
+          {x.icon && <Icon name={x.icon} className="hidden text-muted @[52rem]:block" />}
           {x.name}
           <Num n={x.count} />
         </Link>
