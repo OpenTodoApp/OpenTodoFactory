@@ -176,30 +176,6 @@ export function Happened({ e }: { e: Event }) {
   )
 }
 
-/** The last things that happened to something, and the way to all of them. */
-export function Latest({ of, all }: { of: string; all: string }) {
-  const { project } = useHere()
-  const { data } = useData<Trace>(`/projects/${project.slug}/trace/${encodeURIComponent(of)}`)
-  const events = data?.changes[0]?.events ?? []
-  if (!events.length) return null
-  return (
-    <section className="border-t border-soft pt-3">
-      <h2 className="mb-2.5 text-meta font-semibold text-muted">{t('What happened last')}</h2>
-      <ol>
-        {events
-          .slice(-4)
-          .toReversed()
-          .map((e) => (
-            <Happened key={e.id} e={e} />
-          ))}
-      </ol>
-      <Link href={all} className="mt-3 inline-block text-meta text-accent hover:underline">
-        {t('Its whole way')}
-      </Link>
-    </section>
-  )
-}
-
 const ORDER: Stage[] = ['proposed', 'backlog', 'next', 'building', 'review', 'release', 'shipped']
 
 function Step({

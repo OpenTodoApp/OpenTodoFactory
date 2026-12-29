@@ -1,10 +1,9 @@
-// The way from a person's word to an agent: handing something over, where it is in the line, and the talk under it.
+// The way from a person's word to an agent: handing something over, where it is in the line.
 import { useState, type ReactNode } from 'react'
 import { ask, type Input, type Note, type Queued } from './api'
 import { ago, t } from './i18n'
 import { InputRow, Verdict } from './List'
-import { Markdown } from './md'
-import { Ago, copy, Num, run, TextArea, useHere, useMinute, Who } from './parts'
+import { copy, Num, run, TextArea, useHere, useMinute } from './parts'
 import { place, theLine, useQueue } from './queue'
 import { Link } from './router'
 import { Button } from './ui/Button'
@@ -12,7 +11,7 @@ import { Icon } from './ui/Icon'
 
 type Wish = '' | 'go' | 'look' | 'note'
 
-function useTell() {
+export function useTell() {
   const { project } = useHere()
   const base = `/projects/${project.slug}`
   return {
@@ -200,113 +199,6 @@ export function InLine({
     >
       {children}
     </Verdict>
-  )
-}
-
-const PRESSED: Record<string, string> = { go: 'Build it', look: 'Look into it first' }
-
-/** The talk under an entry: a person writes, an agent answers when it next looks. */
-export function Conversation({ of, talk, closed }: { of: string; talk: Note[]; closed?: boolean }) {
-  const { edit, status } = useHere()
-  const { tell, unsay } = useTell()
-  const { find } = useQueue()
-  const [text, setText] = useState('')
-  const [note, setNote] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const line = find(of)
-  const send = async () => {
-    if (!text.trim() || busy) return
-    setBusy(true)
-    if (await tell([of], text, note ? 'note' : '')) setText('')
-    setBusy(false)
-  }
-  if (!talk.length && (closed || !edit)) return null
-  return (
-    <section className="panel overflow-hidden">
-      <header className="panel-head">
-        <Icon name="message-square" className="text-muted" />
-        <h2 className="font-semibold text-strong">{t('Talk with the agents')}</h2>
-        <Num n={talk.length || undefined} />
-      </header>
-      {talk.length > 0 && (
-        <ol>
-          {talk.map((n) => (
-            <li key={n.id} className="border-t border-soft px-4 py-3 first:border-0">
-              <p className="flex flex-wrap items-center gap-x-2 text-meta text-muted">
-                <span className="text-body font-medium text-strong">
-                  <Who name={n.by} kind={n.byKind} />
-                </span>
-                <Ago at={n.at} />
-                {n.wish === 'note' && <span>{t('Just a note')}</span>}
-              </p>
-              <div className="mt-1.5 ps-7">
-                {PRESSED[n.wish] && (
-                  <p className="text-body font-medium text-strong">
-                    {t('Handed it over: {what}', { what: t(PRESSED[n.wish]) })}
-                  </p>
-                )}
-                {n.text && <Markdown small>{n.text}</Markdown>}
-                {n.waits && (
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-meta text-muted">
-                    <Icon name="clock" size="xs" />
-                    {n.read
-                      ? t('{name} read it {time}, and has not answered yet.', { name: n.readBy, time: ago(n.read) })
-                      : line
-                        ? t('Waits for an agent, {place}', { place: place(line.place) })
-                        : t('Waits for an agent')}
-                    {n.by === status.me!.name && (
-                      <button type="button" className="text-accent hover:underline" onClick={() => unsay(n.id)}>
-                        {t('Take it back')}
-                      </button>
-                    )}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ol>
-      )}
-      {edit && !closed && (
-        <form
-          className="grid grid-cols-1 gap-2 border-t border-soft px-4 py-3.5 first-of-type:border-t"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send()
-          }}
-        >
-          <textarea
-            rows={2}
-            value={text}
-            aria-label={t('Write to the agents')}
-            placeholder={t('“Fix it”, “is this the same as OT-12?”, or whatever you want to say')}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && void send()}
-            className="ui-input field-sizing-content max-h-[50dvh] min-h-16"
-          />
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-default">
-              <input
-                type="checkbox"
-                className="size-4 accent-(--ot-accent)"
-                checked={note}
-                onChange={(e) => setNote(e.target.checked)}
-              />
-              {t('Just a note, no agent needed')}
-            </label>
-            <Button type="submit" className="ms-auto" disabled={!text.trim() || busy}>
-              {t('Send')}
-            </Button>
-          </div>
-          {!note && (
-            <p className="text-meta text-muted">
-              {status.ai
-                ? t('The AI of the server answers here. If you tell it to go ahead, that is your yes.')
-                : t('It goes in line for an agent, which answers here. If you tell it to go ahead, that is your yes.')}
-            </p>
-          )}
-        </form>
-      )}
-    </section>
   )
 }
 

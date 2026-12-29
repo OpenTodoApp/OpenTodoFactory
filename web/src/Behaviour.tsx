@@ -329,7 +329,7 @@ function Case({ b, was, mark, state }: Shown) {
     )
   }
   return (
-    <li className="panel overflow-hidden">
+    <li className="@container panel overflow-hidden">
       <header className="flex items-start gap-2.5 px-4 pt-3.5 pb-2">
         <h4
           className={`min-w-0 flex-1 text-body font-semibold wrap-anywhere ${mark === 'gone' ? 'text-muted line-through' : 'text-strong'}`}
@@ -344,12 +344,12 @@ function Case({ b, was, mark, state }: Shown) {
         {mark && <Label hue={MARK[mark].hue}>{t(MARK[mark].name)}</Label>}
       </header>
       {was ? (
-        <div className="grid border-t border-soft md:grid-cols-2">
+        <div className="grid border-t border-soft @xl:grid-cols-2">
           <div className="bg-sunken px-4 py-3">
             <p className="mb-2 text-meta font-semibold text-muted">{t('Before')}</p>
             {side(was, undefined, true)}
           </div>
-          <div className="border-soft px-4 py-3 max-md:border-t md:border-s">
+          <div className="border-soft px-4 py-3 border-t @xl:border-s @xl:border-t-0">
             <p className="mb-2 text-meta font-semibold text-strong">{t('After')}</p>
             {side(b, was)}
           </div>
@@ -382,7 +382,7 @@ export function Requirements({ all, at }: { all: FeatureDelta[]; at: string }) {
       <span />
     )
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
       <nav
         aria-label={t('Requirements')}
         className="panel max-h-[calc(100dvh-3rem)] overflow-y-auto max-lg:max-h-64 lg:sticky lg:top-6"
@@ -422,7 +422,7 @@ export function Requirements({ all, at }: { all: FeatureDelta[]; at: string }) {
       <div className="grid min-w-0 grid-cols-1 gap-5">
         <OneDelta key={n} d={all[n]} />
         {all.length > 1 && (
-          <nav className="grid grid-cols-2 gap-6 border-t border-soft pt-4 [&>:last-child]:justify-self-end">
+          <nav className="grid grid-cols-2 gap-6 border-t border-soft pt-4 [&>*]:max-w-full [&>:last-child]:justify-self-end">
             {step(n - 1, 'arrow-left', t('The one before'))}
             {step(n + 1, 'arrow-right', t('The next one'))}
           </nav>

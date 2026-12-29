@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
 import { Noticed, Requirements } from '../Behaviour'
-import { Decided, Pictures, TurnCard, useMake } from '../Decide'
-import { Conversation } from '../Hand'
+import { Pictures, TurnCard, useMake } from '../Decide'
+import { Beside, Chat } from '../Chat'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
 import { t, when } from '../i18n'
@@ -33,7 +33,7 @@ import { plain } from '../plain'
 import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Clamp, Reader, Tasks } from '../Reading'
-import { Latest, TraceView } from '../Trace'
+import { TraceView } from '../Trace'
 import { Known, Yours } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -66,7 +66,6 @@ export default function ChangePage({ name }: { name: string }) {
   const done = c.stage === 'shipped' || c.stage === 'dropped'
   const why = c.why.replace(/^### What changes\n/m, '')
   const asked = c.decisions.filter((d) => d.state === 'open' || d.state === 'heard')
-  const decided = c.decisions.filter((d) => d.state === 'decided')
   const stage = c.left
     ? { name: t('Unfinished'), icon: 'circle-dashed' as const, hue: 'yellow' as const }
     : STAGE[c.stage]
@@ -94,177 +93,167 @@ export default function ChangePage({ name }: { name: string }) {
     { id: 'way', name: t('Its whole way'), href: here + '?tab=way', icon: 'history' as const },
   ]
   return (
-    <Page
-      title={c.title}
-      head={
-        <Head title={c.title} number={c.ref} state={<State name={t(stage.name)} icon={stage.icon} hue={stage.hue} />}>
-          <span>
-            <span className="font-medium text-default">{c.by}</span> {t('proposed it')} <Ago at={c.created} />
-            {(c.work || c.waits.length > 0 || c.stage === 'shipped') && (
-              <>
-                {', '}
-                <Standing of={c} />
-              </>
-            )}
-          </span>
-        </Head>
-      }
-    >
+    <Page title={c.title} head={<></>}>
       <Peeking here={c.ref}>
-        <Bar
-          c={c}
-          hand={() => setOpen('hand')}
-          release={() => setOpen('release')}
-          trial={() => setTrying(c.trial)}
-          remove={() => setOpen('delete')}
-          edit={() => go(`/${project.slug}/edit/${c.ref}`)}
-        />
-        <Tabs at={tab} tabs={tabs} />
-        {tab === 'requirements' ? (
-          <Requirements all={c.requirements} at={here + '?tab=requirements'} />
-        ) : tab === 'tasks' ? (
-          c.taskList.trim() ? (
-            <Tasks
-              md={c.taskList}
-              yours={(c.asks ?? []).map((a) => a.line)}
-              onTick={
-                edit && !done
-                  ? (line) =>
-                      void put({
-                        tasks: c.taskList.replace(line, () =>
-                          line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
-                        ),
-                      })
-                  : undefined
-              }
-            />
-          ) : (
-            <Empty icon="list-checks" title={t('No task is written down')} />
-          )
-        ) : tab === 'design' ? (
-          <Reader>{c.design}</Reader>
-        ) : tab === 'way' ? (
-          <TraceView of={c.ref} one />
-        ) : (
-          <Sheet
-            under={<Latest of={c.ref} all={here + '?tab=way'} />}
-            facts={[
-              [
-                t('On it'),
-                c.work ? <Who name={c.work.who} kind="agent" /> : <span className="text-muted">{t('Nobody')}</span>,
-              ],
-              [
-                t('Priority'),
-                edit && !done ? (
-                  <Menu
-                    label={t('Priority')}
-                    className="inline-flex items-center gap-2 rounded-chip hover:text-accent"
-                    items={PRIORITIES.map((p: Priority) => ({
-                      name: t(PRIORITY[p].name),
-                      on: p === c.priority,
-                      do: () => void put({ priority: p }),
-                    }))}
-                  >
-                    {c.priority !== 'none' && <PriorityMark value={c.priority} />}
-                    {t(PRIORITY[c.priority].name)}
-                    <Icon name="chevron-down" size="xs" className="text-muted" />
-                  </Menu>
-                ) : (
-                  t(PRIORITY[c.priority].name)
-                ),
-              ],
-              [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
-              [
-                t('Features'),
-                c.features.length
-                  ? c.features.map((f) => (
-                      <Link key={f} href={`/${project.slug}/features/${f}`} className="text-accent hover:underline">
-                        {f}
-                      </Link>
-                    ))
-                  : none,
-              ],
-              c.said.length > 0 && [
-                t('Came from'),
-                c.said.map((i) => (
-                  <Link key={i.ref} href={`/${project.slug}/inbox/${i.ref}`} className="group w-full">
-                    <span className="line-clamp-2 text-accent group-hover:underline">{plain(i.text).title}</span>
-                    <span className="text-meta text-muted">
-                      {i.ref}, {i.by}
-                    </span>
-                  </Link>
-                )),
-              ],
-              [t('Pull requests'), c.links.length ? c.links.map((l) => <LinkMark key={l.url} link={l} />) : none],
-              c.waits.length > 0 && [
-                t('Waits for'),
-                c.waits.map((r) => (
-                  <Link key={r} href={to(r)} className="text-accent hover:underline">
-                    {r}
-                  </Link>
-                )),
-              ],
-              [t('Updated'), when(c.shipped || c.updated)],
-            ]}
-          >
-            {asked.map((d) => (
-              <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
-            ))}
-            <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
-            {c.work && <AtWork change={c} title={false} />}
-            <Comment by={c.by} kind={c.byKind} at={c.created}>
-              {(c.summary || c.gist) && (
-                <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>
+        <Beside chat={<Chat of={c.ref} talk={c.talk} decisions={c.decisions} reports closed={done} />}>
+          <Head title={c.title} number={c.ref} state={<State name={t(stage.name)} icon={stage.icon} hue={stage.hue} />}>
+            <span>
+              <span className="font-medium text-default">{c.by}</span> {t('proposed it')} <Ago at={c.created} />
+              {(c.work || c.waits.length > 0 || c.stage === 'shipped') && (
+                <>
+                  {', '}
+                  <Standing of={c} />
+                </>
               )}
-              {c.summary && c.why.trim() && (
-                <section className="border-t border-soft pt-4">
-                  <h2 className="mb-2 text-body font-semibold text-strong">{t('Why it came up')}</h2>
-                  <Clamp>
-                    <Markdown small airy>
-                      {why}
-                    </Markdown>
-                  </Clamp>
-                </section>
-              )}
-            </Comment>
-            <Conversation of={c.ref} talk={c.talk} closed={done} />
-            <Noticed c={c} all={here + '?tab=requirements'} />
-            <Shots c={c} />
-            <Known
-              c={c}
-              others={active?.filter(
-                (x) =>
-                  x.ref !== c.ref &&
-                  !x.left &&
-                  ['next', 'building', 'review', 'release'].includes(x.stage) &&
-                  x.features.some((f) => c.features.includes(f)),
-              )}
-            />
-            {decided.length > 0 && (
-              <section className="panel overflow-hidden">
-                <header className="panel-head font-semibold text-strong">{t('What was chosen')}</header>
-                <Decided all={decided} />
-              </section>
-            )}
-            {edit && c.stage === 'shipped' && !c.trial && (
-              <Talk
-                label={t('Say how it turned out')}
-                hint={t('It becomes feedback, and the next idea may come of it.')}
-                send={(text) =>
-                  run(
-                    () =>
-                      ask('POST', base + '/inputs', {
-                        kind: 'feedback',
-                        feature: c.features[0] ?? '',
-                        text: `${text}\n\n(${c.ref})`,
-                      }),
-                    t('It is in the feedback, for an agent to take up.'),
-                  )
+            </span>
+          </Head>
+          <Bar
+            c={c}
+            hand={() => setOpen('hand')}
+            release={() => setOpen('release')}
+            trial={() => setTrying(c.trial)}
+            remove={() => setOpen('delete')}
+            edit={() => go(`/${project.slug}/edit/${c.ref}`)}
+          />
+          <Tabs at={tab} tabs={tabs} />
+          {tab === 'requirements' ? (
+            <Requirements all={c.requirements} at={here + '?tab=requirements'} />
+          ) : tab === 'tasks' ? (
+            c.taskList.trim() ? (
+              <Tasks
+                md={c.taskList}
+                yours={(c.asks ?? []).map((a) => a.line)}
+                onTick={
+                  edit && !done
+                    ? (line) =>
+                        void put({
+                          tasks: c.taskList.replace(line, () =>
+                            line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
+                          ),
+                        })
+                    : undefined
                 }
               />
-            )}
-          </Sheet>
-        )}
+            ) : (
+              <Empty icon="list-checks" title={t('No task is written down')} />
+            )
+          ) : tab === 'design' ? (
+            <Reader>{c.design}</Reader>
+          ) : tab === 'way' ? (
+            <TraceView of={c.ref} one />
+          ) : (
+            <Sheet
+              facts={[
+                [
+                  t('On it'),
+                  c.work ? <Who name={c.work.who} kind="agent" /> : <span className="text-muted">{t('Nobody')}</span>,
+                ],
+                [
+                  t('Priority'),
+                  edit && !done ? (
+                    <Menu
+                      label={t('Priority')}
+                      className="inline-flex items-center gap-2 rounded-chip hover:text-accent"
+                      items={PRIORITIES.map((p: Priority) => ({
+                        name: t(PRIORITY[p].name),
+                        on: p === c.priority,
+                        do: () => void put({ priority: p }),
+                      }))}
+                    >
+                      {c.priority !== 'none' && <PriorityMark value={c.priority} />}
+                      {t(PRIORITY[c.priority].name)}
+                      <Icon name="chevron-down" size="xs" className="text-muted" />
+                    </Menu>
+                  ) : (
+                    t(PRIORITY[c.priority].name)
+                  ),
+                ],
+                [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
+                [
+                  t('Features'),
+                  c.features.length
+                    ? c.features.map((f) => (
+                        <Link key={f} href={`/${project.slug}/features/${f}`} className="text-accent hover:underline">
+                          {f}
+                        </Link>
+                      ))
+                    : none,
+                ],
+                c.said.length > 0 && [
+                  t('Came from'),
+                  c.said.map((i) => (
+                    <Link key={i.ref} href={`/${project.slug}/inbox/${i.ref}`} className="group w-full">
+                      <span className="line-clamp-2 text-accent group-hover:underline">{plain(i.text).title}</span>
+                      <span className="text-meta text-muted">
+                        {i.ref}, {i.by}
+                      </span>
+                    </Link>
+                  )),
+                ],
+                [t('Pull requests'), c.links.length ? c.links.map((l) => <LinkMark key={l.url} link={l} />) : none],
+                c.waits.length > 0 && [
+                  t('Waits for'),
+                  c.waits.map((r) => (
+                    <Link key={r} href={to(r)} className="text-accent hover:underline">
+                      {r}
+                    </Link>
+                  )),
+                ],
+                [t('Updated'), when(c.shipped || c.updated)],
+              ]}
+            >
+              {asked.map((d) => (
+                <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
+              ))}
+              <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
+              {c.work && !!c.steps?.length && <AtWork change={c} title={false} />}
+              <Comment by={c.by} kind={c.byKind} at={c.created}>
+                {(c.summary || c.gist) && (
+                  <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>
+                )}
+                {c.summary && c.why.trim() && (
+                  <section className="border-t border-soft pt-4">
+                    <h2 className="mb-2 text-body font-semibold text-strong">{t('Why it came up')}</h2>
+                    <Clamp>
+                      <Markdown small airy>
+                        {why}
+                      </Markdown>
+                    </Clamp>
+                  </section>
+                )}
+              </Comment>
+              <Noticed c={c} all={here + '?tab=requirements'} />
+              <Shots c={c} />
+              <Known
+                c={c}
+                others={active?.filter(
+                  (x) =>
+                    x.ref !== c.ref &&
+                    !x.left &&
+                    ['next', 'building', 'review', 'release'].includes(x.stage) &&
+                    x.features.some((f) => c.features.includes(f)),
+                )}
+              />
+              {edit && c.stage === 'shipped' && !c.trial && (
+                <Talk
+                  label={t('Say how it turned out')}
+                  hint={t('It becomes feedback, and the next idea may come of it.')}
+                  send={(text) =>
+                    run(
+                      () =>
+                        ask('POST', base + '/inputs', {
+                          kind: 'feedback',
+                          feature: c.features[0] ?? '',
+                          text: `${text}\n\n(${c.ref})`,
+                        }),
+                      t('It is in the feedback, for an agent to take up.'),
+                    )
+                  }
+                />
+              )}
+            </Sheet>
+          )}
+        </Beside>
         {trying !== undefined && (
           <Dialog
             title={t('Have it tried')}

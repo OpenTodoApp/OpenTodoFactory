@@ -643,14 +643,14 @@ export const it: Record<string, string> = {
     'Meglio aspettare: agli agenti resta un’attività aperta.|Meglio aspettare: agli agenti restano {n} attività aperte.',
   'Read below what changes for people, and look at the pictures. You do not have to read code.':
     'Leggi qui sotto cosa cambia per le persone, e guarda le immagini. Non devi leggere codice.',
-  'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the conversation.':
-    'Leggi qui sotto cosa cambia per le persone. Non c’è ancora un’immagine: chiedila, o chiedi come provarlo, nella conversazione.',
+  'Read below what changes for people. There is no picture yet: ask for one, or how to try it, in the chat.':
+    'Leggi qui sotto cosa cambia per le persone. Non c’è ancora un’immagine: chiedila, o chiedi come provarlo, nella chat.',
   'You like it: open the pull request and scroll to the end. If it says “Ready for review”, press that first.':
     'Ti piace: apri la pull request e scorri fino in fondo. Se c’è “Ready for review”, premilo per primo.',
   'When the checks are green, press “Merge pull request”, then confirm. If one is red, leave it.':
     'Quando i controlli sono verdi, premi “Merge pull request” e conferma. Se uno è rosso, lascia stare.',
-  'You do not like it, or a check is red: write it in the conversation, and an agent goes on.':
-    'Non ti piace, o un controllo è rosso: scrivilo nella conversazione, e un agente va avanti.',
+  'You do not like it, or a check is red: write it in the chat, and an agent goes on.':
+    'Non ti piace, o un controllo è rosso: scrivilo nella chat, e un agente va avanti.',
   'After the merge this change closes by itself, within a few minutes.':
     'Dopo l’unione questa modifica si chiude da sola, entro pochi minuti.',
   'After the merge it waits for the release, and you mark it as released when it is out.':
@@ -812,6 +812,14 @@ export const it: Record<string, string> = {
   'As many as they like': 'Quante vogliono',
   'Automatic alert': 'Avviso automatico',
   'Automatic alerts': 'Avvisi automatici',
+  Chat: 'Chat',
+  'Chat with the agents': 'Chat con gli agenti',
+  'Needed from you': 'Serve da te',
+  'Nobody has said anything yet. What you write here goes to the agents.':
+    'Nessuno ha ancora detto niente. Quello che scrivi qui va agli agenti.',
+  You: 'Tu',
+  '{name} accepted it': '{name} l’ha accettata',
+  '{name} began to build it': '{name} ha iniziato a costruirla',
   'Check OpenTodo Factory (project “{project}”) and do what is waiting.':
     'Guarda OpenTodo Factory (progetto “{project}”) e fai ciò che aspetta.',
   'Copy what to tell Claude': 'Copia cosa dire a Claude',
@@ -820,8 +828,8 @@ export const it: Record<string, string> = {
   'Every new idea and feedback becomes a change with requirements and tasks, which waits for your yes.':
     'Ogni nuova idea e ogni feedback diventa una modifica con requisiti e attività, che aspetta il tuo sì.',
   'Handed it over: {what}': 'L’ha affidata: {what}',
-  'Have it built, or have an agent look into it and come back with ways to go. You can also just write below.':
-    'Falla costruire, oppure fai indagare un agente, che torna con le strade possibili. Puoi anche solo scrivere qui sotto.',
+  'Have it built, or have an agent look into it and come back with ways to go. You can also just write in the chat.':
+    'Falla costruire, oppure fai indagare un agente, che torna con le strade possibili. Puoi anche solo scrivere nella chat.',
   'How many changes agents build at the same time': 'Quante modifiche costruiscono gli agenti nello stesso momento',
   'In this project agents begin what is accepted only when you hand it over.':
     'In questo progetto gli agenti iniziano ciò che è accettato solo quando lo affidi.',
