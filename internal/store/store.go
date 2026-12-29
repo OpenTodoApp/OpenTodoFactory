@@ -223,6 +223,8 @@ ALTER TABLE changes ADD COLUMN words_only INTEGER NOT NULL DEFAULT 0; -- correct
 ALTER TABLE inputs ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE inputs ADD COLUMN refs TEXT NOT NULL DEFAULT '[]'; -- other entries it is linked to
 ALTER TABLE inputs ADD COLUMN links TEXT NOT NULL DEFAULT '[]'; -- addresses of pages elsewhere
+`, `
+ALTER TABLE changes ADD COLUMN repo_tasks TEXT NOT NULL DEFAULT ''; -- the checklist as the repository had it when it was last read
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

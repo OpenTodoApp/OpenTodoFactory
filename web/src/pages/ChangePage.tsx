@@ -122,15 +122,16 @@ function One({ c }: { c: FullChange }) {
             ) : tab === 'tasks' ? (
               c.taskList.trim() ? (
                 <Tasks
+                  repo={c.repo}
                   md={c.taskList}
                   yours={(c.asks ?? []).map((a) => a.line)}
                   onTick={
                     edit && !done
                       ? (line) =>
                           void put({
-                            tasks: c.taskList.replace(line, () =>
-                              line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
-                            ),
+                            [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
+                              line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
+                            ],
                           })
                       : undefined
                   }

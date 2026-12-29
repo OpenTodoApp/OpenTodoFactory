@@ -365,8 +365,13 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 			}
 		}
 		take, moved := takes("tasks", tasks, ours.tasks)
+		if err := set("repo_tasks", tasks); err != nil {
+			return err
+		}
 		if !take && moved { // altered in both: ours, with what is done there
 			tasks = spec.Tick(ours.tasks, tasks)
+		} else if take { // the repository takes no tick away: the difference is shown
+			tasks = spec.Keep(tasks, ours.tasks, "")
 		}
 		if went = moved; (take || moved) && tasks != "" {
 			if err := set("tasks", tasks); err != nil {

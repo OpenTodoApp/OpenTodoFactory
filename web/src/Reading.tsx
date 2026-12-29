@@ -1,10 +1,12 @@
 // Long texts, made to be read: short paragraphs, sections that open and close with their names beside them, and a
 // checklist by what is to do.
 import { useEffect, useRef, useState } from 'react'
+import type { FullChange } from './api'
 import { t } from './i18n'
 import { Label, Ring } from './List'
 import { inline, Markdown } from './md'
 import { checklist, outline, type Part, type Task, type TaskGroup } from './outline'
+import { Fold } from './parts'
 import { Icon } from './ui/Icon'
 
 const id = (n: number, m?: number) => `part-${n}${m === undefined ? '' : '-' + m}`
@@ -165,7 +167,42 @@ const Turn = ({ open }: { open: boolean }) => (
 )
 
 /** A checklist by its sections: what is done is quiet, how a thing is checked stands under it. */
-export function Tasks({ md, yours, onTick }: { md: string; yours: string[]; onTick?: (line: string) => void }) {
+/** Elsewhere says where the checklist in the repository differs from the one here. */
+function Elsewhere({ repo }: { repo: NonNullable<FullChange['repo']> }) {
+  const list = (name: string, all: string[]) =>
+    all.length > 0 && (
+      <div>
+        <p className="text-muted">{name}</p>
+        <ul className="mt-1 list-disc ps-5 wrap-anywhere">
+          {all.map((x) => (
+            <li key={x}>{inline(x)}</li>
+          ))}
+        </ul>
+      </div>
+    )
+  return (
+    <div className="panel overflow-hidden">
+      <Fold title={t('In the repository: {done} of {all} done', { done: repo.done, all: repo.tasks })}>
+        <div className="grid max-w-3xl gap-3 text-body">
+          {list(t('Done here, still open there'), repo.here)}
+          {list(t('Done there, still open here'), repo.there)}
+        </div>
+      </Fold>
+    </div>
+  )
+}
+
+export function Tasks({
+  md,
+  yours,
+  repo,
+  onTick,
+}: {
+  md: string
+  yours: string[]
+  repo?: FullChange['repo']
+  onTick?: (line: string) => void
+}) {
   const groups = checklist(md)
   const all = groups.flatMap((g) => g.tasks)
   const done = all.filter((x) => x.done).length
@@ -192,6 +229,7 @@ export function Tasks({ md, yours, onTick }: { md: string; yours: string[]; onTi
           </label>
         )}
       </div>
+      {repo && <Elsewhere repo={repo} />}
       {groups.map(
         (g, n) =>
           !(left && g.tasks.every((x) => x.done)) && (

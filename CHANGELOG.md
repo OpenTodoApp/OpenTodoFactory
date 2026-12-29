@@ -22,12 +22,16 @@ project can turn on.
   what it finished before. What waits is one line each that opens.
 - When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
   page on its way shows its outline.
+- The page of a decision is wider on a computer, so the pictures of its answers are larger; lines of text stay short.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its
   cases under it.
 - An agent that opens an idea, feedback or a change sees its pictures at once, together with the words. Whoever builds a
   change also sees those of the ideas and feedback it came from.
+- What is ticked stays ticked, also when two reports arrive at once or an agent sends its whole list again. A tick goes
+  away only when someone takes it away. Where the list in the repository says something else, the tasks of the change show
+  both.
 - What people will notice of a change has a page of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
