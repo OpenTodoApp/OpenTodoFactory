@@ -5,6 +5,7 @@ import { Bubble, Line, Side, short, Teller } from './Chat'
 import { Over, PICTURES, pictures, sendPicture, useDrop } from './Drop'
 import { ago, many, t } from './i18n'
 import { run, useHere } from './parts'
+import { reads } from './Pieces'
 import { plain } from './plain'
 import { place, useQueue } from './queue'
 import { Link } from './router'
@@ -21,6 +22,8 @@ interface Answer {
   at: number
   text: string
   href?: string
+  /** It is a message divided into pieces. */
+  split?: boolean
 }
 
 /** The ideas of the person who looks, the one where something was said last at the end, and what they write now. */
@@ -40,15 +43,19 @@ export function useThoughts() {
     // After it is drawn.
     setTimeout(() => document.getElementById('write')?.focus())
   }
+  // A piece of a message is told with the message.
+  const pieces = new Set(inputs?.flatMap((i) => i.split?.pieces.map((p) => p.became) ?? []))
   const all = (inputs ?? [])
-    .filter((i) => i.kind === 'idea' && i.byKind === 'human' && i.by === status.me?.name)
+    .filter((i) => !pieces.has(i.ref) && i.kind === 'idea' && i.byKind === 'human' && i.by === status.me?.name)
     .map((i) => {
       const said = i.notes.findLast((n) => n.byKind !== 'human')
       const asks = decisions?.findLast((d) => d.refs.includes(i.ref))
       const answer: Answer | undefined =
         asks && asks.created >= (said?.at ?? 0)
           ? { by: asks.by, at: asks.created, text: asks.question, href: `/${project.slug}/decisions/${asks.ref}` }
-          : said && { by: said.by, at: said.at, text: said.text }
+          : i.split && i.split.at >= (said?.at ?? 0)
+            ? { by: i.split.by, at: i.split.at, text: t('I read in it:') + ' ' + reads(i.split), split: true }
+            : said && { by: said.by, at: said.at, text: said.text }
       return { i, answer, at: Math.max(i.created, answer?.at ?? 0) }
     })
     .sort((a, b) => a.at - b.at)
@@ -187,6 +194,13 @@ function Stand({ i, answered }: { i: Input; answered: boolean }) {
         {t('Became {ref}', { ref })}
       </Link>
     ))
+  const taken = i.split?.pieces.filter((p) => p.became).length
+  if (taken)
+    return (
+      <Link href={`/${project.slug}/inbox/${i.ref}`} className="text-accent hover:underline">
+        {many('Became one entry|Became {n} entries', taken)}
+      </Link>
+    )
   if (i.state !== 'new') return t('Closed')
   if (read)
     return t('{name} read it {time}, and has not answered yet.', { name: short(read.readBy), time: ago(read.read) })
@@ -237,7 +251,11 @@ function One({ of: { i, answer } }: { of: Thought }) {
             <Bubble mine={false}>
               <p className="line-clamp-3">{plain(answer.text).title}</p>
               <Link href={answer.href ?? href} className="mt-1 inline-block font-medium text-accent hover:underline">
-                {answer.href ? t('Answer the question') : t('Read the answer in {ref}', { ref: i.ref })}
+                {answer.href
+                  ? t('Answer the question')
+                  : answer.split
+                    ? t('See the pieces')
+                    : t('Read the answer in {ref}', { ref: i.ref })}
               </Link>
             </Bubble>
           </div>

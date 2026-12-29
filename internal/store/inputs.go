@@ -34,6 +34,8 @@ type Input struct {
 	Known bool   `json:"known"`
 	Held  bool   `json:"held"`
 	Notes []Note `json:"notes"`
+	// Split is what its message is divided into, nil for most.
+	Split *Split `json:"split"`
 }
 
 // About is what an input belongs to, all of it optional.
@@ -61,17 +63,21 @@ type InputFilter struct {
 func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Input, error) {
 	return list(ctx, s.rd, func(r scanner) (Input, error) {
 		var i Input
-		var changes, notes, tags, refs, links, images string
-		if err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &i.Source, &i.Known, &i.Held, &notes, &changes, &tags, &refs, &links, &images); err != nil {
+		var changes, notes, tags, refs, links, images, pieces string
+		if err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &i.Source, &i.Known, &i.Held, &notes, &changes, &tags, &refs, &links, &images, &pieces); err != nil {
 			return i, err
 		}
 		i.Changes = split(changes)
-		return i, errors.Join(json.Unmarshal([]byte(notes), &i.Notes), json.Unmarshal([]byte(tags), &i.Tags), json.Unmarshal([]byte(refs), &i.Refs),
-			json.Unmarshal([]byte(links), &i.Links), json.Unmarshal([]byte(images), &i.Images))
+		err := errors.Join(json.Unmarshal([]byte(notes), &i.Notes), json.Unmarshal([]byte(tags), &i.Tags), json.Unmarshal([]byte(refs), &i.Refs),
+			json.Unmarshal([]byte(links), &i.Links), json.Unmarshal([]byte(images), &i.Images), json.Unmarshal([]byte(pieces), &i.Split))
+		if i.Split != nil {
+			i.Split.fill(i.Text)
+		}
+		return i, err
 	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at, i.source, i.trust, i.trust = 0 AND p.agents_accept = 1,
 	  `+talkOf("i")+`,
 	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), ''), i.tags, i.refs, i.links,
-	  (SELECT json_group_array(m.id ORDER BY m.id) FROM images m WHERE m.project_id = i.project_id AND m.ref = p.key || '-' || i.num)
+	  (SELECT json_group_array(m.id ORDER BY m.id) FROM images m WHERE m.project_id = i.project_id AND m.ref = p.key || '-' || i.num), i.pieces
 	  FROM inputs i JOIN projects p ON p.id = i.project_id LEFT JOIN features f ON f.id = i.feature_id
 	  WHERE i.project_id = ?1 AND (?2 = '' OR i.state = ?2) AND (?3 = '' OR f.slug = ?3) AND (?4 = '' OR p.key || '-' || i.num = ?4)
 	  AND (?5 = 0 OR i.id IN (SELECT input_id FROM input_changes WHERE change_id = ?5)) ORDER BY i.id DESC LIMIT 500`, project, f.State, f.Feature, f.Ref, f.change)
