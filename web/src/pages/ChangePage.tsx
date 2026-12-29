@@ -20,6 +20,7 @@ import {
   Empty,
   LinkMark,
   Page,
+  Panes,
   PRIORITIES,
   PRIORITY,
   run,
@@ -84,61 +85,46 @@ function One({ c }: { c: FullChange }) {
     { id: 'way', name: t('Its whole way') },
     { id: 'details', name: t('Details') },
   ]
-  const page = pages.find((x) => x.id === tab)
-  const toggle = (id: string) =>
-    go(id === tab ? here + (look ? '?look' : '') : `${here}?tab=${id}${look ? '&look' : ''}`, true)
+  const asked = pages.some((x) => x.id === tab)
+  // The tab stays while what people will notice is open, which has the same place in the address.
+  const [kept, keep] = useState(tab)
+  const shown = asked ? tab : pages.some((x) => x.id === kept) ? kept : pages[0].id
+  const to = (id?: string) => go(id ? `${here}?tab=${id}${look ? '&look' : ''}` : here + (look ? '?look' : ''), true)
   const rest = (
-    <Opens on={page?.id}>
-      <nav aria-label={t('More about it')} className="flex flex-wrap gap-x-6 gap-y-1 text-body">
-        {pages.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            aria-expanded={x === page}
-            onClick={() => toggle(x.id)}
-            className={`inline-flex min-h-8 items-center gap-1.5 hover:text-strong pointer-coarse:min-h-11 ${x === page ? 'font-medium text-strong' : 'text-muted'}`}
-          >
-            {x.name}
-            {!!x.count && <span className="text-meta font-normal tabular-nums">{x.count}</span>}
-            <Icon name="chevron-right" size="xs" className={`transition-transform ${x === page ? 'rotate-90' : ''}`} />
-          </button>
-        ))}
-      </nav>
-      {page && (
-        <section aria-label={page.name} className="mt-4 border-t border-soft pt-5">
-          {tab === 'requirements' ? (
-            <Requirements all={c.requirements} at={here + '?tab=requirements'} />
-          ) : tab === 'tasks' ? (
-            c.taskList.trim() ? (
-              <Tasks
-                repo={c.repo}
-                md={c.taskList}
-                yours={(c.asks ?? []).map((a) => a.line)}
-                onTick={
-                  edit && !done
-                    ? (line) =>
-                        void put({
-                          [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
-                            line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
-                          ],
-                        })
-                    : undefined
-                }
-              />
-            ) : (
-              <Empty icon="list-checks" title={t('No task is written down')} />
-            )
-          ) : tab === 'design' ? (
-            <Reader>{c.design}</Reader>
-          ) : tab === 'pictures' ? (
-            <Pictures of={c.ref} images={c.images} />
-          ) : tab === 'way' ? (
-            <TraceView of={c.ref} one />
+    <Opens on={asked && tab}>
+      <Panes name={t('More about it')} tabs={pages} at={shown} open={to}>
+        {shown === 'requirements' ? (
+          <Requirements all={c.requirements} at={here + '?tab=requirements'} />
+        ) : shown === 'tasks' ? (
+          c.taskList.trim() ? (
+            <Tasks
+              repo={c.repo}
+              md={c.taskList}
+              yours={(c.asks ?? []).map((a) => a.line)}
+              onTick={
+                edit && !done
+                  ? (line) =>
+                      void put({
+                        [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
+                          line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
+                        ],
+                      })
+                  : undefined
+              }
+            />
           ) : (
-            <Details c={c} />
-          )}
-        </section>
-      )}
+            <Empty icon="list-checks" title={t('No task is written down')} />
+          )
+        ) : shown === 'design' ? (
+          <Reader>{c.design}</Reader>
+        ) : shown === 'pictures' ? (
+          <Pictures of={c.ref} images={c.images} />
+        ) : shown === 'way' ? (
+          <TraceView of={c.ref} one />
+        ) : (
+          <Details c={c} />
+        )}
+      </Panes>
     </Opens>
   )
   return (
@@ -163,7 +149,16 @@ function One({ c }: { c: FullChange }) {
             {c.stage === 'shipped' && <Began c={c} />}
             <Shots c={c} />
             {c.stage === 'shipped' && <Missing c={c} />}
-            {!c.wordsOnly && <Noticed c={c} open={tab === 'effects'} toggle={() => toggle('effects')} />}
+            {!c.wordsOnly && (
+              <Noticed
+                c={c}
+                open={tab === 'effects'}
+                toggle={() => {
+                  keep(shown)
+                  to(tab === 'effects' ? undefined : 'effects')
+                }}
+              />
+            )}
             {rest}
           </div>
           <Chat chat={chat} />
