@@ -87,3 +87,23 @@ func TestAsksArePeoplesTasks(t *testing.T) {
 		t.Error(h)
 	}
 }
+
+func TestAnAddressForAPersonIsWhole(t *testing.T) {
+	const run = "OpenTodoApp/OpenTodo/actions/runs/52565691376"
+	for text, want := range map[string]string{
+		"Approve it here: " + run:                           run,
+		"Approve it on github.com/" + run + ".":             "github.com/" + run,
+		"Look at [the run](" + run + ")":                    run,
+		"Approve it here: https://github.com/" + run:        "",
+		"[The run](https://github.com/" + run + "), please": "",
+		"Open open-todo.app and press Today, then 3/4":      "",
+		"Mail and/or call, on 12/11/2026":                   "",
+	} {
+		if got := Unlinked(text); got != want {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
+	if a := Asks("- [ ] 1 @person Approve it. Expect: it is green.\n  1. Open https://github.com/" + run + "/index.html"); a[0].Lacks != "" {
+		t.Error(a[0].Lacks)
+	}
+}

@@ -215,7 +215,7 @@ export function Bar({
             {/* The way on has a long name: its row goes under this one before the words here are squeezed. */}
             <div
               role="status"
-              className={`flex flex-1 flex-wrap items-center gap-x-2.5 text-body text-muted ${round ? 'max-sm:hidden' : ''} ${next ? 'min-w-56' : 'min-w-0 sm:flex-nowrap'}`}
+              className={`flex flex-1 flex-wrap items-center gap-x-2.5 text-body text-muted ${round ? 'max-sm:hidden' : ''} ${next ? 'min-w-56' : 'min-w-0 sm:min-w-44 sm:flex-nowrap'}`}
             >
               {state}
               {next && (
@@ -249,7 +249,7 @@ export function Bar({
               )}
             </div>
             {acts && (
-              <div className="ms-auto flex min-w-0 max-w-full items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2.5 max-sm:*:whitespace-nowrap">
+              <div className="ms-auto flex min-w-0 max-w-full items-center gap-2 max-sm:basis-full max-sm:flex-wrap max-sm:*:flex-auto max-sm:*:px-2.5 max-sm:*:whitespace-nowrap">
                 {acts}
               </div>
             )}

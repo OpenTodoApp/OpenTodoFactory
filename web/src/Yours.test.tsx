@@ -229,3 +229,12 @@ test('Built and waiting: the bar says why, the page where the work is, and nobod
   expect(free.textContent).toContain('What it waited for is there')
   expect(acts(free)).toEqual(['Hand to an agent'])
 })
+
+test('A step on another site: the bar has the button that opens it, and only for what is asked now', async () => {
+  const there = { ...something(1), steps: ['Open https://github.com/o/r/actions/runs/7 and approve it.'] }
+  const bar = await show({ asks: [there, something(2)] })
+  expect(acts(bar)).toEqual(['Open on GitHub', 'Something is wrong', 'It works'])
+  expect(bar.querySelector('a')!.getAttribute('href')).toBe('https://github.com/o/r/actions/runs/7')
+  fireEvent.click(screen.getByText('Thing 2'))
+  expect(acts(bar)).toEqual(['Something is wrong', 'It works'])
+})

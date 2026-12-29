@@ -6,7 +6,7 @@ import { useMake } from './Decide'
 import { useInLine, useTell } from './Hand'
 import { ago, many, t, when } from './i18n'
 import { TONE, whyHeld, type Check } from './List'
-import { inline } from './md'
+import { Elsewhere, inline } from './md'
 import { held, need, openPull, theirs, type Need } from './need'
 import { place, useQueue } from './queue'
 import { Ago, copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
@@ -357,6 +357,16 @@ export function ChangeBar({
       ? { state: <Working c={c} />, acts: <GoOn c={c} /> }
       : (queued && inLine) || says[now]()
 
+  // What they have to open somewhere else, for what is theirs now.
+  const step =
+    now === 'try'
+      ? at
+        ? [at.text, ...at.steps, at.expect].join('\n')
+        : c.trial
+      : c.stage === 'building' && c.work?.hold?.why === 'person'
+        ? c.work.hold.note
+        : ''
+
   const close = () => setSaying(undefined)
   const fields: Record<'wrong' | 'cant' | 'turned' | 'missing', Field> = {
     wrong: {
@@ -445,6 +455,7 @@ export function ChangeBar({
         ...menu,
       ]}
     >
+      {!asked && <Elsewhere text={step} />}
       {(edit || (over && now === 'nothing') || (now === 'look' && !asked && !queued)) && acts}
     </Bar>
   )

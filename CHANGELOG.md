@@ -27,8 +27,9 @@ project can turn on.
 - When more than six things wait for you, Home groups them by what they take: a minute, the phone in your hand, a computer or
   some calm. Begin a group and answer one after the other: the next comes by itself, the bar shows how far you are, the last
   answer can be taken back, and you can leave at any moment.
-- Links in texts look like links everywhere. When a question needs a step on another site, such as an approval on GitHub, its
-  page has a button that opens that exact page.
+- Links in texts look like links everywhere. When a question, a change to try, or an answer to your idea
+  needs a step on another site, such as an approval on GitHub, the bar has a button that opens that exact page. Factory
+  sends an agent back that writes an address one cannot press.
 - When things are in line and the agents did not look at the time they usually do, Home says so, since when, and gives the
   sentence to copy that starts one. Work that gives no sign any more has a button that puts it back in line; what is done of
   it is kept.

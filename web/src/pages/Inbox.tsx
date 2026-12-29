@@ -11,7 +11,7 @@ import { HandOff } from '../HandOff'
 import { many, t } from '../i18n'
 import { Box, isPull, Label, OnlyTag, Row, Sheet, Title } from '../List'
 import { InputLine } from '../Line'
-import { Markdown } from '../md'
+import { Elsewhere, Markdown } from '../md'
 import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Page, run, TextArea, useHere, Waiting } from '../parts'
 import { open as toBuild, Pieces, useSteps } from '../Pieces'
 import { plain, tidy } from '../plain'
@@ -487,6 +487,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
               : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') }),
         ]}
       >
+        {i.state === 'new' && !asked && !proposed && <Elsewhere text={i.notes.at(-1) === answer ? answer?.text : ''} />}
         {edit && acts}
       </Bar>
       {dialog}

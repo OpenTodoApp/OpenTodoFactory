@@ -1055,6 +1055,8 @@ func (t *tx) clear(id int64, ref string) error {
 	for _, a := range spec.Asks(tasks) {
 		if a.Lacks != "" {
 			bad += "\n\n" + strings.TrimSpace(a.Line) + "\nWhat is wrong: " + a.Lacks + "."
+		} else if at := spec.Unlinked(a.Text + "\n" + a.Expect + "\n" + strings.Join(a.Steps, "\n")); at != "" {
+			bad += "\n\n" + strings.TrimSpace(a.Line) + "\nWhat is wrong: " + spec.WholeAddress(at)
 		}
 	}
 	if bad == "" {

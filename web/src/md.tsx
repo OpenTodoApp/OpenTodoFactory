@@ -7,6 +7,7 @@ import { pieces } from './outline'
 import { HereContext } from './parts'
 import { PICTURE } from './rich'
 import { Link } from './router'
+import { Icon } from './ui/Icon'
 
 const INLINE =
   /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
@@ -50,12 +51,29 @@ export function inline(text: string, keys = false, refs = false): ReactNode[] {
 }
 
 /** The first page elsewhere that a text leads to, and the name of its site. */
-export function elsewhere(text: string): { href: string; site: string } | undefined {
+function elsewhere(text: string): { href: string; site: string } | undefined {
   const href = /https?:\/\/[^\s<>)\]"]+[^\s<>)\].,;:!?'"]/.exec(text)?.[0]
   if (!href || !URL.canParse(href)) return undefined
   const { host, origin } = new URL(href)
   if (origin === location.origin) return undefined
   return { href, site: host === 'github.com' ? 'GitHub' : host.replace(/^www\./, '') }
+}
+
+/** The button that opens the page elsewhere where a person has to do something. */
+export function Elsewhere({ text }: { text?: string }) {
+  const there = elsewhere(text ?? '')
+  if (!there) return null
+  return (
+    <a
+      href={there.href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="ui-btn ui-btn--secondary ui-btn--lg shrink-0"
+    >
+      <Icon name="external-link" />
+      {t('Open on {site}', { site: there.site })}
+    </a>
+  )
 }
 
 /** An entry named in a text leads to it, when it is one of this project. */

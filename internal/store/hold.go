@@ -69,6 +69,8 @@ func (t *tx) hold(c *row, agent string, h Hold, links []Link) error {
 		return problem("Say in “why” what it waits for: %s.", strings.Join(Holds, ", "))
 	case h.Note == "":
 		return problem("Say in “note” why it waits, in a sentence that a person understands.")
+	case spec.Unlinked(h.Note) != "":
+		return problem("%s", spec.WholeAddress(spec.Unlinked(h.Note)))
 	case h.At == "":
 		return problem("Say in “at” where the work is: its branch, its commit, or in words when nothing is pushed.")
 	case h.Why == HoldPull && h.Pull == "":

@@ -50,7 +50,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-test('An idea is dismissed: its page stays, says so, and offers the next one', async () => {
+const show = () =>
   render(
     <HereContext
       value={{
@@ -64,11 +64,22 @@ test('An idea is dismissed: its page stays, says so, and offers the next one', a
       </Frame>
     </HereContext>,
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+
+test('An idea is dismissed: its page stays, says so, and offers the next one', async () => {
+  show()
+  await screen.findByText('Later, show me the next') // what waits is known
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
   const all = screen.getAllByRole('button', { name: 'Dismiss', hidden: true })
   fireEvent.click(all.find((b) => b.closest('dialog'))!)
   await waitFor(() => expect(screen.getByRole('link', { name: /Next: Share a list/ })).toBeTruthy())
   expect(screen.getByText('Dismissed')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Open it again' })).toBeTruthy()
   expect(location.pathname).toBe('/factory/inbox/FAC-1')
+})
+
+test('An agent answered with a page elsewhere: the bar opens it', async () => {
+  ideas[0].notes[0].text = 'Approve it first: https://github.com/o/r/actions/runs/7'
+  show()
+  const link = await screen.findByRole('link', { name: 'Open on GitHub' })
+  expect(link.getAttribute('href')).toBe('https://github.com/o/r/actions/runs/7')
 })
