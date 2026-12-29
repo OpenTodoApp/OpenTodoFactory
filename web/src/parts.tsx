@@ -14,7 +14,6 @@ import {
   type TestState,
 } from './api'
 import { ago, lang, t, when } from './i18n'
-import { inline } from './md'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
@@ -94,14 +93,14 @@ export async function copy(text: string, done = t('Copied.')) {
 // ---- What things look like
 
 export const STAGE: Record<Stage, { name: string; hue: Hue; icon: IconName }> = {
-  proposed: { name: 'Proposed', hue: 'violet', icon: 'sparkles' },
-  backlog: { name: 'Backlog', hue: 'slate', icon: 'circle' },
-  next: { name: 'Next up', hue: 'blue', icon: 'arrow-right' },
-  building: { name: 'Building', hue: 'orange', icon: 'zap' },
+  proposed: { name: 'Proposed', hue: 'violet', icon: 'circle-dot' },
+  backlog: { name: 'Backlog', hue: 'slate', icon: 'circle-dashed' },
+  next: { name: 'Next up', hue: 'blue', icon: 'circle-dot' },
+  building: { name: 'Being built', hue: 'orange', icon: 'circle-half' },
   review: { name: 'In review', hue: 'cyan', icon: 'eye' },
   release: { name: 'Ready for release', hue: 'teal', icon: 'rocket' },
-  shipped: { name: 'Shipped', hue: 'green', icon: 'check' },
-  dropped: { name: 'Dropped', hue: 'slate', icon: 'x' },
+  shipped: { name: 'Released', hue: 'green', icon: 'circle-check' },
+  dropped: { name: 'Dropped', hue: 'slate', icon: 'circle-slash' },
 }
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 export const PRIORITY: Record<Priority, { name: string; hue: Hue }> = {
@@ -120,7 +119,7 @@ export const FINDING: Record<Finding['kind'], { name: string; hue: Hue; icon: Ic
 }
 export const OP: Record<Op, { name: string; hue: Hue }> = {
   add: { name: 'Adds', hue: 'green' },
-  modify: { name: 'Changes', hue: 'blue' },
+  modify: { name: 'Alters', hue: 'blue' },
   remove: { name: 'Removes', hue: 'red' },
   rename: { name: 'Renames', hue: 'violet' },
 }
@@ -277,13 +276,13 @@ export function LinkMark({ link }: { link: Change['links'][number] }) {
 
 // ---- Frames
 
-/** The frame of a page: what it is, in large; what can be done; and its content in one column, however wide the window. */
+/** The frame of a page: what it is, what can be done, and its content in one column. The shell scrolls it. */
 export function Page({
   title,
   lead,
   crumbs,
   actions,
-  narrow,
+  wide,
   head,
   children,
 }: {
@@ -291,7 +290,8 @@ export function Page({
   lead?: ReactNode
   crumbs?: { name: string; href: string }[]
   actions?: ReactNode
-  narrow?: boolean
+  /** As wide as the window, for a board. */
+  wide?: boolean
   /** A head of its own in place of the title, which stays the name of the tab. */
   head?: ReactNode
   children: ReactNode
@@ -302,31 +302,29 @@ export function Page({
     document.title = [words, project.name, 'Factory'].filter(Boolean).join(' · ')
   }, [words, project.name])
   return (
-    <div data-scroll className="glow min-h-0 min-w-0 flex-1 overflow-y-auto">
-      <div
-        className={`mx-auto px-4 pt-6 pb-16 sm:px-8 lg:pt-9 ${narrow ? 'max-w-[72rem] min-[1700px]:max-w-[82rem]' : 'max-w-[88rem] min-[1700px]:max-w-[108rem]'}`}
-      >
-        {crumbs && (
-          <nav className="mb-5 flex flex-wrap items-center gap-2 text-body text-muted" aria-label={t('Where it is')}>
-            {crumbs.map((c, n) => (
-              <Link key={c.href} href={c.href} className="inline-flex items-center gap-2 hover:text-default">
-                <Icon name={n ? 'chevron-right' : 'arrow-left'} size={n ? 'xs' : 'sm'} />
+    <div className={`mx-auto w-full px-4 pt-6 pb-16 sm:px-6 ${wide ? '' : 'max-w-[80rem]'}`}>
+      {crumbs && (
+        <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-body text-muted" aria-label={t('Where it is')}>
+          {crumbs.map((c) => (
+            <span key={c.href} className="inline-flex items-center gap-1.5">
+              <Link href={c.href} className="text-accent hover:underline">
                 {c.name}
               </Link>
-            ))}
-          </nav>
-        )}
-        {head ?? (
-          <header className="mb-7 flex flex-wrap items-end gap-x-6 gap-y-4">
-            <div className="min-w-0 flex-1 basis-80">
-              <h1 className="text-display text-balance text-strong wrap-anywhere">{title}</h1>
-              {lead && <p className="mt-1.5 max-w-3xl text-prose text-muted wrap-anywhere">{lead}</p>}
-            </div>
-            {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
-          </header>
-        )}
-        {children}
-      </div>
+              /
+            </span>
+          ))}
+        </nav>
+      )}
+      {head ?? (
+        <header className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div className="min-w-0 flex-1 basis-80">
+            <h1 className="text-h2 text-strong wrap-anywhere">{title}</h1>
+            {lead && <p className="mt-0.5 max-w-3xl text-body text-muted wrap-anywhere">{lead}</p>}
+          </div>
+          {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+        </header>
+      )}
+      {children}
     </div>
   )
 }
@@ -346,8 +344,8 @@ export function Section({
 }) {
   return (
     <section className={className}>
-      <div className="mb-3 flex min-h-8 items-center gap-2.5">
-        <h2 className="text-title text-strong">{title}</h2>
+      <div className="mb-2 flex min-h-8 items-center gap-2">
+        <h2 className="text-h3 text-strong">{title}</h2>
         {count !== undefined && <span className="text-meta text-muted tabular-nums">{count.toLocaleString(lang)}</span>}
         {action && <div className="ms-auto flex items-center gap-1.5">{action}</div>}
       </div>
@@ -363,11 +361,9 @@ export const Card = ({ children, className = '' }: { children: ReactNode; classN
 export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-4 py-12 text-center">
-      <span className="stage-lit mb-2 grid size-16 place-items-center rounded-card text-accent">
-        <Icon name={icon} size="lg" />
-      </span>
+      <Icon name={icon} size="lg" className="mb-1 text-muted" />
       <h2 className="text-title text-strong">{title}</h2>
-      {children && <div className="flex flex-col items-center gap-4 text-prose text-muted">{children}</div>}
+      {children && <div className="flex flex-col items-center gap-4 text-body text-muted">{children}</div>}
     </div>
   )
 }
@@ -561,19 +557,36 @@ export function Menu({
   )
 }
 
+export const TAB =
+  'inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-body whitespace-nowrap hover:text-strong'
+
+export const Num = ({ n }: { n?: number | string }) =>
+  n ? (
+    <span className="rounded-full bg-selected px-1.5 text-hint text-default tabular-nums">
+      {typeof n === 'number' ? n.toLocaleString(lang) : n}
+    </span>
+  ) : null
+
 /** Tabs that are links, each its own address. */
-export function Tabs({ tabs, at }: { tabs: { id: string; name: string; href: string; count?: number }[]; at: string }) {
+export function Tabs({
+  tabs,
+  at,
+}: {
+  tabs: { id: string; name: string; href: string; count?: number | string; icon?: IconName }[]
+  at: string
+}) {
   return (
-    <nav className="mb-7 flex w-fit max-w-full gap-1 overflow-x-auto rounded-[0.875rem] bg-canvas p-1 inset-ring inset-ring-(--ot-border)">
+    <nav className="mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-default [scrollbar-width:none]">
       {tabs.map((x) => (
         <Link
           key={x.id}
           href={x.href}
           aria-current={x.id === at ? 'page' : undefined}
-          className={`flex min-h-9 items-center gap-2 rounded-control px-3.5 text-body font-medium whitespace-nowrap ${x.id === at ? 'bg-raised text-strong inset-ring inset-ring-(--ot-border)' : 'text-muted hover:text-default'}`}
+          className={`${TAB} ${x.id === at ? 'border-(--ot-accent-text) font-semibold text-strong' : 'border-transparent text-default'}`}
         >
+          {x.icon && <Icon name={x.icon} className="text-muted" />}
           {x.name}
-          {!!x.count && <span className="text-meta text-muted tabular-nums">{x.count.toLocaleString(lang)}</span>}
+          <Num n={x.count} />
         </Link>
       ))}
     </nav>
@@ -607,26 +620,7 @@ export function ProductTabs({ at }: { at: string }) {
       tabs={[
         { id: 'features', name: t('Features'), href: href('features') },
         { id: 'decisions', name: t('Decisions'), href: href('decisions') },
-        { id: 'docs', name: t('Documentation'), href: href('docs') },
         { id: 'tests', name: t('Tests'), href: href('tests') },
-      ]}
-    />
-  )
-}
-
-/** The parts of Team, on each of its pages. */
-export function TeamTabs({ at, left }: { at: string; left?: number }) {
-  const { project } = useHere()
-  const href = (to: string) => `/${project.slug}/${to}`
-  return (
-    <Tabs
-      at={at}
-      tabs={[
-        { id: 'now', name: t('Now'), href: href('team') },
-        { id: '', name: t('Plan'), href: href('pipeline') },
-        { id: 'left', name: t('Unfinished'), href: href('pipeline?stage=left'), count: left },
-        { id: 'shipped', name: t('Shipped'), href: href('pipeline?stage=shipped') },
-        { id: 'dropped', name: t('Dropped'), href: href('pipeline?stage=dropped') },
       ]}
     />
   )
@@ -648,68 +642,13 @@ export function Fold({
 }) {
   return (
     <details id={id} open={open} className="group scroll-mt-4 border-b border-soft last:border-0">
-      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-5 py-2 text-body hover:bg-hover">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-1.5 text-body hover:bg-hover">
         <span className="min-w-0 flex-1 font-medium text-strong wrap-anywhere">{title}</span>
         {aside}
         <Icon name="chevron-right" className="shrink-0 text-muted transition-transform group-open:rotate-90" />
       </summary>
-      <div className="px-5 pt-1 pb-6">{children}</div>
+      <div className="px-4 pt-1 pb-5">{children}</div>
     </details>
-  )
-}
-
-/** A change in one row of a list: its name, and only what sets it apart. */
-export function ChangeRow({
-  change: c,
-  stage = true,
-  lead,
-  children,
-}: {
-  change: Change
-  stage?: boolean
-  lead?: ReactNode
-  children?: ReactNode
-}) {
-  const { project } = useHere()
-  return (
-    <div className="group flex min-h-16 items-center gap-4 border-b border-soft px-5 py-3 last:border-0 hover:bg-hover">
-      {lead}
-      <div className="min-w-0 flex-1">
-        <Link
-          href={`/${project.slug}/changes/${c.ref}`}
-          className="block text-body font-medium text-strong wrap-anywhere"
-        >
-          {c.title}
-        </Link>
-        {c.work ? (
-          <WorkLine change={c} />
-        ) : (
-          <p className="line-clamp-1 text-body text-muted">{inline(c.summary || c.gist)}</p>
-        )}
-      </div>
-      {c.priority !== 'none' && <PriorityMark value={c.priority} />}
-      <span className="hidden shrink-0 items-center gap-2.5 md:flex">
-        {c.waits.length > 0 && (
-          <span
-            className="inline-flex items-center gap-1 text-hint text-warning"
-            data-tip={t('Waits for {refs}', { refs: c.waits.join(', ') })}
-          >
-            <Icon name="clock" size="xs" />
-            {c.waits.length}
-          </span>
-        )}
-        {c.links.slice(-1).map((l) => (
-          <LinkMark key={l.url} link={l} />
-        ))}
-      </span>
-      {c.trial && c.stage === 'shipped' && <span className="text-meta text-warning">{t('To be tried')}</span>}
-      {stage &&
-        (c.left ? <span className="text-meta text-muted">{t('Unfinished')}</span> : <StageMark stage={c.stage} />)}
-      <span className="max-sm:hidden">
-        <Ref>{c.ref}</Ref>
-      </span>
-      {children}
-    </div>
   )
 }
 

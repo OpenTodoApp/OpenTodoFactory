@@ -1,11 +1,14 @@
-// What a requirement means for whoever uses the product: one card for each thing that happens, and what is different
-// from now. The exact words of the spec are there on request.
+// What a requirement means for whoever uses the product: one row for each thing that happens, which opens on when it
+// happens and what is different from now.
 import { useState, type ReactNode } from 'react'
 import type { FeatureDelta, FullChange, Scenario, TestState } from './api'
 import { diff } from './diff'
 import { many, t } from './i18n'
 import { inline, Markdown } from './md'
-import { OP, TEST } from './parts'
+import { Label } from './List'
+import { Num, OP, TestDot } from './parts'
+import { Link } from './router'
+import type { Hue } from './ui/Chip'
 import { Icon } from './ui/Icon'
 
 interface Step {
@@ -85,10 +88,10 @@ function halves(b: Behaviour): { when: string[]; then: string[] } {
 }
 
 type Mark = 'new' | 'changed' | 'gone'
-const MARK: Record<Mark, { name: string; tone: string }> = {
-  new: { name: 'New', tone: 'text-accent' },
-  changed: { name: 'Changes', tone: 'text-info' },
-  gone: { name: 'Goes away', tone: 'text-danger' },
+const MARK: Record<Mark, { name: string; hue: Hue }> = {
+  new: { name: 'New', hue: 'green' },
+  changed: { name: 'Differs', hue: 'blue' },
+  gone: { name: 'Goes away', hue: 'red' },
 }
 
 function Side({ of, was, quiet }: { of: Behaviour; was?: Behaviour; quiet?: boolean }) {
@@ -105,10 +108,10 @@ function Side({ of, was, quiet }: { of: Behaviour; was?: Behaviour; quiet?: bool
           ))}
         </div>
       )}
-      <div className={`grid gap-1 text-prose wrap-anywhere ${quiet ? 'text-muted' : 'text-default'}`}>
+      <div className={`grid gap-1 text-body wrap-anywhere ${quiet ? 'text-muted' : 'text-default'}`}>
         {h.then.map((x, n) => (
           <p key={n} className="flex gap-2.5">
-            <Icon name="arrow-right" className={`mt-1 ${quiet ? 'text-faint' : 'text-accent'}`} />
+            <Icon name="arrow-right" className={`mt-[3px] ${quiet ? 'text-faint' : 'text-accent'}`} />
             <span className="min-w-0">{line(x, old && (old.then[n] ?? ''))}</span>
           </p>
         ))}
@@ -117,49 +120,42 @@ function Side({ of, was, quiet }: { of: Behaviour; was?: Behaviour; quiet?: bool
   )
 }
 
-function BehaviourCard({
-  b,
-  was,
-  mark,
-  state,
-  wide,
-}: {
+interface Shown {
   b: Behaviour
   was?: Behaviour
   mark?: Mark
   state?: TestState
-  wide?: boolean
-}) {
+}
+
+function BehaviourRow({ b, was, mark, state }: Shown) {
   return (
-    <li className={`panel flex flex-col overflow-hidden ${was || wide ? 'md:col-span-2' : 'md:only:col-span-2'}`}>
-      <div className="flex items-start gap-3 px-5 pt-4 pb-3.5">
-        <h4 className={`min-w-0 flex-1 text-title wrap-anywhere ${mark === 'gone' ? 'text-muted' : 'text-strong'}`}>
-          {b.name}
-        </h4>
-        {mark && <span className={`shrink-0 text-meta font-semibold ${MARK[mark].tone}`}>{t(MARK[mark].name)}</span>}
-      </div>
-      {was ? (
-        <div className="grid flex-1 border-t border-soft md:grid-cols-2">
-          <div className="bg-sunken px-5 py-4">
-            <p className="mb-2.5 text-meta font-semibold text-muted">{t('Before')}</p>
-            <Side of={was} quiet />
+    <li className="border-t border-soft first:border-0">
+      <details className="group">
+        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 py-1.5 hover:bg-hover">
+          <Icon name="chevron-right" size="xs" className="text-muted transition-transform group-open:rotate-90" />
+          <span className={`min-w-0 flex-1 text-body wrap-anywhere ${mark === 'gone' ? 'text-muted' : 'text-strong'}`}>
+            {b.name}
+          </span>
+          {!!state && <TestDot state={state} />}
+          {mark && <Label hue={MARK[mark].hue}>{t(MARK[mark].name)}</Label>}
+        </summary>
+        {was ? (
+          <div className="mx-4 mb-4 grid overflow-hidden rounded-card border border-default md:grid-cols-2">
+            <div className="bg-sunken px-4 py-3">
+              <p className="mb-1.5 text-meta font-semibold text-muted">{t('Before')}</p>
+              <Side of={was} quiet />
+            </div>
+            <div className="border-default px-4 py-3 max-md:border-t md:border-s">
+              <p className="mb-1.5 text-meta font-semibold text-strong">{t('After')}</p>
+              <Side of={b} was={was} />
+            </div>
           </div>
-          <div className="border-soft px-5 py-4 max-md:border-t md:border-s">
-            <p className="mb-2.5 text-meta font-semibold text-accent">{t('After')}</p>
-            <Side of={b} was={was} />
+        ) : (
+          <div className="px-4 pb-4 ps-10">
+            <Side of={b} quiet={mark === 'gone'} />
           </div>
-        </div>
-      ) : (
-        <div className="flex-1 border-t border-soft bg-sunken px-5 py-4">
-          <Side of={b} quiet={mark === 'gone'} />
-        </div>
-      )}
-      {!!state && (
-        <p className="flex items-center gap-2 border-t border-soft px-5 py-2.5 text-meta text-muted">
-          <span aria-hidden="true" className={`size-2 rounded-full ${TEST[state].dot}`} />
-          {t(TEST[state].name)}
-        </p>
-      )}
+        )}
+      </details>
     </li>
   )
 }
@@ -171,38 +167,25 @@ function More({ name, children }: { name: string; children: ReactNode }) {
       <button
         type="button"
         aria-expanded={on}
-        className="inline-flex min-h-9 items-center gap-2 text-body text-muted hover:text-default"
+        className="inline-flex min-h-8 items-center gap-2 text-body text-muted hover:text-default"
         onClick={() => setOn(!on)}
       >
         <Icon name="chevron-right" size="xs" className={`transition-transform ${on ? 'rotate-90' : ''}`} />
         {name}
       </button>
-      {on && <div className="mt-2 mb-4">{children}</div>}
+      {on && <div className="mt-1 mb-2">{children}</div>}
     </div>
   )
 }
 
-const FEW = 4
-
-function Few({ children }: { children: ReactNode[] }) {
-  const [all, setAll] = useState(false)
-  if (!children.length) return null
-  const cut = children.length > FEW + 1 && !all
-  return (
-    <>
-      <ul className="grid gap-4 md:grid-cols-2">{cut ? children.slice(0, FEW) : children}</ul>
-      {cut && (
-        <button
-          type="button"
-          className="ui-btn ui-btn--secondary ui-btn--sm justify-self-start"
-          onClick={() => setAll(true)}
-        >
-          {t('Show all {n}', { n: children.length })}
-        </button>
-      )}
-    </>
+const List = ({ of }: { of: Shown[] }) =>
+  of.length > 0 && (
+    <ul className="rounded-card border border-default">
+      {of.map((x) => (
+        <BehaviourRow key={x.b.name + x.mark} {...x} />
+      ))}
+    </ul>
   )
-}
 
 /** A requirement as it is built, by what happens. */
 export function Behaviours({ text, scenarios }: { text: string; scenarios: Scenario[] }) {
@@ -210,12 +193,8 @@ export function Behaviours({ text, scenarios }: { text: string; scenarios: Scena
   const [first, ...others] = sentences(rules)
   return (
     <div className="grid grid-cols-1 gap-4">
-      <p className="max-w-3xl text-prose text-default wrap-anywhere">{inline(first ?? '', true)}</p>
-      <Few>
-        {behaviours.map((b, n) => (
-          <BehaviourCard key={n} b={b} state={scenarios.find((s) => s.name === b.name)?.state} />
-        ))}
-      </Few>
+      <p className="max-w-3xl text-body text-default wrap-anywhere">{inline(first ?? '', true)}</p>
+      <List of={behaviours.map((b) => ({ b, state: scenarios.find((s) => s.name === b.name)?.state }))} />
       {others.length > 0 && (
         <More name={many('One more rule|{n} more rules', others.length)}>
           <Rules all={others.map((s) => ({ text: s }))} />
@@ -283,102 +262,89 @@ function compare(d: FeatureDelta) {
   }
 }
 
-/** The first things someone would notice, small, for where a change has no picture. */
-export function Glimpse({ c }: { c: FullChange }) {
-  const all = c.requirements.flatMap((d) => {
-    const x = compare(d)
-    return [...x.fresh, ...x.changed.map((y) => y.b)]
-  })
-  if (!all.length) return null
+/** What is different once it is out, the new and the altered first. */
+function noticed(d: FeatureDelta): Shown[] {
+  const { old, changed, fresh, gone } = compare(d)
+  const state = (name: string) => d.scenarios.find((s) => s.name === name)?.state
+  return [
+    ...fresh.map((b) => ({ b, mark: 'new' as const, state: state(b.name) })),
+    ...changed.map(({ b, was }) => ({ b, was, mark: 'changed' as const, state: state(b.name) })),
+    ...(old ? gone.map((b) => ({ b, mark: 'gone' as const })) : []),
+  ]
+}
+
+const FEW = 5
+
+/** What people will notice of a change, by name; each opens on the rest. */
+export function Noticed({ c, all }: { c: FullChange; all: string }) {
+  const some = c.requirements.flatMap(noticed)
+  if (!some.length) return null
   return (
-    <ul className="grid w-full max-w-md gap-3">
-      {all.slice(0, 2).map((b, n) => {
-        const h = halves(b)
-        return (
-          <li key={n} className="panel bg-(--ot-sheet) px-4 py-3.5">
-            <p className="line-clamp-2 text-body text-muted">{inline(h.when[0] ?? b.name, true)}</p>
-            <p className="mt-1.5 flex gap-2.5 text-body font-medium text-strong">
-              <Icon name="arrow-right" className="mt-0.5 text-accent" />
-              <span className="line-clamp-3 min-w-0">{inline(h.then[0] ?? '', true)}</span>
-            </p>
+    <section className="panel overflow-hidden">
+      <header className="panel-head">
+        <h2 className="font-semibold text-strong">
+          {c.stage === 'shipped' ? t('What people notice') : t('What people will notice')}
+        </h2>
+        <Num n={some.length} />
+      </header>
+      <ul>
+        {some.slice(0, FEW).map((x, n) => (
+          <BehaviourRow key={n} {...x} />
+        ))}
+        {some.length > FEW && (
+          <li className="border-t border-soft px-4 py-2 text-meta">
+            <Link href={all} className="text-accent hover:underline">
+              {t('Show all {n}', { n: some.length })}
+            </Link>
           </li>
-        )
-      })}
-      {all.length > 2 && (
-        <li className="text-center text-meta text-muted">
-          {many('and one more behaviour|and {n} more behaviours', all.length - 2)}
-        </li>
-      )}
-    </ul>
+        )}
+      </ul>
+    </section>
   )
 }
 
 /** What a change does to one requirement. */
-export function DeltaView({ d, feature, title = true }: { d: FeatureDelta; feature?: ReactNode; title?: boolean }) {
-  const { now, old, changed, fresh, kept, gone } = compare(d)
+export function DeltaView({ d, feature }: { d: FeatureDelta; feature: ReactNode }) {
+  const { now, old, kept } = compare(d)
   const state = (name: string) => d.scenarios.find((s) => s.name === name)?.state
   const rules = old ? changedRules(old.rules, now.rules) : []
   const lead = sentences(now.rules)
-  // The last of an odd number takes the whole row, so that no hole is left beside it.
-  const small = fresh.length + gone.length
-  const alone = (n: number) => small % 2 === 1 && n === small - 1 && small + changed.length <= FEW + 1
   return (
-    <section className="grid grid-cols-1 gap-4">
-      {title && (
-        <header>
-          <p className="flex items-center gap-2 text-meta text-muted">
-            <span data-hue={OP[d.op].hue} className="font-semibold text-hue">
-              {t(OP[d.op].name)}
-            </span>
-            {feature}
-          </p>
-          <h3 className="mt-0.5 text-title text-strong wrap-anywhere">
-            {d.name}
-            {d.newName && ` → ${d.newName}`}
-          </h3>
-        </header>
-      )}
-      {d.op === 'remove' && d.text && <Markdown small>{d.text}</Markdown>}
-      {d.op === 'add' && lead[0] && (
-        <p className="max-w-3xl text-prose text-default wrap-anywhere">{inline(lead[0], true)}</p>
-      )}
-      {(d.op === 'add' || d.op === 'modify') && (
-        <>
-          <Few>
-            {[
-              ...changed.map(({ b, was }) => (
-                <BehaviourCard key={b.name} b={b} was={was} mark="changed" state={state(b.name)} />
-              )),
-              ...fresh.map((b, n) => (
-                <BehaviourCard
-                  key={b.name}
-                  b={b}
-                  mark={old ? 'new' : undefined}
-                  state={state(b.name)}
-                  wide={alone(n)}
-                />
-              )),
-              ...gone.map((b, n) => <BehaviourCard key={b.name} b={b} mark="gone" wide={alone(fresh.length + n)} />),
-            ]}
-          </Few>
-          <div className="grid">
-            {rules.length > 0 && (
-              <More name={many('One rule changes|{n} rules change', rules.length)}>
-                <Rules all={rules} />
+    <section className="panel overflow-hidden">
+      <header className="panel-head">
+        <Label hue={OP[d.op].hue}>{t(OP[d.op].name)}</Label>
+        <h3 className="min-w-0 font-semibold text-strong wrap-anywhere">
+          {d.name}
+          {d.newName && ` → ${d.newName}`}
+        </h3>
+        <span className="ms-auto">{feature}</span>
+      </header>
+      <div className="grid grid-cols-1 gap-3 p-4 empty:hidden">
+        {d.op === 'remove' && d.text && <Markdown small>{d.text}</Markdown>}
+        {d.op === 'add' && lead[0] && (
+          <p className="max-w-3xl text-body text-default wrap-anywhere">{inline(lead[0], true)}</p>
+        )}
+        {(d.op === 'add' || d.op === 'modify') && (
+          <>
+            <List of={noticed(d)} />
+            <div>
+              {rules.length > 0 && (
+                <More name={many('One rule changes|{n} rules change', rules.length)}>
+                  <Rules all={rules} />
+                </More>
+              )}
+              {kept.length > 0 && (
+                <More name={many('One behaviour stays as it is|{n} behaviours stay as they are', kept.length)}>
+                  <List of={kept.map((b) => ({ b, state: state(b.name) }))} />
+                </More>
+              )}
+              <More name={t('The exact words')}>
+                <Markdown small>{d.text ?? ''}</Markdown>
               </More>
-            )}
-            {kept.length > 0 && (
-              <More name={many('One behaviour stays as it is|{n} behaviours stay as they are', kept.length)}>
-                <ul className="grid gap-4 md:grid-cols-2">
-                  {kept.map((b) => (
-                    <BehaviourCard key={b.name} b={b} state={state(b.name)} />
-                  ))}
-                </ul>
-              </More>
-            )}
-          </div>
-        </>
-      )}
+            </div>
+          </>
+        )}
+      </div>
     </section>
   )
 }

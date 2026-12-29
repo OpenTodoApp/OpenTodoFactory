@@ -34,13 +34,16 @@ export function Palette({ onClose }: { onClose: () => void }) {
   }, [query, project.slug])
   const pages = (
     [
-      ['Today', ''],
+      ['Home', ''],
+      ['Changes', '/pipeline'],
       ['Ideas', '/inbox'],
-      ['Work', '/pipeline'],
       ['Findings', '/findings'],
-      ['Product', '/features'],
+      ['Feedback', '/feedback'],
+      ['Agents', '/team'],
+      ['Features', '/features'],
+      ['Decisions', '/decisions'],
       ['Tests', '/tests'],
-      ['Documentation', '/docs'],
+      ['Docs', '/docs'],
       ['Activity', '/activity'],
       ['Settings', '/settings'],
     ] as const

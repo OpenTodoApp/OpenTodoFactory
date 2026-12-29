@@ -32,15 +32,15 @@ export default function ActivityPage() {
   }
   return (
     <Page title={t('Activity')}>
-      <div className="grid grid-cols-1 gap-10">
+      <div className="grid grid-cols-1 gap-6">
         {days.map((d) => (
           <section key={d}>
-            <h2 className="mb-3 text-title text-strong first-letter:uppercase">{d}</h2>
+            <h2 className="mb-2 text-h3 text-strong first-letter:uppercase">{d}</h2>
             <div className="panel overflow-hidden py-1.5">
               {all
                 .filter((e) => day(e) === d)
                 .map((e) => (
-                  <Link key={e.id} href={to(e)} className="block px-5 hover:bg-hover">
+                  <Link key={e.id} href={to(e)} className="block px-4 hover:bg-hover">
                     <EventLine e={e.note === 'doc' ? { ...e, note: '' } : e} whole />
                   </Link>
                 ))}

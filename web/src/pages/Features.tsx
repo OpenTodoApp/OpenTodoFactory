@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ask, useData, type Feature } from '../api'
 import { many, t } from '../i18n'
+import { Box, Label } from '../List'
 import { inline } from '../md'
 import { Dialog, Empty, Menu, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
 import { go, Link, usePlace } from '../router'
@@ -55,8 +56,8 @@ export default function FeaturesPage() {
     run(() => ask('POST', `/projects/${project.slug}/arrange`, { [to]: slugs }))
   return (
     <Page
-      title={area === null ? t('Product') : name(area)}
-      crumbs={area === null ? undefined : [{ name: t('Product'), href: base }]}
+      title={area === null ? t('Features') : name(area)}
+      crumbs={area === null ? undefined : [{ name: t('Features'), href: base }]}
       actions={
         <>
           <input
@@ -93,7 +94,7 @@ export default function FeaturesPage() {
         </Empty>
       )}
       {edit && area === null && !words && loose > 12 && (
-        <div className="panel mb-7 flex flex-wrap items-center gap-4 px-5 py-4 text-prose">
+        <div className="panel mb-4 flex flex-wrap items-center gap-4 px-4 py-2.5 text-body">
           <span className="min-w-48 flex-1">
             {many('{n} feature is in no area|{n} features are in no area', loose)}
           </span>
@@ -118,37 +119,54 @@ export default function FeaturesPage() {
         </div>
       )}
       {!list && (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Box title={t('Areas')} count={areas.length}>
           {areas.map((a) => {
             const of = data!.filter((f) => f.area === a)
+            const n = of.filter((f) => f.state !== 'built').length
             return (
-              <li key={a}>
-                <Link href={`${base}?area=${encodeURIComponent(a)}`} className="panel flex h-full flex-col gap-1.5 p-6">
-                  <span className="flex items-baseline gap-3">
-                    <span className="min-w-0 flex-1 truncate text-title text-strong">{name(a)}</span>
-                    <span className="text-body text-muted tabular-nums">{of.length}</span>
+              <li key={a} className="border-t border-soft first:border-0">
+                <Link
+                  href={`${base}?area=${encodeURIComponent(a)}`}
+                  className="flex items-start gap-2.5 px-4 py-2 hover:bg-hover"
+                >
+                  <Icon name="folder" className="mt-[3px] text-muted" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-body font-semibold text-strong">{name(a)}</span>
+                    <span className="line-clamp-1 text-meta text-muted">{of.map((f) => f.title).join(', ')}</span>
                   </span>
-                  <span className="line-clamp-2 text-prose text-muted">{of.map((f) => f.title).join(', ')}</span>
-                  <Moving of={of} />
+                  <span className="shrink-0 pt-px text-end text-meta text-muted tabular-nums">
+                    {many('One feature|{n} features', of.length)}
+                    {n > 0 && <span className="block">{many('One is changing|{n} are changing', n)}</span>}
+                  </span>
                 </Link>
               </li>
             )
           })}
-        </ul>
+        </Box>
       )}
-      {list && (
-        <ul className={shown?.length ? 'panel overflow-hidden' : ''}>
-          {shown?.map((f) => (
+      {list && !!shown?.length && (
+        <Box title={t('Features')} count={shown.length}>
+          {shown.map((f) => (
             <li
               key={f.slug}
-              className="flex min-h-16 items-center gap-4 border-b border-soft px-5 last:border-0 hover:bg-hover"
+              className="flex items-start gap-2.5 border-t border-soft px-4 py-2 first:border-0 hover:bg-hover"
             >
-              <Link href={`${base}/${f.slug}`} className="min-w-0 flex-1 py-3">
-                <span className="block text-body font-medium text-strong">{f.title}</span>
-                <span className="line-clamp-1 text-body text-muted">{inline(f.purpose)}</span>
-              </Link>
-              {f.tests.failing ? <TestsOf tests={f.tests} /> : null}
-              {f.state !== 'built' && <span className="text-meta text-muted">{t(FEATURE[f.state].name)}</span>}
+              <Icon name="layers" className="mt-[3px] text-muted" />
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-x-1.5">
+                  <Link
+                    href={`${base}/${f.slug}`}
+                    className="text-body font-semibold text-strong wrap-anywhere hover:text-accent"
+                  >
+                    {f.title}
+                  </Link>
+                  {f.state !== 'built' && <Label hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Label>}
+                </p>
+                <p className="line-clamp-1 text-meta text-muted">{inline(f.purpose)}</p>
+              </div>
+              <span className="pt-px">
+                <TestsOf tests={f.tests} />
+              </span>
               {edit && all.length > 0 && (
                 <Menu
                   label={t('Area')}
@@ -159,7 +177,7 @@ export default function FeaturesPage() {
               )}
             </li>
           ))}
-        </ul>
+        </Box>
       )}
       {adding && <NewFeature areas={all} at={area ?? ''} onClose={() => setAdding(false)} />}
       {renaming !== undefined && (
@@ -188,17 +206,6 @@ export default function FeaturesPage() {
       )}
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
-  )
-}
-
-/** How many features of an area are on the move. */
-function Moving({ of }: { of: Feature[] }) {
-  const n = of.filter((f) => f.state !== 'built').length
-  return (
-    <span className="mt-auto flex items-center gap-2 pt-3 text-body text-muted">
-      <span aria-hidden="true" className={`size-2 rounded-full ${n ? 'bg-accent' : 'bg-stat-rest'}`} />
-      {n ? many('One is changing|{n} are changing', n) : t('All built')}
-    </span>
   )
 }
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ask, useData, type Feature } from './api'
 import { t } from './i18n'
 import { Dialog, run, TextArea, useHere } from './parts'
+import { go } from './router'
 import { Button } from './ui/Button'
 import { SegmentedControl } from './ui/SegmentedControl'
 import { Select } from './ui/Select'
@@ -12,11 +13,14 @@ export function AddInput({
   feature = '',
   change,
   kind: first,
+  open,
 }: {
   onClose: () => void
   feature?: string
   change?: string
   kind?: 'idea' | 'feedback'
+  /** Goes to its page once it is kept, to take it on from there. */
+  open?: boolean
 }) {
   const { project } = useHere()
   const { data: features } = useData<Feature[]>(`/projects/${project.slug}/features`)
@@ -28,23 +32,25 @@ export function AddInput({
     setBusy(true)
     const got = await run(
       () =>
-        ask('POST', `/projects/${project.slug}/inputs`, {
+        ask<{ ref: string }>('POST', `/projects/${project.slug}/inputs`, {
           kind,
           feature: about,
           text: change ? `${text}\n\n(${change})` : text,
         }),
-      t('It is in the inbox.'),
+      open ? undefined : t('It is kept.'),
     )
     setBusy(false)
-    if (got) onClose()
+    if (!got) return
+    onClose()
+    if (open) go(`/${project.slug}/inbox/${got.ref}`)
   }
   return (
     <Dialog
-      title={feature || first ? t('Give feedback') : t('Add an idea')}
+      title={feature || first ? t('Give feedback') : t('New idea')}
       onClose={onClose}
       footer={
         <Button variant="primary" disabled={!text.trim() || busy} onClick={save}>
-          {t('Put it in the inbox')}
+          {t('Add')}
         </Button>
       }
     >

@@ -31,7 +31,6 @@ export default function FindingsPage() {
   return (
     <Page
       title={t('Ideas')}
-      lead={t('What an agent noticed while looking the project over: contradictions, duplicates, gaps, chances.')}
       actions={
         edit && (
           <Button
@@ -61,72 +60,80 @@ export default function FindingsPage() {
           {!closed && t('Contradictions, duplicates and gaps show up here.')}
         </Empty>
       )}
-      {(Object.keys(FINDING) as Finding['kind'][]).map((k) => {
-        const some = all.filter((f) => f.kind === k)
-        return some.length ? (
-          <div key={k} className="panel mb-4 overflow-hidden">
-            <Fold
-              open={k === kind || some.length === all.length || some.some((f) => f.ref === at)}
-              title={t(FINDING[k].name)}
-              aside={<span className="text-meta text-muted tabular-nums">{some.length}</span>}
-            >
-              <ul className="-mx-5 border-t border-soft">
-                {some.map((f) => (
-                  <li key={f.ref}>
-                    <details open={f.ref === at} data-hue={FINDING[f.kind].hue} className="group border-b border-soft">
-                      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-2.5 px-5 py-2 hover:bg-hover">
-                        <span className="min-w-0 flex-1 text-body font-medium text-strong wrap-anywhere">
-                          {f.title}
-                        </span>
-                        {f.severity !== 'medium' && <Chip hue={SEVERITY[f.severity]}>{t(SEVERITIES[f.severity])}</Chip>}
-                        <Icon name="chevron-down" className="text-muted transition-transform group-open:rotate-180" />
-                      </summary>
-                      <div className="grid grid-cols-1 gap-4 px-5 pt-1 pb-6">
-                        <Markdown small>{f.detail}</Markdown>
-                        {f.outcome && <p className="text-body text-muted">{f.outcome}</p>}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-muted">
-                          <Who name={f.by} kind={f.byKind} />
-                          <Ago at={f.created} />
-                          {f.refs.map((r) => (
-                            <Link
-                              key={r}
-                              href={`/${project.slug}/${r.startsWith(project.key + '-') ? 'changes' : 'features'}/${r.split('#')[0]}`}
-                              className="text-accent hover:underline"
-                            >
-                              {r}
-                            </Link>
-                          ))}
-                          {edit &&
-                            (f.state === 'open' ? (
-                              <Button size="sm" className="ms-auto" onClick={() => setSettling(f)}>
-                                {t('Settle')}
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                className="ms-auto"
-                                onClick={() =>
-                                  run(() =>
-                                    ask('PUT', `/projects/${project.slug}/findings/${f.ref}`, {
-                                      state: 'open',
-                                      outcome: '',
-                                    }),
-                                  )
-                                }
+      <div className={all.length ? 'panel overflow-hidden' : ''}>
+        {(Object.keys(FINDING) as Finding['kind'][]).map((k) => {
+          const some = all.filter((f) => f.kind === k)
+          return some.length ? (
+            <div key={k} className="border-t border-soft first:border-0">
+              <Fold
+                open={k === kind || some.length === all.length || some.some((f) => f.ref === at)}
+                title={t(FINDING[k].name)}
+                aside={<span className="text-meta text-muted tabular-nums">{some.length}</span>}
+              >
+                <ul className="-mx-4 -mb-5 border-t border-soft">
+                  {some.map((f) => (
+                    <li key={f.ref}>
+                      <details
+                        open={f.ref === at}
+                        data-hue={FINDING[f.kind].hue}
+                        className="group border-t border-soft first:border-0"
+                      >
+                        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 py-2 hover:bg-hover">
+                          <span className="min-w-0 flex-1 text-body font-medium text-strong wrap-anywhere">
+                            {f.title}
+                          </span>
+                          {f.severity !== 'medium' && (
+                            <Chip hue={SEVERITY[f.severity]}>{t(SEVERITIES[f.severity])}</Chip>
+                          )}
+                          <Icon name="chevron-down" className="text-muted transition-transform group-open:rotate-180" />
+                        </summary>
+                        <div className="grid grid-cols-1 gap-3 px-4 pt-1 pb-5">
+                          <Markdown small>{f.detail}</Markdown>
+                          {f.outcome && <p className="text-body text-muted">{f.outcome}</p>}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-meta text-muted">
+                            <Who name={f.by} kind={f.byKind} />
+                            <Ago at={f.created} />
+                            {f.refs.map((r) => (
+                              <Link
+                                key={r}
+                                href={`/${project.slug}/${r.startsWith(project.key + '-') ? 'changes' : 'features'}/${r.split('#')[0]}`}
+                                className="text-accent hover:underline"
                               >
-                                {t('Open it again')}
-                              </Button>
+                                {r}
+                              </Link>
                             ))}
+                            {edit &&
+                              (f.state === 'open' ? (
+                                <Button size="sm" className="ms-auto" onClick={() => setSettling(f)}>
+                                  {t('Settle')}
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  className="ms-auto"
+                                  onClick={() =>
+                                    run(() =>
+                                      ask('PUT', `/projects/${project.slug}/findings/${f.ref}`, {
+                                        state: 'open',
+                                        outcome: '',
+                                      }),
+                                    )
+                                  }
+                                >
+                                  {t('Open it again')}
+                                </Button>
+                              ))}
+                          </div>
                         </div>
-                      </div>
-                    </details>
-                  </li>
-                ))}
-              </ul>
-            </Fold>
-          </div>
-        ) : null
-      })}
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              </Fold>
+            </div>
+          ) : null
+        })}
+      </div>
       {data && (
         <Link
           href={`/${project.slug}/findings${closed ? '' : '?state=closed'}`}

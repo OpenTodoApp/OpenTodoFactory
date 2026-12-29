@@ -1,100 +1,125 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AddInput } from '../AddInput'
-import { ask, useData, type FeatureDelta, type FullChange, type Image, type Priority, type Stage } from '../api'
-import { DeltaView } from '../Behaviour'
-import { AgentCard } from '../Cards'
+import {
+  ask,
+  useData,
+  type Change,
+  type FeatureDelta,
+  type FullChange,
+  type Image,
+  type Priority,
+  type Stage,
+} from '../api'
+import { DeltaView, Noticed } from '../Behaviour'
 import { ChangeEditor } from '../ChangeEditor'
 import { Answers, Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { HandOff } from '../HandOff'
-import { ago, many, t } from '../i18n'
+import { t, when } from '../i18n'
+import {
+  AtWork,
+  Comment,
+  Head,
+  Label,
+  Sheet,
+  StageIcon,
+  Standing,
+  State,
+  Talk,
+  useAreas,
+  Verdict,
+  type Check,
+} from '../List'
 import { inline, Markdown } from '../md'
 import {
   Ago,
   Confirm,
   copy,
   Dialog,
-  Fold,
+  Empty,
   LinkMark,
   Menu,
-  OP,
   Page,
   PRIORITIES,
   PRIORITY,
   PriorityMark,
-  Progress,
-  Ref,
   run,
   STAGE,
-  StageMark,
+  Tabs,
   TextArea,
   useHere,
   Waiting,
+  Who,
 } from '../parts'
-import { go, Link } from '../router'
-import { Said, TraceView } from '../Trace'
+import { plain } from '../plain'
+import { go, Link, usePlace } from '../router'
+import { History, TraceView } from '../Trace'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
-/** One change: what people get, what to do about it now, how it behaves; and the rest for whoever wants it. */
+/** One change, as a pull request is read: what it is, what speaks for it, what to do now; the rest in tabs. */
 export default function ChangePage({ name }: { name: string }) {
   const { project, edit } = useHere()
+  const { query } = usePlace()
+  const tab = query.get('tab') ?? ''
   const base = `/projects/${project.slug}`
   const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
-  const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'feedback'>()
+  const { data: active } = useData<Change[]>(base + '/changes')
+  const areas = useAreas()
+  const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'release'>()
   const make = useMake()
   const [trying, setTrying] = useState<string>()
   useEffect(() => {
     // A number may be an idea or feedback instead.
     if (error?.status === 404 && name.startsWith(project.key + '-')) go(`/${project.slug}/inbox/${name}`, true)
   }, [error, name, project])
-  const crumbs = [
-    { name: t('Today'), href: `/${project.slug}` },
-    { name: t('Plan'), href: `/${project.slug}/pipeline` },
-  ]
   if (!c)
     return (
-      <Page title={name} crumbs={crumbs}>
+      <Page title={name} head={<></>}>
         <Waiting error={error} />
       </Page>
     )
+  const here = `/${project.slug}/changes/${c.ref}`
   const move = (stage: Stage, said?: string) => run(() => ask('POST', base + '/move', { refs: [c.ref], stage }), said)
   const put = (body: object) => run(() => ask('PUT', `${base}/changes/${c.ref}`, body))
   const done = c.stage === 'shipped' || c.stage === 'dropped'
-  const [why, ...more] = c.why.split(/^### (?:What changes\n)?/m)
+  const why = c.why.replace(/^### What changes\n/m, '')
   const asked = c.decisions.filter((d) => d.state === 'open' || d.state === 'heard')
   const decided = c.decisions.filter((d) => d.state === 'decided')
-  const before = c.images.findLast((i) => i.kind === 'before')
-  const after = c.images.findLast((i) => i.kind === 'after')
-  const others = c.images.filter((i) => i !== before && i !== after)
-  const pr = c.links.findLast((l) => l.kind === 'pr' && l.state === 'open')
-  const hand = (
-    <Button size="lg" variant="primary" onClick={() => setOpen('hand')}>
-      <Icon name="play" />
-      {t('Hand to an agent')}
-    </Button>
-  )
-  const isOut = (
-    <Button
-      size="lg"
-      variant={pr ? 'secondary' : 'primary'}
-      onClick={() => move('shipped', t('Released. What it does is part of the features.'))}
-    >
-      <Icon name="rocket" />
-      {t('It is out')}
-    </Button>
-  )
+  const stage = c.left
+    ? { name: t('Unfinished'), icon: 'circle-dashed' as const, hue: 'yellow' as const }
+    : STAGE[c.stage]
+  const to = (ref: string) => `/${project.slug}/changes/${ref}`
+  const none = <span className="text-muted">{t('None')}</span>
+  const tabs = [
+    { id: '', name: t('Overview'), href: here, icon: 'message-square' as const },
+    {
+      id: 'requirements',
+      name: t('Requirements'),
+      href: here + '?tab=requirements',
+      count: c.requirements.length,
+      icon: 'layers' as const,
+    },
+    {
+      id: 'tasks',
+      name: t('Tasks'),
+      href: here + '?tab=tasks',
+      count: c.tasks ? `${c.done}/${c.tasks}` : undefined,
+      icon: 'list-checks' as const,
+    },
+    ...(c.design.trim()
+      ? [{ id: 'design', name: t('How it is built'), href: here + '?tab=design', icon: 'file-text' as const }]
+      : []),
+    { id: 'way', name: t('Its whole way'), href: here + '?tab=way', icon: 'history' as const },
+  ]
   return (
     <Page
-      narrow
       title={c.title}
-      crumbs={crumbs}
       head={
-        <header className="mb-7">
-          <div className="flex flex-wrap items-start gap-4">
-            <h1 className="min-w-0 flex-1 basis-80 text-[2rem] leading-[1.1] font-[650] tracking-[-0.032em] text-balance text-strong wrap-anywhere sm:text-[2.625rem]">
-              {c.title}
-            </h1>
-            <div className="flex items-center gap-2 pt-1.5">
+        <Head
+          title={c.title}
+          number={c.ref}
+          state={<State name={t(stage.name)} icon={stage.icon} hue={stage.hue} />}
+          actions={
+            <>
               {edit && !done && <Button onClick={() => setOpen('edit')}>{t('Edit')}</Button>}
               <Menu
                 label={t('More')}
@@ -109,7 +134,11 @@ export default function ChangePage({ name }: { name: string }) {
                     ? [
                         ...(['next', 'backlog', 'building', 'review', 'release', 'shipped', 'dropped'] as Stage[])
                           .filter((s) => s !== c.stage && c.stage !== 'shipped')
-                          .map((s) => ({ name: t(STAGE[s].name), icon: STAGE[s].icon, do: () => void move(s) })),
+                          .map((s) => ({
+                            name: t('To “{stage}”', { stage: t(STAGE[s].name) }),
+                            icon: STAGE[s].icon,
+                            do: () => (s === 'shipped' ? setOpen('release') : void move(s)),
+                          })),
                         { name: t('Have it tried'), icon: 'eye' as const, do: () => setTrying(c.trial) },
                         c.stage !== 'shipped' && {
                           name: t('Delete'),
@@ -123,266 +152,190 @@ export default function ChangePage({ name }: { name: string }) {
               >
                 <Icon name="ellipsis" />
               </Menu>
-            </div>
-          </div>
-          {(c.summary || c.gist) && (
-            <p className="mt-3.5 max-w-3xl text-[1.1875rem] leading-[1.55] text-default wrap-anywhere">
-              {inline(c.summary || c.gist, true)}
-            </p>
-          )}
-          <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-body text-muted">
-            {c.left ? (
-              <span className="font-medium text-warning">{t('Unfinished')}</span>
-            ) : (
-              <StageMark stage={c.stage} />
+            </>
+          }
+        >
+          <span>
+            <span className="font-medium text-default">{c.by}</span> {t('proposed it')} <Ago at={c.created} />
+            {(c.work || c.waits.length > 0 || c.stage === 'shipped') && (
+              <>
+                {', '}
+                <Standing of={c} />
+              </>
             )}
-            {edit && !done ? (
-              <Menu
-                label={t('Priority')}
-                className="inline-flex items-center gap-2 hover:text-default"
-                items={PRIORITIES.map((p: Priority) => ({
-                  name: t(PRIORITY[p].name),
-                  on: p === c.priority,
-                  do: () => void put({ priority: p }),
-                }))}
-              >
-                <PriorityMark value={c.priority} />
-                {t(PRIORITY[c.priority].name)}
-              </Menu>
-            ) : null}
-            {c.features.slice(0, 4).map((f) => (
-              <Link key={f} href={`/${project.slug}/features/${f}`} className="hover:text-default hover:underline">
-                {f}
-              </Link>
-            ))}
-            {c.links.map((l) => (
-              <LinkMark key={l.url} link={l} />
-            ))}
-            <span className="inline-flex items-center gap-2">
-              <Ref>{c.ref}</Ref>
-              <Ago at={c.shipped || c.updated} />
-            </span>
-          </p>
-        </header>
+          </span>
+        </Head>
       }
     >
-      <div className="grid grid-cols-1 gap-12">
-        <div className="grid grid-cols-1 gap-5">
-          {(before || after) && (
-            <div className={`relative grid gap-5 ${before && after ? 'md:grid-cols-2' : ''}`}>
-              {before && <Look i={before} name={after ? t('Before') : ''} />}
-              {before && after && (
-                <span className="panel absolute top-1/2 left-1/2 z-raised grid size-11 -translate-1/2 place-items-center rounded-full bg-raised text-accent max-md:hidden">
-                  <Icon name="arrow-right" />
-                </span>
-              )}
-              {after && <Look i={after} name={before ? t('After') : ''} lit />}
-            </div>
-          )}
-          {c.stage === 'proposed' && (
-            <Ask title={t('Shall the team build it?')} said={<Advice of={c} />}>
-              {edit && <Answers turn={make.proposed(c)} />}
-            </Ask>
-          )}
-          {(c.stage === 'next' || c.stage === 'backlog') && (
-            <Ask
-              title={c.waits.length ? t('It waits for something else') : t('It is ready to be built')}
-              said={
-                c.waits.length ? (
-                  <span>
-                    {t('These have to go out first:')}{' '}
-                    {c.waits.map((r) => (
-                      <Link key={r} href={`/${project.slug}/changes/${r}`} className="me-2 text-accent hover:underline">
-                        {r}
-                      </Link>
-                    ))}
+      <Tabs at={tab} tabs={tabs} />
+      {tab === 'requirements' ? (
+        <div className="grid max-w-5xl grid-cols-1 gap-4">
+          {c.requirements.map((d, n) => (
+            <DeltaView key={n} d={d} feature={<Of d={d} />} />
+          ))}
+          {!c.requirements.length && <Empty icon="layers" title={t('It changes no requirement')} />}
+        </div>
+      ) : tab === 'tasks' ? (
+        c.taskList.trim() ? (
+          <div className="panel max-w-5xl p-5">
+            <Markdown
+              small
+              onTick={
+                edit && !done
+                  ? (line) =>
+                      void put({
+                        tasks: c.taskList.replace(
+                          line,
+                          line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
+                        ),
+                      })
+                  : undefined
+              }
+            >
+              {c.taskList}
+            </Markdown>
+          </div>
+        ) : (
+          <Empty icon="list-checks" title={t('No task is written down')} />
+        )
+      ) : tab === 'design' ? (
+        <div className="panel max-w-5xl p-5">
+          <Markdown>{c.design}</Markdown>
+        </div>
+      ) : tab === 'way' ? (
+        <TraceView of={c.ref} one />
+      ) : (
+        <Sheet
+          facts={[
+            [
+              t('On it'),
+              c.work ? <Who name={c.work.who} kind="agent" /> : <span className="text-muted">{t('Nobody')}</span>,
+            ],
+            [
+              t('Priority'),
+              edit && !done ? (
+                <Menu
+                  label={t('Priority')}
+                  className="inline-flex items-center gap-2 rounded-chip hover:text-accent"
+                  items={PRIORITIES.map((p: Priority) => ({
+                    name: t(PRIORITY[p].name),
+                    on: p === c.priority,
+                    do: () => void put({ priority: p }),
+                  }))}
+                >
+                  {c.priority !== 'none' && <PriorityMark value={c.priority} />}
+                  {t(PRIORITY[c.priority].name)}
+                  <Icon name="chevron-down" size="xs" className="text-muted" />
+                </Menu>
+              ) : (
+                t(PRIORITY[c.priority].name)
+              ),
+            ],
+            [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
+            [
+              t('Features'),
+              c.features.length
+                ? c.features.map((f) => (
+                    <Link key={f} href={`/${project.slug}/features/${f}`} className="text-accent hover:underline">
+                      {f}
+                    </Link>
+                  ))
+                : none,
+            ],
+            c.said.length > 0 && [
+              t('Came from'),
+              c.said.map((i) => (
+                <Link key={i.ref} href={`/${project.slug}/inbox/${i.ref}`} className="group w-full">
+                  <span className="line-clamp-2 text-accent group-hover:underline">{plain(i.text).title}</span>
+                  <span className="text-meta text-muted">
+                    {i.ref}, {i.by}
                   </span>
-                ) : (
-                  t('An agent gets the whole brief: what to do, how it has to behave, and what to check.')
-                )
-              }
-            >
-              {edit && hand}
-            </Ask>
-          )}
-          {c.work && <AgentCard change={c} asks={asked[0]} title={false} />}
-          {c.left && (
-            <Ask
-              title={t('Begun, and nobody is on it')}
-              said={t('Hand it to an agent to go on from where it stands, or say that it is out already.')}
-            >
-              {edit && (
-                <div className="flex flex-wrap gap-2.5">
-                  {hand}
-                  <Button size="lg" onClick={() => move('shipped')}>
-                    {t('It is out')}
-                  </Button>
+                </Link>
+              )),
+            ],
+            [t('Pull requests'), c.links.length ? c.links.map((l) => <LinkMark key={l.url} link={l} />) : none],
+            c.waits.length > 0 && [
+              t('Waits for'),
+              c.waits.map((r) => (
+                <Link key={r} href={to(r)} className="text-accent hover:underline">
+                  {r}
+                </Link>
+              )),
+            ],
+            [t('Updated'), when(c.shipped || c.updated)],
+          ]}
+        >
+          <Comment by={c.by} kind={c.byKind} at={c.created}>
+            {(c.summary || c.gist) && (
+              <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>
+            )}
+            {c.summary && c.why.trim() && (
+              <details className="group" open={c.why.length < 700}>
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 text-body font-semibold text-strong">
+                  <Icon
+                    name="chevron-right"
+                    size="xs"
+                    className="text-muted transition-transform group-open:rotate-90"
+                  />
+                  {t('Why it came up')}
+                </summary>
+                <div className="mt-1.5 max-w-3xl">
+                  <Markdown small>{why}</Markdown>
                 </div>
-              )}
-            </Ask>
+              </details>
+            )}
+          </Comment>
+          <Noticed c={c} all={here + '?tab=requirements'} />
+          <Shots c={c} />
+          {decided.length > 0 && (
+            <section className="panel overflow-hidden">
+              <header className="panel-head font-semibold text-strong">{t('What was chosen')}</header>
+              <Decided all={decided} />
+            </section>
           )}
-          {c.stage === 'review' && (
-            <Ask
-              title={t('It is built. Have a look')}
-              said={
-                c.quality.scenarios
-                  ? t('{passing} of {all} checks pass.', { passing: c.quality.passing, all: c.quality.scenarios })
-                  : t('Read what was made, then let it go out.')
-              }
-            >
-              <div className="flex flex-wrap gap-2.5">
-                {pr && (
-                  <a
-                    href={pr.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="ui-btn ui-btn--primary ui-btn--lg"
-                  >
-                    <Icon name="git-pull-request" />
-                    {t('Open the pull request')}
-                  </a>
-                )}
-                {edit && isOut}
-              </div>
-            </Ask>
-          )}
-          {c.stage === 'release' && (
-            <Ask
-              title={t('Ready, waiting for the release')}
-              said={t('It is built and checked. Say so once it is out.')}
-            >
-              {edit && isOut}
-            </Ask>
-          )}
-          {c.stage === 'shipped' &&
-            (c.trial ? (
-              <TurnCard turn={{ ...make.trial(c), more: undefined }} side={false} />
-            ) : (
-              <Ask title={t('It is out')} said={t('What people make of it becomes the next idea.')}>
-                {edit && (
-                  <Button size="lg" onClick={() => setOpen('feedback')}>
-                    <Icon name="message-square" />
-                    {t('Say how it turned out')}
-                  </Button>
-                )}
-              </Ask>
-            ))}
+          <History of={c.ref} />
           {asked.map((d) => (
             <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
           ))}
-        </div>
-        <section className="grid grid-cols-1 gap-5">
-          <h2 className="text-h2 text-strong">{done ? t('What people notice') : t('What people will notice')}</h2>
-          {c.requirements.length < 3 ? (
-            <div className="grid grid-cols-1 gap-10">
-              {c.requirements.map((d, n) => (
-                <DeltaView
-                  key={n}
-                  d={d}
-                  title={c.requirements.length > 1 || d.op !== 'modify'}
-                  feature={<Of d={d} />}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="panel overflow-hidden">
-              {c.requirements.map((d, n) => (
-                <Fold
-                  key={n}
-                  open={!n}
-                  title={
-                    <>
-                      {d.name}
-                      {d.newName && ` → ${d.newName}`}
-                    </>
-                  }
-                  aside={
-                    <span data-hue={OP[d.op].hue} className="text-meta font-medium text-hue">
-                      {t(OP[d.op].name)}
-                    </span>
-                  }
-                >
-                  <DeltaView d={d} title={false} />
-                </Fold>
-              ))}
-            </div>
+          {c.work && <AtWork change={c} title={false} />}
+          <Merge
+            c={c}
+            others={active?.filter(
+              (x) =>
+                x.ref !== c.ref &&
+                !x.left &&
+                ['next', 'building', 'review', 'release'].includes(x.stage) &&
+                x.features.some((f) => c.features.includes(f)),
+            )}
+            hand={() => setOpen('hand')}
+            release={() => setOpen('release')}
+          />
+          {edit && c.stage === 'proposed' && (
+            <Talk
+              label={t('Ask for something else')}
+              hint={t('An agent takes it up, and brings it back changed.')}
+              send={make.proposed(c).words!.do}
+            />
           )}
-        </section>
-        <div className="grid grid-cols-1 items-start gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-          {c.stage !== 'dropped' && (
-            <section>
-              <h2 className="mb-5 text-h2 text-strong">{t('Its way out')}</h2>
-              <Road c={c} />
-            </section>
+          {edit && c.stage === 'shipped' && !c.trial && (
+            <Talk
+              label={t('Say how it turned out')}
+              hint={t('It becomes feedback, and the next idea may come of it.')}
+              send={(text) =>
+                run(
+                  () =>
+                    ask('POST', base + '/inputs', {
+                      kind: 'feedback',
+                      feature: c.features[0] ?? '',
+                      text: `${text}\n\n(${c.ref})`,
+                    }),
+                  t('It is in the feedback, for an agent to take up.'),
+                )
+              }
+            />
           )}
-          <section className={c.stage === 'dropped' ? 'lg:col-span-2' : ''}>
-            <h2 className="mb-5 text-h2 text-strong">{t('For the details')}</h2>
-            <div className="panel overflow-hidden">
-              <Fold title={t('Why it came up')}>
-                <Markdown>{[why, ...more].join('\n### ')}</Markdown>
-              </Fold>
-              {c.said.length > 0 && (
-                <Fold title={t('What people said')} aside={<Count n={c.said.length} />}>
-                  <div className="grid grid-cols-1 gap-4">
-                    {c.said.map((i) => (
-                      <Said key={i.ref} input={i} link />
-                    ))}
-                  </div>
-                </Fold>
-              )}
-              {decided.length > 0 && (
-                <Fold title={t('What was chosen')} aside={<Count n={decided.length} />}>
-                  <Decided all={decided} />
-                </Fold>
-              )}
-              <Fold title={t('The exact requirements')} aside={<Count n={c.requirements.length} />}>
-                {c.requirements.map((d, n) => (
-                  <div key={n} className="border-b border-soft py-4 first:pt-0 last:border-0">
-                    <p className="mb-2 flex items-baseline gap-3 text-body font-medium text-strong">
-                      <span className="min-w-0 flex-1 wrap-anywhere">{d.name}</span>
-                      <Of d={d} />
-                    </p>
-                    <Markdown small>{d.text ?? ''}</Markdown>
-                  </div>
-                ))}
-              </Fold>
-              {c.design.trim() && (
-                <Fold title={t('How it is built')}>
-                  <Markdown>{c.design}</Markdown>
-                </Fold>
-              )}
-              {c.taskList.trim() && (
-                <Fold title={t('Tasks')} aside={<Progress done={c.done} all={c.tasks} />}>
-                  <Markdown
-                    small
-                    onTick={
-                      edit && !done
-                        ? (line) =>
-                            void put({
-                              tasks: c.taskList.replace(
-                                line,
-                                line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
-                              ),
-                            })
-                        : undefined
-                    }
-                  >
-                    {c.taskList}
-                  </Markdown>
-                </Fold>
-              )}
-              {(edit || others.length > 0) && (
-                <Fold title={t('Pictures')} open={others.length > 0} aside={<Count n={c.images.length} />}>
-                  <Pictures of={c.ref} images={c.images} />
-                </Fold>
-              )}
-              <Fold title={t('Everything that happened')}>
-                <TraceView of={c.ref} one />
-              </Fold>
-            </div>
-          </section>
-        </div>
-      </div>
+        </Sheet>
+      )}
       {trying !== undefined && (
         <Dialog
           title={t('Have it tried')}
@@ -405,13 +358,22 @@ export default function ChangePage({ name }: { name: string }) {
             rows={2}
             value={trying}
             onChange={(e) => setTrying(e.target.value)}
-            hint={t('Such as: reminders on an iPhone. It comes up on Today once the change is out.')}
+            hint={t('Such as: reminders on an iPhone. It comes up on Home once the change is out.')}
           />
         </Dialog>
       )}
       {open === 'edit' && <ChangeEditor change={c} onClose={() => setOpen(undefined)} />}
       {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}
-      {open === 'feedback' && <AddInput feature={c.features[0]} change={c.ref} onClose={() => setOpen(undefined)} />}
+      {open === 'release' && (
+        <Confirm
+          title={t('Is {refs} out?', { refs: c.ref })}
+          yes={t('It is out')}
+          onClose={() => setOpen(undefined)}
+          onYes={() => move('shipped', t('Released. What it does is part of the features.'))}
+        >
+          {t('What it does becomes part of the features. This cannot be taken back.')}
+        </Confirm>
+      )}
       {open === 'delete' && (
         <Confirm
           title={t('Delete {ref}?', { ref: c.ref })}
@@ -429,119 +391,204 @@ export default function ChangePage({ name }: { name: string }) {
   )
 }
 
-const Count = ({ n }: { n: number }) => <span className="text-meta text-muted tabular-nums">{n}</span>
-
 function Of({ d }: { d: FeatureDelta }) {
   const { project } = useHere()
   return (
-    <Link href={`/${project.slug}/features/${d.feature}`} className="text-meta font-normal text-muted hover:underline">
+    <Link href={`/${project.slug}/features/${d.feature}`} className="text-meta text-accent hover:underline">
       {d.feature}
     </Link>
   )
 }
 
-/** The one thing to do about it now. */
-function Ask({ title, said, children }: { title: string; said: ReactNode; children?: ReactNode }) {
+/** Where it stands, what speaks for and against it, and the one thing to do about it now. */
+function Merge({
+  c,
+  others = [],
+  hand,
+  release,
+}: {
+  c: FullChange
+  others?: Change[]
+  hand: () => void
+  release: () => void
+}) {
+  const { project, edit } = useHere()
+  const make = useMake()
+  if (c.stage === 'dropped' || (c.work && c.stage === 'building')) return null
+  if (c.stage === 'shipped' && c.trial)
+    return <TurnCard turn={{ ...make.trial(c), more: undefined, images: undefined }} />
+  const link = (ref: string) => (
+    <Link key={ref} href={`/${project.slug}/changes/${ref}`} className="text-accent hover:underline">
+      {ref}
+    </Link>
+  )
+  const pr = c.links.findLast((l) => l.kind === 'pr' && l.state === 'open')
+  const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
+  const q = c.quality
+  const early = c.stage === 'proposed' || c.stage === 'next' || c.stage === 'backlog'
+  const checks: (Check | false)[] = [
+    c.waits.length > 0 && {
+      tone: 'warn',
+      title: t('It waits for something else'),
+      said: (
+        <span className="flex flex-wrap gap-x-2">
+          {t('These have to go out first:')} {c.waits.map(link)}
+        </span>
+      ),
+    },
+    others.length > 0 && {
+      tone: 'warn',
+      title: t('Other work touches the same features'),
+      said: (
+        <span className="flex flex-wrap gap-x-2">
+          {others.slice(0, 5).map((x) => link(x.ref))}
+          {others.length > 5 && t('and {n} more', { n: others.length - 5 })}
+        </span>
+      ),
+    },
+    c.tasks > 0 &&
+      (c.done > 0 || !early) && {
+        tone: c.done === c.tasks ? 'good' : 'open',
+        title: t('{done} of {all} tasks done', { done: c.done, all: c.tasks }),
+      },
+    !early &&
+      (pr
+        ? {
+            tone: 'open',
+            title: t('A pull request is open'),
+            said: pr.title || pr.url.replace('https://github.com/', ''),
+          }
+        : merged
+          ? { tone: 'good', title: t('Its pull request is merged') }
+          : c.stage === 'review' && { tone: 'warn', title: t('No pull request is known') }),
+    q.failing > 0
+      ? { tone: 'bad', title: t('{n} of {all} checks fail', { n: q.failing, all: q.scenarios }) }
+      : q.passing > 0
+        ? {
+            tone: q.passing === q.scenarios ? 'good' : 'open',
+            title: t('{passing} of {all} checks pass.', { passing: q.passing, all: q.scenarios }),
+          }
+        : q.planned > 0
+          ? {
+              tone: early ? 'good' : 'open',
+              title: t('{n} of {all} behaviours have a test planned', { n: q.planned, all: q.scenarios }),
+              said: early ? undefined : t('None has run yet.'),
+            }
+          : q.scenarios > 0 && { tone: 'warn', title: t('No check is planned') },
+  ]
+  const start = (
+    <Button variant="primary" onClick={hand}>
+      <Icon name="play" />
+      {t('Hand to an agent')}
+    </Button>
+  )
+  const isOut = (first: boolean) => (
+    <Button variant={first ? 'primary' : 'secondary'} onClick={release}>
+      <Icon name="rocket" />
+      {t('It is out')}
+    </Button>
+  )
+  const say: Record<string, { title: string; said: ReactNode; foot?: ReactNode }> = {
+    proposed: {
+      title: t('Shall it be built?'),
+      said: (
+        <>
+          {c.byKind === 'agent' ? t('{name} suggests it.', { name: c.by }) : t('{name} wishes it.', { name: c.by })}{' '}
+          {t('Nobody builds it until you say so.')}
+        </>
+      ),
+      foot: <Answers turn={{ ...make.proposed(c), words: undefined }} />,
+    },
+    ready: {
+      title: c.waits.length ? t('It waits for something else') : t('It is ready to be built'),
+      said: t('An agent gets the whole brief: what to do, how it has to behave, and what to check.'),
+      foot: start,
+    },
+    left: {
+      title: t('Begun, and nobody is on it'),
+      said: t('Hand it to an agent to go on from where it stands, or say that it is out already.'),
+      foot: (
+        <div className="flex flex-wrap gap-2">
+          {start}
+          {isOut(false)}
+        </div>
+      ),
+    },
+    review: {
+      title: t('It is built. Have a look'),
+      said: t('Read what was made, then let it go out.'),
+      foot: (
+        <div className="flex flex-wrap gap-2">
+          {pr && (
+            <a href={pr.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--md">
+              <Icon name="git-pull-request" />
+              {t('Open the pull request')}
+            </a>
+          )}
+          {edit && isOut(!pr)}
+        </div>
+      ),
+    },
+    release: {
+      title: t('Ready, waiting for the release'),
+      said: t('It is built and checked. Say so once it is out.'),
+      foot: isOut(true),
+    },
+    shipped: { title: t('It is out'), said: t('What people make of it becomes the next idea.') },
+  }
+  const now =
+    c.left || c.stage === 'building' ? 'left' : c.stage === 'next' || c.stage === 'backlog' ? 'ready' : c.stage
+  const { title, said, foot } = say[now]
   return (
-    <section
-      className="panel panel--up flex flex-wrap items-center gap-x-8 gap-y-5 p-6 sm:px-7"
-      style={{
-        backgroundImage:
-          'linear-gradient(100deg, color-mix(in oklab, var(--ot-accent-text) 14%, transparent), transparent 62%)',
-      }}
-    >
-      <div className="min-w-0 flex-1 basis-80">
-        <h2 className="text-[1.375rem] leading-tight font-semibold tracking-[-0.02em] text-strong">{title}</h2>
-        <div className="mt-1.5 max-w-xl text-prose text-default">{said}</div>
-      </div>
-      {children}
+    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3 max-sm:block">
+      <span className="grid size-9 place-items-center rounded-control border border-default bg-raised max-sm:hidden">
+        <span className="-mt-[3px]">
+          <StageIcon stage={c.stage} left={c.left} />
+        </span>
+      </span>
+      <Verdict
+        hue={c.left ? 'yellow' : STAGE[c.stage].hue}
+        title={title}
+        said={said}
+        checks={checks}
+        foot={edit || now === 'review' ? foot : undefined}
+      />
+    </div>
+  )
+}
+
+/** Its pictures: now beside after; and a way to add one. */
+function Shots({ c }: { c: FullChange }) {
+  const { edit } = useHere()
+  const before = c.images.findLast((i) => i.kind === 'before')
+  const after = c.images.findLast((i) => i.kind === 'after')
+  const others = c.images.filter((i) => i !== before && i !== after)
+  if (!c.images.length && !edit) return null
+  return (
+    <section className="grid grid-cols-1 gap-3">
+      {(before || after) && (
+        <div className={`grid gap-4 ${before && after ? 'md:grid-cols-2' : ''}`}>
+          {before && <Look i={before} name={t('Before')} />}
+          {after && <Look i={after} name={t('After')} />}
+        </div>
+      )}
+      <Pictures of={c.ref} images={others} />
     </section>
   )
 }
 
-function Advice({ of: c }: { of: FullChange }) {
-  return (
-    <p className="flex gap-2.5">
-      <Icon name="sparkles" className="mt-1 text-accent" />
-      <span>
-        <strong className="font-semibold text-strong">
-          {c.byKind === 'agent' ? t('{name} suggests it.', { name: c.by }) : t('{name} wishes it.', { name: c.by })}
-        </strong>{' '}
-        {c.summary ? inline(c.gist, true) : t('Nobody builds it until you say so.')}
-      </span>
-    </p>
-  )
-}
-
-function Look({ i, name, lit }: { i: Image; name: string; lit?: boolean }) {
+function Look({ i, name }: { i: Image; name: string }) {
   const { project } = useHere()
   const src = `/api/v1/projects/${project.slug}/images/${i.id}`
   return (
-    <figure className={`panel flex flex-col overflow-hidden ${lit ? 'outline-1 outline-(--ot-accent-text)/50' : ''}`}>
-      {name && (
-        <figcaption className={`px-5 pt-4 text-body font-semibold ${lit ? 'text-accent' : 'text-muted'}`}>
-          {name}
-        </figcaption>
-      )}
-      <a
-        href={src}
-        target="_blank"
-        rel="noreferrer"
-        className={`grid min-h-52 flex-1 place-items-center p-6 ${lit ? 'stage-lit' : ''}`}
-      >
+    <figure className="panel flex flex-col overflow-hidden">
+      <figcaption className="panel-head">
+        <span className="font-semibold text-strong">{name}</span>
+        <span className="min-w-0 truncate text-muted">{i.label}</span>
+      </figcaption>
+      <a href={src} target="_blank" rel="noreferrer" className="grid min-h-40 flex-1 place-items-center bg-sunken p-4">
         <img src={src} alt={i.label || name} className="max-h-112 max-w-full rounded-control object-contain" />
       </a>
-      {i.label && <p className="border-t border-soft px-5 py-3.5 text-body text-default">{i.label}</p>}
     </figure>
-  )
-}
-
-/** Where it is between a yes and being out, and what comes next. */
-function Road({ c }: { c: FullChange }) {
-  const at = { proposed: 0, backlog: 1, next: 1, building: 1, review: 2, release: 3, shipped: 4, dropped: 0 }[c.stage]
-  const q = c.quality
-  const steps = [
-    { name: t('Someone says yes'), said: at ? t('Done') : t('It waits for you') },
-    {
-      name: t('An agent builds it'),
-      said: c.work
-        ? t('{who} is on it', { who: c.work.who })
-        : c.tasks
-          ? t('{done} of {all} tasks done', { done: c.done, all: c.tasks })
-          : '',
-    },
-    {
-      name: t('It is checked'),
-      said: q.scenarios
-        ? q.passing + q.failing
-          ? t('{passing} of {all} checks pass.', { passing: q.passing, all: q.scenarios })
-          : many('One check, for what is described above|{n} checks, one for each behaviour above', q.scenarios)
-        : t('No check is planned'),
-    },
-    { name: t('It goes out'), said: c.shipped ? ago(c.shipped) : t('With a release') },
-    ...(c.trial ? [{ name: t('You try it'), said: c.trial }] : []),
-  ]
-  return (
-    <ol>
-      {steps.map((s, n) => (
-        <li key={s.name} className="relative flex gap-4 pb-6 last:pb-0" aria-current={n === at ? 'step' : undefined}>
-          {n < steps.length - 1 && (
-            <span
-              aria-hidden="true"
-              className={`absolute top-9 bottom-1 left-3.75 w-px ${n < at ? 'bg-accent' : 'bg-(--ot-border)'}`}
-            />
-          )}
-          <span
-            className={`grid size-7.5 shrink-0 place-items-center rounded-full text-meta font-semibold ${n < at ? 'bg-accent-soft text-accent' : n === at ? 'bg-accent text-on-accent' : 'bg-raised text-muted inset-ring inset-ring-(--ot-border)'}`}
-          >
-            {n < at ? <Icon name="check" /> : n + 1}
-          </span>
-          <span className="min-w-0">
-            <span className={`block text-body font-medium ${n > at ? 'text-default' : 'text-strong'}`}>{s.name}</span>
-            <span className="block text-body text-muted wrap-anywhere">{s.said}</span>
-          </span>
-        </li>
-      ))}
-    </ol>
   )
 }

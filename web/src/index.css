@@ -76,8 +76,12 @@
   --color-ground: var(--ot-ground);
   /* The frame (sidebar-depth): the column a step under the canvas with a trace of the theme's accent, and the current
      place in it, more of the accent; `text-own` and `text-quiet` are the two tones under the text, readable on the column in every theme. */
-  --color-sidebar: var(--ot-canvas);
-  --color-sidebar-current: var(--ot-surface);
+  --color-sidebar: color-mix(
+    in oklab,
+    var(--ot-accent-text) 3%,
+    color-mix(in oklab, var(--ot-ground) var(--ot-mix-frame), var(--ot-canvas))
+  );
+  --color-sidebar-current: color-mix(in oklab, var(--ot-accent-text) 12%, var(--ot-surface));
   --text-color-own: color-mix(in oklab, var(--ot-muted) 40%, var(--ot-text));
   --text-color-quiet: color-mix(in oklab, var(--ot-muted) 80%, var(--ot-text));
   /* Charts: what only arrived, what was opened, what stays (the accent as text, which dark mode lifts), an empty track. */
@@ -103,34 +107,33 @@
   --text-meta: var(--ot-text-meta);
   --text-meta--line-height: 1.125rem;
   --text-body: var(--ot-text-list);
-  --text-body--line-height: 1.375rem;
+  --text-body--line-height: 1.3125rem;
   --text-prose: var(--ot-text-prose);
   --text-prose--line-height: 1.5rem;
   --text-h3: var(--ot-text-h3);
-  --text-h3--line-height: 1.375rem;
+  --text-h3--line-height: 1.25rem;
   --text-h3--font-weight: 600;
-  --text-h3--letter-spacing: -0.01em;
-  --text-title: 1.125rem;
+  --text-title: 1rem;
   --text-title--line-height: 1.5rem;
   --text-title--font-weight: 600;
-  --text-title--letter-spacing: -0.014em;
+  --text-title--letter-spacing: -0.005em;
   --text-h2: 1.25rem;
   --text-h2--line-height: 1.75rem;
   --text-h2--font-weight: 600;
   --text-h2--letter-spacing: -0.01em;
-  --text-h1: 1.625rem;
-  --text-h1--line-height: 2rem;
+  --text-h1: 1.375rem;
+  --text-h1--line-height: 1.75rem;
   --text-h1--font-weight: 600;
-  --text-h1--letter-spacing: -0.022em;
-  --text-display: 2rem;
-  --text-display--line-height: 2.375rem;
+  --text-h1--letter-spacing: -0.015em;
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
   --text-display--font-weight: 650;
   --text-display--letter-spacing: -0.025em;
-  --radius-chip: var(--ot-radius-chip, 7px);
-  --radius-control: var(--ot-radius-control, 10px);
-  --radius-card: var(--ot-radius-card, 16px);
-  --radius-surface: var(--ot-radius-surface, 18px);
-  --radius-popover: var(--ot-radius-popover, 14px);
+  --radius-chip: var(--ot-radius-chip, 6px);
+  --radius-control: var(--ot-radius-control, 6px);
+  --radius-card: var(--ot-radius-card, 6px);
+  --radius-surface: var(--ot-radius-surface, 8px);
+  --radius-popover: var(--ot-radius-popover, 8px);
   /* A group of rows on a phone: rounder than a desktop card, as OpenTodo's phone cards. */
   --radius-phone-card: var(--ot-radius-phone-card, 16px);
   --shadow-1: 0 0 #0000;
@@ -149,21 +152,18 @@
 :root,
 [data-theme='light'] {
   /* Calma "Luce" (calm-mobile D7): a near-white canvas and ink text. */
-  --ot-lit: oklch(1 0 0);
-  --ot-glow: oklch(0.72 0.13 163 / 0.2);
-  --ot-glow-strong: oklch(0.7 0.15 163 / 0.36);
   --ot-paper: #ffffff; /* the page of a document: paper, also in dark */
-  --ot-canvas: oklch(0.945 0.005 258);
+  --ot-canvas: oklch(0.9789 0.0029 264.54);
   /* The phone's ground (phone-look): a step darker than the canvas, from it, so a theme's canvas carries over. */
-  --ot-ground: var(--ot-canvas);
+  --ot-ground: color-mix(in oklab, var(--ot-canvas) 93%, var(--ot-muted));
   --ot-surface: oklch(1 0 0);
-  --ot-raised: oklch(1 0 0);
-  --ot-sunken: oklch(0.955 0.004 258);
+  --ot-raised: oklch(0.9757 0 0);
+  --ot-sunken: oklch(0.97 0.0029 264.54);
   /* The tone scale (tokens-v2 D6): to make text quieter, step down one tone. */
   --ot-text-strong: oklch(0.1767 0.0114 260.64);
   /* Precision (precision-tokens D1): popovers, hover, the selected nav item and row, the strong hairline. */
   --ot-pop: oklch(1 0 0);
-  --ot-hover: oklch(0.975 0.003 258);
+  --ot-hover: oklch(0.9787 0 0);
   --ot-selected: oklch(0.9333 0.0046 258.33);
   --ot-selected-row: oklch(0.9632 0.0034 247.86);
   --ot-line-strong: oklch(0.878 0.0064 255.48);
@@ -267,9 +267,9 @@
   /* The weight of task titles in rows and on cards; a theme may raise it (theme-title-weight). */
   --ot-title-weight: 400;
   --ot-text-hint: 0.75rem;
-  --ot-text-meta: 0.8125rem;
-  --ot-text-prose: 1rem;
-  --ot-text-h3: 1rem;
+  --ot-text-meta: 0.78125rem;
+  --ot-text-prose: 0.9375rem;
+  --ot-text-h3: 0.875rem;
   /* Derivation ratios (tokens-v2 D4, D5): every accent and hue step is one of these
      mixes, so a theme or a hue is declared once. The contrast check reads them back.
      Soft steps mix into the surface in OKLab (a tinted dark surface would turn the
@@ -277,7 +277,7 @@
   /* How far the sidebar's column steps from the canvas to the ground; dark themes have the room for all of it. */
   --ot-mix-frame: 20%;
   /* The sheet the content is laid on: where the canvas is almost black, half way to the surface. */
-  --ot-sheet: oklch(0.985 0.002 258);
+  --ot-sheet: var(--ot-canvas);
   --ot-mix-accent-hover: 86%;
   --ot-mix-accent-soft-light: 10%;
   --ot-mix-accent-soft-text-light: 80%;
@@ -291,32 +291,29 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --ot-lit: oklch(1 0 0 / 0.055);
-    --ot-glow: oklch(0.7 0.15 163 / 0.2);
-    --ot-glow-strong: oklch(0.7 0.15 163 / 0.42);
-    --ot-canvas: oklch(0.145 0.006 268);
-    --ot-ground: var(--ot-canvas);
+    --ot-canvas: oklch(0.1635 0.034 269.55);
+    --ot-ground: color-mix(in oklab, var(--ot-canvas) 72%, oklch(0 0 0));
     --ot-mix-frame: 100%;
-    --ot-sheet: oklch(0.178 0.008 268);
-    --ot-surface: oklch(0.212 0.01 268);
-    --ot-raised: oklch(0.248 0.012 268);
-    --ot-sunken: oklch(0.155 0.007 268);
-    --ot-text-strong: oklch(0.985 0.002 260);
+    --ot-sheet: color-mix(in oklab, var(--ot-surface) 60%, var(--ot-canvas));
+    --ot-surface: oklch(0.1959 0.036 269.55);
+    --ot-raised: oklch(0.2184 0.038 269.55);
+    --ot-sunken: oklch(0.1824 0.035 269.55);
+    --ot-text-strong: oklch(0.9576 0.0087 264.52);
     /* Precision (precision-tokens D1): popovers, hover, the selected nav item and row, the strong hairline. */
-    --ot-pop: oklch(0.24 0.012 268);
-    --ot-hover: oklch(0.248 0.012 268);
-    --ot-selected: oklch(0.285 0.013 268);
-    --ot-selected-row: oklch(0.255 0.012 268);
-    --ot-line-strong: oklch(0.36 0.014 268);
+    --ot-pop: oklch(0.2271 0.038 269.55);
+    --ot-hover: oklch(0.2141 0.037 269.55);
+    --ot-selected: oklch(0.2728 0.042 269.55);
+    --ot-selected-row: oklch(0.2389 0.04 269.55);
+    --ot-line-strong: oklch(0.3335 0.0495 269.5);
     --ot-shadow-near: oklch(0 0 0 / 0.32);
     --ot-shadow-far: oklch(0 0 0 / 0.48);
     color-scheme: dark;
-    --ot-text: oklch(0.9 0.006 260);
-    --ot-muted: oklch(0.71 0.014 262);
-    --ot-faint: oklch(0.65 0.014 262);
-    --ot-border: oklch(0.285 0.012 268);
-    --ot-border-soft: oklch(0.265 0.011 268);
-    --ot-border-input: oklch(0.55 0.014 268);
+    --ot-text: oklch(0.9576 0.0087 264.52);
+    --ot-muted: oklch(0.7413 0.0302 268.27);
+    --ot-faint: oklch(0.6696 0.0328 267.07);
+    --ot-border: oklch(0.2928 0.0437 268.95);
+    --ot-border-soft: oklch(0.2703 0.0374 269.55);
+    --ot-border-input: oklch(0.6 0.02 269.55);
     /* Accent (tokens-v2 D4): buttons keep the light accent (or the theme's dark override); text, focus and soft steps use the bright accent. */
     --ot-accent: var(--ot-ad-accent, var(--ot-al-accent, oklch(0.5081 0.1049 165.61)));
     --ot-accent-hover: color-mix(in oklch, var(--ot-accent) var(--ot-mix-accent-hover), oklch(0 0 0));
@@ -393,32 +390,29 @@
 :root[data-theme='dark'],
 [data-theme='dark'] {
   /* Calma "Notte" (calm-mobile D7): night blue surfaces, cool grey text, a brighter emerald. */
-  --ot-lit: oklch(1 0 0 / 0.055);
-  --ot-glow: oklch(0.7 0.15 163 / 0.2);
-  --ot-glow-strong: oklch(0.7 0.15 163 / 0.42);
-  --ot-canvas: oklch(0.145 0.006 268);
-  --ot-ground: var(--ot-canvas);
+  --ot-canvas: oklch(0.1635 0.034 269.55);
+  --ot-ground: color-mix(in oklab, var(--ot-canvas) 72%, oklch(0 0 0));
   --ot-mix-frame: 100%;
-  --ot-sheet: oklch(0.178 0.008 268);
-  --ot-surface: oklch(0.212 0.01 268);
-  --ot-raised: oklch(0.248 0.012 268);
-  --ot-sunken: oklch(0.155 0.007 268);
-  --ot-text-strong: oklch(0.985 0.002 260);
+  --ot-sheet: color-mix(in oklab, var(--ot-surface) 60%, var(--ot-canvas));
+  --ot-surface: oklch(0.1959 0.036 269.55);
+  --ot-raised: oklch(0.2184 0.038 269.55);
+  --ot-sunken: oklch(0.1824 0.035 269.55);
+  --ot-text-strong: oklch(0.9576 0.0087 264.52);
   /* Precision (precision-tokens D1): popovers, hover, the selected nav item and row, the strong hairline. */
-  --ot-pop: oklch(0.24 0.012 268);
-  --ot-hover: oklch(0.248 0.012 268);
-  --ot-selected: oklch(0.285 0.013 268);
-  --ot-selected-row: oklch(0.255 0.012 268);
-  --ot-line-strong: oklch(0.36 0.014 268);
+  --ot-pop: oklch(0.2271 0.038 269.55);
+  --ot-hover: oklch(0.2141 0.037 269.55);
+  --ot-selected: oklch(0.2728 0.042 269.55);
+  --ot-selected-row: oklch(0.2389 0.04 269.55);
+  --ot-line-strong: oklch(0.3335 0.0495 269.5);
   --ot-shadow-near: oklch(0 0 0 / 0.32);
   --ot-shadow-far: oklch(0 0 0 / 0.48);
   color-scheme: dark;
-  --ot-text: oklch(0.9 0.006 260);
-  --ot-muted: oklch(0.71 0.014 262);
-  --ot-faint: oklch(0.65 0.014 262);
-  --ot-border: oklch(0.285 0.012 268);
-  --ot-border-soft: oklch(0.265 0.011 268);
-  --ot-border-input: oklch(0.55 0.014 268);
+  --ot-text: oklch(0.9576 0.0087 264.52);
+  --ot-muted: oklch(0.7413 0.0302 268.27);
+  --ot-faint: oklch(0.6696 0.0328 267.07);
+  --ot-border: oklch(0.2928 0.0437 268.95);
+  --ot-border-soft: oklch(0.2703 0.0374 269.55);
+  --ot-border-input: oklch(0.6 0.02 269.55);
   /* Accent (tokens-v2 D4): buttons keep the light accent (or the theme's dark override); text, focus and soft steps use the bright accent. */
   --ot-accent: var(--ot-ad-accent, var(--ot-al-accent, oklch(0.5081 0.1049 165.61)));
   --ot-accent-hover: color-mix(in oklch, var(--ot-accent) var(--ot-mix-accent-hover), oklch(0 0 0));
@@ -560,10 +554,6 @@
 }
 
 @layer base {
-  code {
-    font-family: var(--font-mono);
-    font-size: 0.9em;
-  }
   /* Every scroller has OpenTodo's scrollbar: thin, no track, in the border colour, a little stronger while the pointer
      or the focus is inside. Standard properties only, never ::-webkit-scrollbar, so an overlay scrollbar (macOS, iOS,
      Android) stays an overlay one; forced colours keep the system's. */
@@ -687,19 +677,19 @@
     @apply relative inline-flex max-w-full items-center justify-center gap-2 rounded-control text-center font-medium transition duration-(--duration-ui) ease-calm disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress;
   }
   .ui-btn--sm {
-    @apply min-h-8 px-2.5 py-1 text-meta;
+    @apply min-h-7 px-2.5 py-0.5 text-meta pointer-coarse:min-h-9;
   }
   .ui-btn--md {
-    @apply min-h-10 px-4 py-1.5 text-body;
+    @apply min-h-8 px-3 py-1 text-body pointer-coarse:min-h-10;
   }
   .ui-btn--lg {
-    @apply min-h-11 px-5 py-2 text-body;
+    @apply min-h-9 px-4 py-1.5 text-body pointer-coarse:min-h-11;
   }
   .ui-btn--icon.ui-btn--sm {
     @apply h-8 w-8 p-0;
   }
   .ui-btn--icon.ui-btn--md {
-    @apply h-10 w-10 p-0;
+    @apply h-8 w-8 p-0;
   }
   /* Under a finger an icon button answers on 44 px (Apple's and WCAG's target), as OpenTodo's do, without growing
      the row it sits in: the room around it is part of it. */
@@ -715,25 +705,13 @@
     }
   }
   .ui-btn--primary {
-    @apply text-on-accent active:translate-y-px;
-    background: linear-gradient(color-mix(in oklch, var(--ot-accent) 88%, oklch(0.8 0.15 163)), var(--ot-accent));
-    box-shadow:
-      inset 0 1px 0 oklch(1 0 0 / 0.25),
-      0 10px 22px -12px color-mix(in oklab, var(--ot-accent-text) 80%, transparent);
-  }
-  .ui-btn--primary:hover:not(:disabled) {
-    filter: brightness(1.1);
+    @apply bg-accent text-on-accent hover:bg-accent-hover active:translate-y-px;
   }
   .ui-btn--primary:disabled {
     @apply translate-y-0 bg-selected text-muted;
-    background: var(--ot-selected);
-    box-shadow: none;
   }
   .ui-btn--secondary {
-    @apply bg-raised text-strong hover:bg-selected active:bg-selected;
-    box-shadow:
-      inset 0 1px 0 var(--ot-lit),
-      0 0 0 1px var(--ot-border);
+    @apply border border-default bg-raised text-default hover:bg-selected active:bg-selected;
   }
   .ui-btn--ghost {
     @apply text-muted hover:bg-hover hover:text-default active:bg-selected;
@@ -745,10 +723,10 @@
     @apply px-0 text-accent underline-offset-2 hover:underline;
   }
   .ui-btn--danger {
-    @apply border border-default bg-raised text-danger hover:bg-danger-soft active:bg-danger-soft;
+    @apply border border-default bg-surface text-danger hover:bg-danger-soft active:bg-danger-soft;
   }
   .ui-input {
-    @apply w-full min-w-0 rounded-control border border-input bg-surface px-3 py-2 text-body text-default placeholder:text-faint focus:border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/30;
+    @apply w-full min-w-0 rounded-control border border-input bg-surface px-3 py-1.5 pointer-coarse:py-2 text-body text-default placeholder:text-faint focus:border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/30;
   }
   /* A select inside a line of text: only its words and the arrow. */
   .ui-input--quiet {
@@ -786,48 +764,17 @@
   }
 }
 
-/* What Factory adds to the family: depth, written pages, and the line. */
+/* What Factory adds to the family: written pages, and the line. */
 @layer components {
-  /* A sheet that lies on the page: a light edge above, a hairline around it. `panel--up` floats, with a shadow. */
+  /* A frame around a list or a text: a hairline, no shadow. Its head lies on a step above. */
   .panel {
-    @apply rounded-card bg-surface;
-    box-shadow:
-      inset 0 1px 0 var(--ot-lit),
-      0 0 0 1px var(--ot-border);
+    @apply rounded-card border border-default bg-surface;
   }
-  .panel--up {
-    @apply rounded-[1.375rem];
-    box-shadow:
-      inset 0 1px 0 var(--ot-lit),
-      0 0 0 1px var(--ot-border),
-      0 1px 2px var(--ot-shadow-near),
-      0 28px 60px -28px var(--ot-shadow-far);
-  }
-  a.panel,
-  button.panel {
-    @apply transition duration-(--duration-ui) hover:-translate-y-0.5 hover:bg-raised;
-  }
-  /* Where a picture stands: lit from below in the accent. */
-  .stage-lit {
-    background:
-      radial-gradient(28rem 18rem at 50% 105%, var(--ot-glow-strong), transparent 72%),
-      linear-gradient(160deg, color-mix(in oklab, var(--ot-accent-text) 12%, var(--ot-sheet)), var(--ot-canvas));
-  }
-  .glow {
-    background-image: radial-gradient(56rem 30rem at 72% -5rem, var(--ot-glow), transparent 70%);
-  }
-  .advice {
-    @apply flex items-start gap-2.5 rounded-control px-3.5 py-2.5 text-body text-default;
-    background: color-mix(in oklab, var(--ot-accent-text) 9%, transparent);
+  .panel-head {
+    @apply flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-default bg-raised px-4 py-1.5 text-body;
   }
   .keycap {
-    @apply mx-0.5 inline-grid min-w-6 place-items-center rounded-chip bg-raised px-1.5 align-middle text-hint font-semibold text-strong;
-    font-family: var(--font-sans);
-    height: 1.5rem;
-    margin-block: -0.2rem 0;
-    box-shadow:
-      inset 0 -2px 0 oklch(0 0 0 / 0.18),
-      0 0 0 1px var(--ot-border);
+    @apply mx-0.5 rounded-chip border border-default bg-sunken px-1.5 font-mono text-hint text-default;
   }
   .prose-md {
     @apply text-prose text-default wrap-anywhere;
@@ -927,21 +874,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse-dot {
-    animation: none;
-  }
-}
-/* A question takes the place of the one that was answered. */
-@keyframes deck-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.985);
-  }
-}
-.deck-in {
-  animation: deck-in var(--duration-emphasis) var(--ease-spring);
-}
-@media (prefers-reduced-motion: reduce) {
-  .deck-in {
     animation: none;
   }
 }

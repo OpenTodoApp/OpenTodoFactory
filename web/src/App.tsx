@@ -13,13 +13,13 @@ const ChangePage = lazy(() => import('./pages/ChangePage'))
 const DecisionsPage = lazy(() => import('./pages/Decisions'))
 const DocsPage = lazy(() => import('./pages/Docs'))
 const FeedbackPage = lazy(() => import('./pages/Feedback'))
-const TeamPage = lazy(() => import('./pages/Team'))
+const AgentsPage = lazy(() => import('./pages/Agents'))
 const FeaturePage = lazy(() => import('./pages/FeaturePage'))
 const FeaturesPage = lazy(() => import('./pages/Features'))
 const FindingsPage = lazy(() => import('./pages/Findings'))
 const InboxPage = lazy(() => import('./pages/Inbox'))
-const TodayPage = lazy(() => import('./pages/Today'))
-const PipelinePage = lazy(() => import('./pages/Pipeline'))
+const HomePage = lazy(() => import('./pages/Home'))
+const ChangesPage = lazy(() => import('./pages/Changes'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const TestsPage = lazy(() => import('./pages/Tests'))
 
@@ -76,13 +76,13 @@ function Inside() {
       <Shell>
         <Suspense fallback={null}>
           {!page ? (
-            <TodayPage key={key} />
+            <HomePage key={key} />
           ) : page === 'inbox' ? (
             <InboxPage key={key} open={id} />
           ) : page === 'feedback' ? (
             <FeedbackPage key={key} />
           ) : page === 'team' ? (
-            <TeamPage key={key} />
+            <AgentsPage key={key} />
           ) : page === 'decisions' ? (
             <DecisionsPage key={key} open={id} />
           ) : page === 'features' ? (
@@ -92,7 +92,7 @@ function Inside() {
               <FeaturesPage key={key} />
             )
           ) : page === 'pipeline' ? (
-            <PipelinePage key={key} />
+            <ChangesPage key={key} />
           ) : page === 'changes' && id ? (
             <ChangePage key={key} name={id} />
           ) : page === 'findings' ? (

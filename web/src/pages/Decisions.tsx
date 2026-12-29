@@ -25,13 +25,13 @@ export default function DecisionsPage({ open }: { open?: string }) {
     const d = data.find((x) => x.ref === open)
     return (
       <Page title={open} head={<></>} crumbs={crumbs}>
-        <div className="mx-auto max-w-6xl">
+        <div className="max-w-4xl">
           {!d ? (
             <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
           ) : d.state === 'open' || d.state === 'heard' ? (
             <TurnCard turn={make.decision(d)} />
           ) : (
-            <div className="panel px-6 py-2">
+            <div className="panel overflow-hidden">
               <Decided all={[d]} />
             </div>
           )}
@@ -45,7 +45,7 @@ export default function DecisionsPage({ open }: { open?: string }) {
   )
   return (
     <Page
-      title={t('Product')}
+      title={t('Features')}
       actions={
         <>
           <input
@@ -67,7 +67,7 @@ export default function DecisionsPage({ open }: { open?: string }) {
     >
       <ProductTabs at="decisions" />
       {shown.length ? (
-        <div className="panel px-6 py-2">
+        <div className="panel overflow-hidden">
           <Decided all={shown} />
         </div>
       ) : (

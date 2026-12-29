@@ -1,5 +1,5 @@
 // The way of a thing through the factory: what came in, what was made of it and by whom, what was built, how it is tested.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useData, type Event, type Input, type Pass, type Stage, type Trace } from './api'
 import { many, t } from './i18n'
 import { inline } from './md'
@@ -16,7 +16,7 @@ const VERB: Record<string, string> = {
   started: 'began to build it',
   progress: 'reported',
   linked: 'linked',
-  shipped: 'shipped it',
+  shipped: 'released it',
   asked: 'asks',
   recorded: 'wrote down a choice',
   decided: 'decided',
@@ -58,7 +58,7 @@ export function EventLine({ e, whole }: { e: Event; whole?: boolean }) {
             (
               {
                 next: 'Next up',
-                building: 'Building',
+                building: 'Being built',
                 review: 'In review',
                 release: 'Ready for release',
                 backlog: 'Backlog',
@@ -114,6 +114,28 @@ export function Said({ input: i, link }: { input: Input; link?: boolean }) {
         <Ago at={i.created} />
       </figcaption>
     </figure>
+  )
+}
+
+/** What happened to something, as a line of small notes. */
+export function History({ of }: { of: string }) {
+  const { project } = useHere()
+  const { data } = useData<Trace>(`/projects/${project.slug}/trace/${encodeURIComponent(of)}`)
+  const [all, setAll] = useState(false)
+  const events = data?.changes[0]?.events ?? []
+  if (!events.length) return null
+  const cut = events.length > 7 && !all
+  return (
+    <section aria-label={t('Everything that happened')} className="ms-4 border-s-2 border-default ps-4">
+      {cut && (
+        <button type="button" className="py-1 text-meta text-accent hover:underline" onClick={() => setAll(true)}>
+          {many('Show one earlier event|Show {n} earlier events', events.length - 5)}
+        </button>
+      )}
+      {(cut ? events.slice(-5) : events).map((e) => (
+        <EventLine key={e.id} e={e} />
+      ))}
+    </section>
   )
 }
 

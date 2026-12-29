@@ -16,10 +16,10 @@ import { Behaviours } from '../Behaviour'
 import { ChangeEditor } from '../ChangeEditor'
 import { Decided, Pictures } from '../Decide'
 import { t } from '../i18n'
+import { Row } from '../List'
 import { inline, Markdown } from '../md'
 import {
   Ago,
-  ChangeRow,
   Confirm,
   copy,
   Dialog,
@@ -58,7 +58,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
     if (ready && wanted) document.getElementById('r-' + wanted)?.scrollIntoView({ block: 'start' })
   }, [ready, wanted])
   const crumbs = [
-    { name: t('Product'), href: `/${project.slug}/features` },
+    { name: t('Features'), href: `/${project.slug}/features` },
     ...(f?.area ? [{ name: f.area, href: `/${project.slug}/features?area=${encodeURIComponent(f.area)}` }] : []),
   ]
   if (!f)
@@ -107,7 +107,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
         </>
       }
     >
-      <div className="-mt-3 mb-7 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
+      <div className="-mt-2 mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
         <Chip hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Chip>
         <TestsOf tests={f.tests} />
       </div>
@@ -116,14 +116,14 @@ export default function FeaturePage({ slug }: { slug: string }) {
         tabs={[
           at('', t('What it does'), f.requirements.length),
           at('doc', t('How it works')),
-          at('changes', t('Work'), mine.length),
+          at('changes', t('Changes'), mine.length),
           at('tests', t('Tests'), f.testList.length),
           at('decisions', t('Decisions')),
           at('feedback', t('Feedback'), f.said.length),
         ]}
       />
       {tab === '' && (
-        <div className="grid grid-cols-1 gap-10">
+        <div className="grid grid-cols-1 gap-6">
           {f.new.length > 0 && (
             <Section title={t('Coming')}>
               <div className="panel overflow-hidden">
@@ -174,9 +174,11 @@ export default function FeaturePage({ slug }: { slug: string }) {
         <div>
           <div className="panel overflow-hidden">
             {mine.map((c) => (
-              <ChangeRow key={c.ref} change={c} />
+              <div key={c.ref} className="border-t border-soft first:border-0">
+                <Row change={c} />
+              </div>
             ))}
-            {!mine.length && <p className="p-5 text-body text-muted">{t('No open change touches it.')}</p>}
+            {!mine.length && <p className="px-4 py-3 text-body text-muted">{t('No open change touches it.')}</p>}
           </div>
           <div className="panel mt-5 overflow-hidden">
             <Fold title={t('How it came to be')}>
@@ -229,7 +231,7 @@ function Chosen({ of }: { of: string }) {
   return (
     <div className="grid grid-cols-1 gap-6">
       {data.length ? (
-        <div className="panel px-6 py-2">
+        <div className="panel overflow-hidden">
           <Decided all={data} />
         </div>
       ) : (
@@ -316,7 +318,7 @@ export function TestList({ tests }: { tests: Test[] }) {
       {tests.map((x) => (
         <li
           key={x.id}
-          className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-5 py-1.5 last:border-0"
+          className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-4 py-1.5 last:border-0"
         >
           <TestDot state={x.state} />
           <span className="min-w-0 flex-1 basis-64">
@@ -344,7 +346,7 @@ function History({ base }: { base: string }) {
     <>
       <ul className="panel">
         {data.map((r) => (
-          <li key={r.rev} className="flex min-h-14 items-center gap-3 border-b border-soft px-5 last:border-0">
+          <li key={r.rev} className="flex min-h-10 items-center gap-3 border-b border-soft px-4 last:border-0">
             <span className="w-10 text-meta text-muted tabular-nums">v{r.rev}</span>
             <span className="min-w-0 flex-1 truncate text-body">{t('Before: {reason}', { reason: r.reason })}</span>
             <span className="hidden text-meta sm:block">

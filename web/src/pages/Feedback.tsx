@@ -2,13 +2,12 @@
 import { useState } from 'react'
 import { AddInput } from '../AddInput'
 import { useData, type Decision, type Input } from '../api'
-import { Quote, Weeks } from '../Cards'
 import { TurnCard, useMake } from '../Decide'
 import { many, t } from '../i18n'
-import { Empty, Page, Section, Tabs, useHere, Waiting } from '../parts'
+import { Box, InputRow } from '../List'
+import { Empty, Page, Tabs, useHere, Waiting } from '../parts'
 import { Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
-import { Chip } from '../ui/Chip'
 import { Icon } from '../ui/Icon'
 import { JobPanel, NoKey, useJob } from './Inbox'
 
@@ -34,11 +33,15 @@ export default function FeedbackPage() {
   const over = said.filter((i) => i.state !== 'new')
   const groups = waiting.map((d) => ({ d, of: fresh.filter((i) => d.refs.includes(i.ref)) })).filter((g) => g.of.length)
   const loose = fresh.filter((i) => !groups.some((g) => g.of.includes(i)))
-  const features = [...new Set(loose.map((i) => i.feature))].sort()
+  const list = (of: Input[]) =>
+    of.map((i) => (
+      <li key={i.ref} className="border-t border-soft first:border-0">
+        <InputRow input={i} />
+      </li>
+    ))
   return (
     <Page
-      title={t('What people say')}
-      lead={t('What means the same is put together, with what could be done about it. You choose, the team does it.')}
+      title={t('Feedback')}
       actions={
         edit && (
           <Button variant="primary" onClick={() => setAdding(true)}>
@@ -58,13 +61,9 @@ export default function FeedbackPage() {
       <JobPanel job={job} />
       {done ? (
         over.length ? (
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-            {over.map((i) => (
-              <Quote key={i.ref} i={i}>
-                <Became i={i} />
-              </Quote>
-            ))}
-          </div>
+          <Box title={t('What became of it')} count={over.length}>
+            {list(over)}
+          </Box>
         ) : (
           <Empty icon="message-square" title={t('Nothing here now')} />
         )
@@ -78,26 +77,19 @@ export default function FeedbackPage() {
           )}
         </Empty>
       ) : (
-        <div className="grid grid-cols-1 gap-12">
+        <div className="grid grid-cols-1 gap-6">
           {groups.map(({ d, of }) => (
-            <TurnCard
-              key={d.ref}
-              turn={{ ...make.decision(d), kind: many('One person says it|{n} people say it', of.length) }}
-              side={
-                <div className="grid w-full grid-cols-1 content-center gap-4">
-                  <div className="flex items-end justify-between gap-4">
-                    <span className="text-body text-muted">{t('In their words')}</span>
-                    <Weeks of={of} />
-                  </div>
-                  {of.slice(0, 3).map((i) => (
-                    <Quote key={i.ref} i={i} />
-                  ))}
-                </div>
-              }
-            />
+            <TurnCard key={d.ref} turn={make.decision(d)}>
+              <div className="border-t border-soft">
+                <p className="px-4 pt-2.5 text-meta font-semibold text-muted">
+                  {many('One person says it|{n} people say it', new Set(of.map((i) => i.by)).size)}
+                </p>
+                <ul>{list(of)}</ul>
+              </div>
+            </TurnCard>
           ))}
           {loose.length > 0 && (
-            <Section
+            <Box
               title={t('Not looked at yet')}
               count={loose.length}
               action={
@@ -128,41 +120,13 @@ export default function FeedbackPage() {
                 )
               }
             >
-              {features.map((f) => (
-                <div key={f} className="mb-7">
-                  {f && (
-                    <Link href={`/${project.slug}/features/${f}`} className="text-meta text-muted hover:underline">
-                      {f}
-                    </Link>
-                  )}
-                  <div className="mt-2 grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                    {loose
-                      .filter((i) => i.feature === f)
-                      .map((i) => (
-                        <Quote key={i.ref} i={i} />
-                      ))}
-                  </div>
-                </div>
-              ))}
-            </Section>
+              {list(loose)}
+            </Box>
           )}
         </div>
       )}
       {adding && <AddInput kind="feedback" onClose={() => setAdding(false)} />}
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
-  )
-}
-
-function Became({ i }: { i: Input }) {
-  return (
-    <>
-      {i.changes.map((c) => (
-        <Chip key={c} hue="green">
-          {c}
-        </Chip>
-      ))}
-      {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
-    </>
   )
 }

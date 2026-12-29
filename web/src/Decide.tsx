@@ -1,13 +1,14 @@
-// One question at a time, with what is needed to answer it: a choice an agent put, a change to accept, something to try.
-import { useRef, useState, type ReactNode } from 'react'
-import { ask, useData, type Change, type Decision, type Finding, type FullChange, type Image, type Input } from './api'
-import { Glimpse } from './Behaviour'
-import { many, t } from './i18n'
+// What waits for a person, with what is needed to answer it: a choice an agent put, a change to accept, something to try.
+import { useState, type ReactNode } from 'react'
+import { ask, useData, type Change, type Decision, type Finding, type Image, type Input } from './api'
+import { t } from './i18n'
 import { inline } from './md'
+import { Label, Verdict } from './List'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { Link } from './router'
 import { Button } from './ui/Button'
-import { Icon } from './ui/Icon'
+import type { Hue } from './ui/Chip'
+import { Icon, type IconName } from './ui/Icon'
 
 interface Choice {
   label: string
@@ -20,9 +21,12 @@ interface Choice {
 /** Something that waits for a person, and what they can answer. */
 export interface Turn {
   key: string
+  /** What is wanted, in a list; and on the button that leads to it. */
   kind: string
-  /** Something to look at and try, not to decide. */
-  look?: boolean
+  verb: string
+  icon: IconName
+  hue: Hue
+  href: string
   question: string
   context: string
   /** What is advised, and why. */
@@ -31,8 +35,6 @@ export interface Turn {
   choices: Choice[]
   /** The choices are different ways to go, shown as such, and not a yes or a no. */
   pick?: boolean
-  /** The change it is about, and its pictures. */
-  about?: string
   images?: { before: number; after: number }
   /** What an answer in one's own words does. */
   words?: { ask: string; do: (text: string) => Promise<unknown> }
@@ -65,6 +67,7 @@ export function useTurns(): Turn[] | undefined {
     d.refs.some((r) => changes.some((c) => c.ref === r && (c.stage === 'building' || c.stage === 'review'))) ? 0 : 1
   return [
     ...decisions.toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created).map(make.decision),
+    ...changes.filter((c) => c.stage === 'review' && !c.left).map(make.review),
     ...trials.map(make.trial),
     ...changes.filter((c) => c.stage === 'proposed' && !asked.has(c.ref) && !back.has(c.ref)).map(make.proposed),
     ...inputs.filter((i) => i.held).map(make.held),
@@ -80,6 +83,7 @@ export function useMake() {
     run(() => ask('POST', base + '/move', { refs: [ref], stage }), said)
   return {
     decision: (d: Decision): Turn => {
+      const look = { icon: 'circle-help', hue: 'orange', href: at('/decisions/' + d.ref) } as const
       const put = (option: number, text = '') =>
         run(
           () => ask('PUT', `${base}/decisions/${d.ref}`, { option, text }),
@@ -88,7 +92,9 @@ export function useMake() {
       if (d.state === 'heard')
         return {
           key: d.ref,
-          kind: t('Confirm'),
+          ...look,
+          kind: t('A choice to confirm'),
+          verb: t('Confirm'),
           question: d.question,
           context: t('{name} chose “{answer}” ({place}). Confirm it, and what waits for it goes on.', {
             name: d.decidedBy,
@@ -114,7 +120,9 @@ export function useMake() {
       const about = d.refs[0]
       return {
         key: d.ref,
-        kind: t('Choose'),
+        ...look,
+        kind: t('A choice for you'),
+        verb: t('Choose'),
         question: d.question,
         context: d.context,
         advice: d.options[d.recommended]
@@ -135,8 +143,11 @@ export function useMake() {
     },
     proposed: (c: Change): Turn => ({
       key: c.ref,
-      kind: t('Decide'),
-      about: c.ref,
+      kind: t('Proposed'),
+      verb: t('Look at it'),
+      icon: 'circle-dot',
+      hue: 'violet',
+      href: at('/changes/' + c.ref),
       images: c.before || c.after ? { before: c.before, after: c.after } : undefined,
       question: c.title,
       context: c.summary || c.gist,
@@ -178,9 +189,11 @@ export function useMake() {
     }),
     trial: (c: Change): Turn => ({
       key: c.ref + '?',
-      kind: t('Try it'),
-      look: true,
-      about: c.ref,
+      kind: t('Out, to be tried'),
+      verb: t('Try it'),
+      icon: 'rocket',
+      hue: 'teal',
+      href: at('/changes/' + c.ref),
       images: c.before || c.after ? { before: c.before, after: c.after } : undefined,
       question: c.trial,
       context: c.title + (c.summary ? '. ' + c.summary : ''),
@@ -203,9 +216,25 @@ export function useMake() {
       },
       more: { name: t('What it does'), href: at('/changes/' + c.ref) },
     }),
+    review: (c: Change): Turn => ({
+      key: c.ref,
+      kind: t('Built, waits for your check'),
+      verb: t('Check it'),
+      icon: 'eye',
+      hue: 'cyan',
+      href: at('/changes/' + c.ref),
+      question: c.title,
+      context: c.summary || c.gist,
+      choices: [],
+      by: c.work && { name: c.work.who, kind: 'agent', at: c.updated },
+    }),
     held: (i: Input): Turn => ({
       key: i.ref,
-      kind: t('Let in'),
+      kind: t('From outside'),
+      verb: t('Look at it'),
+      icon: 'inbox',
+      hue: 'yellow',
+      href: at('/inbox/' + i.ref),
       question: t('Shall agents take this up?'),
       context: i.text.length > 400 ? i.text.slice(0, 400) + '…' : i.text,
       choices: [
@@ -225,7 +254,11 @@ export function useMake() {
     }),
     question: (f: Finding): Turn => ({
       key: f.ref,
-      kind: t('Answer'),
+      kind: t('A question'),
+      verb: t('Answer'),
+      icon: 'circle-help',
+      hue: 'blue',
+      href: at('/findings?at=' + f.ref),
       question: f.title,
       context: f.detail.length > 500 ? f.detail.slice(0, 500) + '…' : f.detail,
       choices: [
@@ -275,25 +308,22 @@ export function Answers({ turn: d, more }: { turn: Turn; more?: ReactNode }) {
         </div>
       </form>
     )
-  const cards = d.pick
+  const button = (c: Choice, n: number) => (
+    <Button
+      key={c.label}
+      variant={c.best || d.choices.length === 1 ? 'primary' : n === d.choices.length - 1 ? 'ghost' : 'secondary'}
+      disabled={busy}
+      data-tip={c.effect}
+      onClick={() => answer(c.do)}
+    >
+      {c.label}
+    </Button>
+  )
   return (
-    <div className="flex flex-wrap items-center gap-2.5">
-      {!cards &&
-        d.choices.map((c, n) => (
-          <Button
-            key={c.label}
-            size="lg"
-            variant={c.best || d.choices.length === 1 ? 'primary' : n === d.choices.length - 1 ? 'ghost' : 'secondary'}
-            disabled={busy}
-            data-tip={c.effect}
-            onClick={() => answer(c.do)}
-          >
-            {c.best && <Icon name="check" />}
-            {c.label}
-          </Button>
-        ))}
+    <div className="flex flex-wrap items-center gap-2">
+      {!d.pick && d.choices.map(button)}
       {own && (
-        <Button size="lg" variant={cards || d.choices.length < 3 ? 'secondary' : 'ghost'} onClick={() => setWords('')}>
+        <Button variant="secondary" onClick={() => setWords('')}>
           {own.ask}
         </Button>
       )}
@@ -302,40 +332,45 @@ export function Answers({ turn: d, more }: { turn: Turn; more?: ReactNode }) {
   )
 }
 
-/** The options of a choice, side by side with their pictures. */
+/** The options of a choice, one under the other: what each means, and its picture. */
 function Options({ of: d }: { of: Turn }) {
   const { project, edit } = useHere()
   const [busy, setBusy] = useState(false)
   return (
-    <div className="grid w-full content-center gap-3">
+    <ul>
       {d.choices.map((c) => (
-        <button
-          key={c.label}
-          type="button"
-          disabled={busy || !edit}
-          onClick={async () => {
-            setBusy(true)
-            await c.do()
-            setBusy(false)
-          }}
-          className={`panel group overflow-hidden bg-(--ot-sheet) text-start disabled:opacity-60 ${c.best ? 'outline-2 outline-(--ot-accent-text)' : ''}`}
-        >
-          {!!c.image && (
-            <img src={picture(project.slug, c.image)} alt="" className="max-h-60 w-full bg-sunken object-contain" />
+        <li key={c.label} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-soft px-4 py-3">
+          <div className="min-w-0 flex-1 basis-60">
+            <p className="flex flex-wrap items-center gap-x-2 text-body font-semibold text-strong">
+              {c.label}
+              {c.best && <Label hue="green">{t('Recommended')}</Label>}
+            </p>
+            <p className="text-body text-muted">{c.effect}</p>
+            {!!c.image && (
+              <img
+                src={picture(project.slug, c.image)}
+                alt=""
+                className="mt-2 max-h-72 max-w-full rounded-card border border-default bg-sunken object-contain"
+              />
+            )}
+          </div>
+          {edit && (
+            <Button
+              variant={c.best ? 'primary' : 'secondary'}
+              disabled={busy}
+              aria-label={t('Choose “{answer}”', { answer: c.label })}
+              onClick={async () => {
+                setBusy(true)
+                await c.do()
+                setBusy(false)
+              }}
+            >
+              {t('Choose')}
+            </Button>
           )}
-          <span className="flex items-center gap-4 px-4 py-3.5">
-            <span className="grid min-w-0 flex-1 gap-0.5">
-              <span className="flex flex-wrap items-center gap-x-2.5 text-h3 text-strong">
-                {c.label}
-                {c.best && <span className="text-meta font-semibold text-accent">{t('Recommended')}</span>}
-              </span>
-              <span className="text-body text-muted">{c.effect}</span>
-            </span>
-            <Icon name="arrow-right" className="text-muted transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </button>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 
@@ -348,14 +383,14 @@ export function BeforeAfter({ before, after }: { before: number; after: number }
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-4">
       {before > 0 && after > 0 && (
-        <div className="flex self-end rounded-control bg-canvas p-0.5 text-meta font-medium inset-ring inset-ring-(--ot-border)">
+        <div className="flex self-end rounded-control bg-sunken p-0.5 text-meta font-medium inset-ring inset-ring-(--ot-border)">
           {[true, false].map((x) => (
             <button
               key={String(x)}
               type="button"
               aria-pressed={old === x}
               onClick={() => setOld(x)}
-              className={`rounded-[0.5rem] px-3 py-1 ${old === x ? 'bg-raised text-strong' : 'text-muted hover:text-default'}`}
+              className={`rounded-chip px-3 py-1 ${old === x ? 'bg-raised text-strong' : 'text-muted hover:text-default'}`}
             >
               {x ? t('Before') : t('After')}
             </button>
@@ -365,157 +400,54 @@ export function BeforeAfter({ before, after }: { before: number; after: number }
       <img
         src={picture(project.slug, (old ? before : after) || before)}
         alt={old ? t('Before') : t('After')}
-        className="max-h-80 max-w-full rounded-card object-contain shadow-3"
+        className="max-h-80 max-w-full rounded-card border border-default object-contain"
       />
     </div>
   )
 }
 
-function GlimpseOf({ name }: { name: string }) {
-  const { project } = useHere()
-  const { data } = useData<FullChange>(`/projects/${project.slug}/changes/${name}`)
-  return data ? <Glimpse c={data} /> : null
-}
-
-export function Kind({ of: d }: { of: Turn }) {
-  return (
-    <span className={`inline-flex items-center gap-2 text-meta font-semibold ${d.look ? 'text-info' : 'text-accent'}`}>
-      {d.look ? (
-        <Icon name="eye" />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="mx-1 size-2 rounded-full bg-(--ot-accent-text) ring-4 ring-(--ot-accent-text)/20"
-        />
-      )}
-      {d.kind}
-    </span>
-  )
-}
-
-/** Something to answer, large: what it is about, what is advised and why, and beside it what it looks like. */
-export function TurnCard({ turn: d, place, side }: { turn: Turn; place?: string; side?: ReactNode }) {
+/** Something to answer: what it is about, what is advised and why, and the answers. */
+export function TurnCard({ turn: d, children }: { turn: Turn; children?: ReactNode }) {
   const { edit } = useHere()
-  const beside =
-    side ??
-    (d.pick ? (
-      <Options of={d} />
-    ) : d.images ? (
-      <BeforeAfter {...d.images} />
-    ) : d.about ? (
-      <GlimpseOf name={d.about} />
-    ) : null)
   return (
-    <article
-      className={`deck-in panel panel--up grid grid-cols-1 overflow-hidden ${beside ? 'lg:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)]' : ''}`}
+    <Verdict
+      hue={d.hue}
+      title={d.question}
+      said={
+        <>
+          {d.context && <p className="whitespace-pre-line text-default">{inline(d.context, true)}</p>}
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta">
+            {d.by && (
+              <span className="inline-flex items-center gap-1.5">
+                <Who name={d.by.name} kind={d.by.kind} />
+                <Ago at={d.by.at} />
+              </span>
+            )}
+            {d.more && (
+              <Link href={d.more.href} className="text-accent hover:underline">
+                {d.more.name}
+              </Link>
+            )}
+          </p>
+        </>
+      }
+      checks={[
+        (d.advice || d.reason) && {
+          tone: 'good',
+          title: d.advice ?? inline(d.reason!, true),
+          said: d.advice && d.reason && inline(d.reason, true),
+        },
+      ]}
+      foot={edit && (!d.pick || d.words) ? <Answers turn={d} /> : undefined}
     >
-      <div className="flex min-w-0 flex-col gap-4 p-6 sm:p-9">
-        <p className="flex items-center gap-3 text-meta text-muted">
-          <Kind of={d} />
-          {place}
-        </p>
-        <h2
-          className={`text-balance text-strong wrap-anywhere ${d.question.length > 90 ? 'text-h1' : 'text-display min-[1700px]:text-[2.375rem] min-[1700px]:leading-[1.15]'}`}
-        >
-          {d.question}
-        </h2>
-        {d.context && (
-          <p className="max-w-2xl text-[1.0625rem] leading-relaxed whitespace-pre-line text-default wrap-anywhere">
-            {inline(d.context, true)}
-          </p>
-        )}
-        {(d.advice || d.reason) && (
-          <p className="advice max-w-2xl">
-            <Icon name="sparkles" className="mt-0.5 text-accent" />
-            <span className="min-w-0 wrap-anywhere">
-              {d.advice && <strong className="font-semibold text-strong">{d.advice} </strong>}
-              {d.reason && inline(d.reason, true)}
-            </span>
-          </p>
-        )}
-        {side && d.pick && <Options of={d} />}
-        <div className="mt-auto pt-2">{edit && <Answers turn={d} />}</div>
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-muted">
-          {d.by && (
-            <span className="flex min-w-0 items-center gap-2">
-              <Who name={d.by.name} kind={d.by.kind} />
-              <Ago at={d.by.at} />
-            </span>
-          )}
-          {d.more && (
-            <Link
-              href={d.more.href}
-              className="ms-auto inline-flex items-center gap-2 text-body font-medium text-accent hover:underline"
-            >
-              {d.more.name}
-              <Icon name="arrow-right" />
-            </Link>
-          )}
-        </p>
-      </div>
-      {beside && (
-        <div className="stage-lit grid place-items-center p-6 max-lg:border-t max-lg:border-soft sm:p-9 lg:border-s lg:border-default">
-          {beside}
+      {d.images && (
+        <div className="border-t border-soft p-4">
+          <BeforeAfter {...d.images} />
         </div>
       )}
-    </article>
-  )
-}
-
-/** What waits: one large, the next ones small below it. A press on one of those brings it up. */
-export function Deck({ turns, all }: { turns: Turn[]; all?: ReactNode }) {
-  const [up, setUp] = useState<string>()
-  const top = useRef<HTMLDivElement>(null)
-  const at = Math.max(
-    0,
-    turns.findIndex((d) => d.key === up),
-  )
-  const d = turns[at]
-  if (!d) return null
-  const rest = [...turns.slice(at + 1), ...turns.slice(0, at)]
-  return (
-    <div ref={top} className="scroll-mt-6">
-      <div className="relative">
-        {rest.length > 0 && (
-          <>
-            <span aria-hidden="true" className="panel absolute inset-x-9 -bottom-4 h-16 opacity-40" />
-            <span aria-hidden="true" className="panel absolute inset-x-4 -bottom-2 h-16 opacity-75" />
-          </>
-        )}
-        <div className="relative">
-          <TurnCard
-            key={d.key}
-            turn={d}
-            place={turns.length > 1 ? t('{n} of {all}', { n: at + 1, all: turns.length }) : undefined}
-          />
-        </div>
-      </div>
-      {rest.length > 0 && (
-        <div className="mt-8 grid gap-3.5 md:grid-cols-3">
-          {rest.slice(0, 3).map((x) => (
-            <button
-              key={x.key}
-              type="button"
-              className="panel flex min-w-0 flex-col items-start px-5 py-4 text-start"
-              onClick={() => {
-                setUp(x.key)
-                top.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-              }}
-            >
-              <Kind of={x} />
-              <span className="mt-2 line-clamp-2 text-h3 text-strong wrap-anywhere">{x.question}</span>
-              <span className="mt-0.5 line-clamp-2 text-body text-muted wrap-anywhere">{x.context}</span>
-            </button>
-          ))}
-        </div>
-      )}
-      {rest.length > 3 && (
-        <p className="mt-4 flex items-center gap-3 text-body text-muted">
-          {many('and one more|and {n} more', rest.length - 3)}
-          {all}
-        </p>
-      )}
-    </div>
+      {children}
+      {d.pick && <Options of={d} />}
+    </Verdict>
   )
 }
 
@@ -526,7 +458,7 @@ export function Decided({ all }: { all: Decision[] }) {
   return (
     <ul>
       {all.map((d) => (
-        <li key={d.ref} className="border-b border-soft py-3 last:border-0">
+        <li key={d.ref} className="border-t border-soft px-4 py-2.5 first:border-0">
           <p className="text-body text-muted wrap-anywhere">{d.question}</p>
           <p className="mt-0.5 text-body font-medium text-strong wrap-anywhere">
             {d.state === 'decided' ? (

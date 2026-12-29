@@ -1,32 +1,14 @@
 import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
-import { Quote } from '../Cards'
-import { Compose } from '../Compose'
+import { AddInput } from '../AddInput'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { t } from '../i18n'
+import { Box, Comment, Head, InputRow, isPull, Label, Row, Sheet, State, Talk, useAreas, Verdict } from '../List'
 import { Markdown } from '../md'
-import {
-  Ago,
-  Card,
-  ChangeRow,
-  copy,
-  Dialog,
-  Empty,
-  Fold,
-  IdeasTabs,
-  Menu,
-  Page,
-  Ref,
-  run,
-  TextArea,
-  useHere,
-  Waiting,
-  Who,
-} from '../parts'
+import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
+import { plain } from '../plain'
 import { go, Link, usePlace } from '../router'
-import { TraceView } from '../Trace'
 import { Button } from '../ui/Button'
-import { Chip } from '../ui/Chip'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 
@@ -38,19 +20,11 @@ export default function InboxPage({ open }: { open?: string }) {
   const { data, error } = useData<Input[]>(open ? base + '/inputs' : `${base}/inputs?state=${state}`)
   const { data: decisions } = useData<Decision[]>(open ? null : base + '/decisions?state=waiting')
   const job = useJob()
-  const at = (s: string) => `/${project.slug}/inbox${s === 'new' ? '' : '?state=' + s}`
+  const [adding, setAdding] = useState(false)
   if (open) {
     const i = data?.find((x) => x.ref === open)
     return (
-      <Page
-        title={open}
-        head={<></>}
-        crumbs={[
-          i?.kind === 'feedback'
-            ? { name: t('Feedback'), href: `/${project.slug}/feedback` }
-            : { name: t('Ideas'), href: at('new') },
-        ]}
-      >
+      <Page title={open} head={<></>}>
         {i ? (
           <One input={i} job={job} />
         ) : (
@@ -65,7 +39,6 @@ export default function InboxPage({ open }: { open?: string }) {
   return (
     <Page
       title={t('Ideas')}
-      lead={t('Write down what comes to mind. An agent brings you ways to do it, and you choose.')}
       actions={
         edit && (
           <>
@@ -75,18 +48,14 @@ export default function InboxPage({ open }: { open?: string }) {
                 {t('Turn into work')}
               </Button>
             )}
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Icon name="plus" />
+              {t('New idea')}
+            </Button>
           </>
         )
       }
     >
-      {edit && state === 'new' && (
-        <div className="stage-lit mb-9 rounded-popover border border-default px-4 py-8 sm:px-10 sm:py-12">
-          <div className="mx-auto max-w-3xl">
-            <h2 className="mb-5 text-center text-h1 text-balance text-strong">{t('What should get better?')}</h2>
-            <Compose large />
-          </div>
-        </div>
-      )}
       <IdeasTabs at={state} />
       <JobPanel job={job} />
       {!data && <Waiting error={error} />}
@@ -94,7 +63,7 @@ export default function InboxPage({ open }: { open?: string }) {
         <Empty icon="inbox" title={state === 'new' ? t('No idea is waiting') : t('Nothing here now')}>
           {state === 'new' && (
             <>
-              <p>{t('Write one above. An agent helps you shape it, one step at a time.')}</p>
+              <p>{t('Write down what comes to mind. An agent brings you ways to do it, and you choose.')}</p>
               {project.issues === 'off' && project.repo && (
                 <Link href={`/${project.slug}/settings/automation`} className="ui-btn ui-btn--secondary ui-btn--md">
                   {t('Bring in GitHub issues')}
@@ -104,41 +73,21 @@ export default function InboxPage({ open }: { open?: string }) {
           )}
         </Empty>
       )}
-      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-        {ideas?.map((i) => (
-          <Quote key={i.ref} i={i}>
-            {asks.has(i.ref) && <Chip hue="orange">{t('Waits for you')}</Chip>}
-            <Marks i={i} />
-            {i.changes.length > 0 && (
-              <span>
-                {t('Became')} {i.changes.join(', ')}
-              </span>
-            )}
-            {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
-          </Quote>
-        ))}
-      </div>
+      {!!ideas?.length && (
+        <Box
+          title={state === 'new' ? t('To shape') : state === 'done' ? t('Became work') : t('Dismissed')}
+          count={ideas.length}
+        >
+          {ideas.map((i) => (
+            <li key={i.ref} className="border-t border-soft first:border-0">
+              <InputRow input={i}>{asks.has(i.ref) && <Label hue="orange">{t('Waits for you')}</Label>}</InputRow>
+            </li>
+          ))}
+        </Box>
+      )}
+      {adding && <AddInput open kind="idea" onClose={() => setAdding(false)} />}
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
-  )
-}
-
-const isPull = (url: string) => /[/]pull[/]/.test(url)
-
-function Marks({ i }: { i: Input }) {
-  return (
-    <>
-      {i.kind === 'feedback' && <Chip hue="pink">{t('Feedback')}</Chip>}
-      {i.source && <Chip hue="slate">{t(isPull(i.source) ? 'Pull request' : 'GitHub issue')}</Chip>}
-      {i.held ? <Chip hue="orange">{t('Held')}</Chip> : !i.known && <Chip hue="orange">{t('From outside')}</Chip>}
-      {i.feature && <span>{i.feature}</span>}
-      {i.notes.length > 0 && (
-        <span className="inline-flex items-center gap-1">
-          <Icon name="message-square" size="xs" />
-          {i.notes.length}
-        </span>
-      )}
-    </>
   )
 }
 
@@ -297,7 +246,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const { data: trace } = useData<Trace>(i.changes.length ? `${root}/trace/${i.ref}` : null)
   const { data: images } = useData<Image[]>(`${root}/images?ref=${i.ref}`)
   const make = useMake()
-  const [answer, setAnswer] = useState('')
+  const areas = useAreas()
   const [dismissing, setDismissing] = useState(false)
   const [why, setWhy] = useState('')
   const settle = (state: string, outcome = '') => run(() => ask('PUT', base, { state, outcome }))
@@ -317,165 +266,167 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       ),
     )
   const write = () => job.start('inbox', [i.ref], prompt(project.slug, i.ref))
+  const { title, rest } = plain(i.text)
+  const state =
+    i.state === 'dismissed'
+      ? ({ name: t('Dismissed'), icon: 'circle-slash', hue: 'slate' } as const)
+      : i.state === 'done'
+        ? ({ name: t('Became work'), icon: 'circle-check', hue: 'green' } as const)
+        : ({ name: t(i.kind === 'idea' ? 'Idea' : 'Feedback'), icon: 'circle-dot', hue: 'violet' } as const)
+  const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   return (
-    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-9">
-      {i.state !== 'dismissed' && (
-        <ol className="flex gap-1.5" aria-label={t('Where it is')}>
-          {STEPS.map((name, n) => (
-            <li key={name} className="min-w-0 flex-1" aria-current={n === at ? 'step' : undefined}>
-              <span className={`block h-1 rounded-full ${n <= at ? 'bg-accent' : 'bg-stat-track'}`} />
-              <span
-                className={`mt-1.5 block truncate text-meta ${n === at ? 'font-medium text-strong' : 'text-muted max-sm:sr-only'}`}
-              >
-                {t(name)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div>
-        <p
-          className={`max-w-4xl whitespace-pre-line text-strong wrap-anywhere ${i.text.length > 160 ? 'text-h2 font-medium' : 'text-display'}`}
-        >
-          {i.text.length > 600 ? i.text.slice(0, 600) + '…' : i.text}
-        </p>
-        {i.text.length > 600 && (
-          <Fold title={t('Read all of it')}>
-            <Markdown small>{i.text}</Markdown>
-          </Fold>
-        )}
-        <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-          <Who name={i.by} kind={i.byKind} />
-          <Ago at={i.created} />
-          <Ref>{i.ref}</Ref>
-          <Marks i={{ ...i, notes: [] }} />
-          {i.source && (
-            <a href={i.source} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
-              GitHub
-            </a>
-          )}
-          {edit && (
-            <span className="ms-auto">
-              <Menu
-                label={t('More')}
-                items={[
-                  i.state === 'new'
-                    ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }
-                    : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') },
-                ]}
-              >
-                <Icon name="ellipsis" />
-              </Menu>
-            </span>
-          )}
-        </p>
-      </div>
-      <JobPanel job={job} />
-      {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined }} />}
-      {asked.map((d) => (
-        <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
-      ))}
-      {proposed.map((c) => (
-        <TurnCard key={c.ref} turn={make.proposed(c)} />
-      ))}
-      {i.state === 'dismissed' && (
-        <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
-      )}
-      {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
-      {edit && !job.running && i.state === 'new' && !i.held && !asked.length && !made.length && (
-        <Card className="deck-in panel--up p-6 sm:p-9">
-          <h2 className="text-h1 text-strong">
-            {chosen.length ? t('The direction is clear. Shall it be written up?') : t('Which way could it go?')}
-          </h2>
-          <p className="mt-1.5 text-prose text-muted">
-            {chosen.length
-              ? t('An agent turns it into requirements, tests and tasks. You read them before anything is built.')
-              : t('An agent looks at what is near it in the product and brings you two to four ways, to choose one.')}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {chosen.length ? (
-              <Button variant="primary" onClick={write}>
-                <Icon name="sparkles" />
-                {t('Write it up')}
-              </Button>
-            ) : (
-              <>
-                <Button variant="primary" onClick={explore}>
-                  <Icon name="lightbulb" />
-                  {t('Find ways')}
-                </Button>
-                <Button variant="ghost" onClick={write}>
-                  {t('It is clear already: write it up')}
-                </Button>
-              </>
-            )}
-          </div>
-        </Card>
-      )}
-      {made
-        .filter((c) => c.stage !== 'proposed')
-        .map((c) => (
-          <Card key={c.ref} className="overflow-hidden">
-            <ChangeRow change={c} />
-          </Card>
+    <>
+      <Head
+        title={title}
+        number={i.ref}
+        state={<State {...state} />}
+        actions={
+          edit && (
+            <Menu
+              label={t('More')}
+              className="ui-btn ui-btn--secondary ui-btn--icon ui-btn--md"
+              items={[
+                i.state === 'new'
+                  ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }
+                  : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') },
+              ]}
+            >
+              <Icon name="ellipsis" />
+            </Menu>
+          )
+        }
+      >
+        <span>
+          {t('by {who}', { who: i.by })}, <Ago at={i.created} />
+        </span>
+      </Head>
+      <div className="mb-5 border-b border-default" />
+      <Sheet
+        facts={[
+          i.state !== 'dismissed' && [
+            t('Where it is'),
+            <ol key="steps" className="grid w-full gap-1">
+              {STEPS.map((name, n) => (
+                <li
+                  key={name}
+                  aria-current={n === at ? 'step' : undefined}
+                  className={`flex items-center gap-2 ${n === at ? 'font-medium text-strong' : 'text-muted'}`}
+                >
+                  <Icon
+                    name={n < at || out ? 'circle-check' : n === at ? 'circle-dot' : 'circle-dashed'}
+                    className={n < at || out ? 'text-success' : n === at ? 'text-accent' : ''}
+                  />
+                  {t(name)}
+                </li>
+              ))}
+            </ol>,
+          ],
+          !!i.feature && [
+            t('About'),
+            <span key="about" className="flex flex-wrap items-center gap-2">
+              {areas([i.feature]).map((a) => (
+                <Label key={a}>{a}</Label>
+              ))}
+              <Link href={`/${project.slug}/features/${i.feature}`} className="text-accent hover:underline">
+                {i.feature}
+              </Link>
+            </span>,
+          ],
+          !!i.source && [
+            t('Came from'),
+            <a
+              key="source"
+              href={i.source}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-accent hover:underline"
+            >
+              {t(isPull(i.source) ? 'Pull request' : 'GitHub issue')} {number && '#' + number}
+            </a>,
+          ],
+          made.length > 0 && [
+            t('Became'),
+            made.map((c) => (
+              <Link key={c.ref} href={`/${project.slug}/changes/${c.ref}`} className="text-accent hover:underline">
+                {c.ref}
+              </Link>
+            )),
+          ],
+        ]}
+      >
+        <Comment by={i.by} kind={i.byKind} at={i.created}>
+          <Markdown small>{rest || i.text}</Markdown>
+          {images && images.length > 0 && <Pictures of={i.ref} images={images} />}
+        </Comment>
+        {i.notes.map((n, k) => (
+          <Comment key={k} by={n.by} kind={n.byKind} at={n.at}>
+            <Markdown small>{n.text}</Markdown>
+          </Comment>
         ))}
-      <div className="panel overflow-hidden">
         {chosen.length > 0 && (
-          <Fold title={t('What you chose')} open>
-            <Decided all={chosen} />
-          </Fold>
+          <Box title={t('What you chose')}>
+            <li>
+              <Decided all={chosen} />
+            </li>
+          </Box>
         )}
-        <Fold
-          title={t('Thinking it through')}
-          open={!!i.notes.length && i.state === 'new' && !asked.length && !chosen.length}
-          aside={i.notes.length ? <span className="text-meta text-muted">{i.notes.length}</span> : undefined}
-        >
-          <div className="grid grid-cols-1 gap-4">
-            {i.notes.map((n, k) => (
-              <article key={k} className="border-s-2 border-default ps-3">
-                <header className="mb-1 flex items-center gap-2 text-meta text-muted">
-                  <Who name={n.by} kind={n.byKind} />
-                  <Ago at={n.at} />
-                </header>
-                <Markdown small>{n.text}</Markdown>
-              </article>
-            ))}
-            {edit && i.state === 'new' && (
-              <form
-                className="grid grid-cols-1 gap-2"
-                onSubmit={async (e) => {
-                  e.preventDefault()
-                  await run(() => ask('POST', base + '/notes', { text: answer }))
-                  setAnswer('')
-                }}
-              >
-                <TextArea
-                  label={i.notes.length ? t('Your answer') : t('Add to it')}
-                  rows={2}
-                  value={answer}
-                  onChange={(e) => setAnswer(e.target.value)}
-                  hint={
-                    project.auto === 'discuss' && status.ai
-                      ? t('The AI goes on from your answer by itself within a few minutes.')
-                      : t('What you write here counts when it is turned into work.')
-                  }
-                />
-                <Button type="submit" size="sm" className="justify-self-end" disabled={!answer.trim()}>
-                  {t('Write')}
-                </Button>
-              </form>
-            )}
-          </div>
-        </Fold>
-        <Fold title={t('Pictures')} open={!!images?.length}>
-          <Pictures of={i.ref} images={images ?? []} />
-        </Fold>
+        {i.state === 'dismissed' && (
+          <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
+        )}
+        {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
         {made.length > 0 && (
-          <Fold title={t('Its whole way')}>
-            <TraceView of={i.ref} />
-          </Fold>
+          <Box title={t('What came of it')} count={made.length}>
+            {made.map((c) => (
+              <li key={c.ref} className="border-t border-soft first:border-0">
+                <Row change={c} />
+              </li>
+            ))}
+          </Box>
         )}
-      </div>
+        <JobPanel job={job} />
+        {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined, by: undefined }} />}
+        {asked.map((d) => (
+          <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
+        ))}
+        {proposed.map((c) => (
+          <TurnCard key={c.ref} turn={make.proposed(c)} />
+        ))}
+        {edit && !job.running && i.state === 'new' && !i.held && !asked.length && !made.length && (
+          <Verdict
+            hue="violet"
+            title={chosen.length ? t('The direction is clear. Shall it be written up?') : t('Which way could it go?')}
+            said={
+              chosen.length
+                ? t('An agent turns it into requirements, tests and tasks. You read them before anything is built.')
+                : t('An agent looks at what is near it in the product and brings you two to four ways, to choose one.')
+            }
+            foot={
+              <div className="flex flex-wrap gap-2">
+                {!chosen.length && (
+                  <Button variant="primary" onClick={explore}>
+                    {t('Find ways')}
+                  </Button>
+                )}
+                <Button variant={chosen.length ? 'primary' : 'secondary'} onClick={write}>
+                  {chosen.length ? t('Write it up') : t('It is clear already: write it up')}
+                </Button>
+              </div>
+            }
+          />
+        )}
+        {edit && i.state === 'new' && (
+          <Talk
+            label={t('Add to it')}
+            hint={
+              project.auto === 'discuss' && status.ai
+                ? t('The AI goes on from your answer by itself within a few minutes.')
+                : t('What you write here counts when it is turned into work.')
+            }
+            send={(text) => run(() => ask('POST', base + '/notes', { text }))}
+          />
+        )}
+        {edit && !images?.length && <Pictures of={i.ref} images={[]} />}
+      </Sheet>
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
       {dismissing && (
         <Dialog
@@ -501,6 +452,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           />
         </Dialog>
       )}
-    </div>
+    </>
   )
 }

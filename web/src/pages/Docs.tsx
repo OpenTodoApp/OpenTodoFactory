@@ -2,21 +2,7 @@ import { useState } from 'react'
 import { ask, useData, type Doc, type Feature } from '../api'
 import { t } from '../i18n'
 import { Markdown } from '../md'
-import {
-  Ago,
-  Confirm,
-  copy,
-  Dialog,
-  Empty,
-  Fold,
-  Menu,
-  Page,
-  ProductTabs,
-  run,
-  TextArea,
-  useHere,
-  Waiting,
-} from '../parts'
+import { Ago, Confirm, copy, Dialog, Empty, Fold, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
 import { go, Link } from '../router'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -38,8 +24,8 @@ export default function DocsPage({ slug }: { slug?: string }) {
   const exported = (kind: string) => location.assign(`/api/v1/projects/${project.slug}/export?kind=${kind}`)
   return (
     <Page
-      title={d?.title ?? t('Product')}
-      crumbs={slug ? [{ name: t('Documentation'), href: `/${project.slug}/docs` }] : undefined}
+      title={d?.title ?? t('Docs')}
+      crumbs={slug ? [{ name: t('Docs'), href: `/${project.slug}/docs` }] : undefined}
       actions={
         <>
           <Menu
@@ -78,11 +64,10 @@ export default function DocsPage({ slug }: { slug?: string }) {
         </>
       }
     >
-      {!slug && <ProductTabs at="docs" />}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav
           aria-label={t('Pages')}
-          className={`${slug ? 'max-lg:hidden' : ''} min-w-0 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto`}
+          className={`${slug ? 'max-lg:hidden' : ''} min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto`}
         >
           <input
             type="search"
