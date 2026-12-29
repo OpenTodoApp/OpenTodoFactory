@@ -41,7 +41,7 @@ export function Question({ of: d }: { of: Decision }) {
   const by = d.by.replace(/ \([^)]*\)$/, '')
   return (
     <Peeking here={d.ref}>
-      <article className="mx-auto max-w-[44rem]">
+      <article className="mx-auto max-w-[64rem]">
         <p className="mb-3 text-body">
           <Link href={`/${project.slug}/decisions`} className="text-accent hover:underline">
             {t('Decisions')}
@@ -68,7 +68,7 @@ export function Question({ of: d }: { of: Decision }) {
           </span>
         </div>
         {(d.state === 'heard' ? turn.context : d.context) && (
-          <div className="mt-6 grid gap-3 text-prose text-default wrap-anywhere">
+          <div className="mt-6 grid max-w-[48rem] gap-3 text-prose text-default wrap-anywhere">
             {paragraphs(d.state === 'heard' ? turn.context : d.context).map((p, n) => (
               <p key={n}>{inline(p, true)}</p>
             ))}
@@ -152,7 +152,7 @@ function Answer({
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-72 wrap-anywhere">
           <h3 className="text-title text-strong">{label}</h3>
-          {children && <p className="mt-1 text-prose text-muted">{children}</p>}
+          {children && <p className="mt-1 max-w-[48rem] text-prose text-muted">{children}</p>}
         </div>
         {button}
       </div>
