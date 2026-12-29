@@ -5,6 +5,7 @@ import { useMake } from '../Decide'
 import { HandOff } from '../HandOff'
 import { many, t } from '../i18n'
 import { Row } from '../List'
+import { held } from '../need'
 import { Num, Page, run, STAGE, useHere, Waiting } from '../parts'
 import { Link } from '../router'
 import { Timeline } from '../Timeline'
@@ -120,6 +121,7 @@ export default function AgentsPage() {
         )}
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {fold('play', t('Next in line'), 'ready', ready?.ready ?? [])}
+          {fold('hourglass', t('Built, waiting'), 'waiting', open.filter(held))}
           {fold(
             STAGE.review.icon,
             t('Built, to be checked'),

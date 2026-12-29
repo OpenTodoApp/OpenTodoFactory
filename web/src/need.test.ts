@@ -16,6 +16,11 @@ test('what is needed of a change, and from whom', () => {
   expect(need_(change({ unclear: asks, done: 3 }))).toBe('unclear')
   expect(need_(change({ done: 4 }))).toBe('release')
   expect(need_(change({ stage: 'building', left: true }))).toBe('start')
+  const work = (why: string, over = 0) => ({ work: { who: 'Claude', hold: { why, over } } }) as Partial<Change>
+  expect(need_(change({ stage: 'building', ...work('branch') }))).toBe('held')
+  expect(need_(change({ stage: 'building', asks, ...work('branch') }))).toBe('held')
+  expect(need_(change({ stage: 'building', asks, ...work('person') }))).toBe('try')
+  expect(need_(change({ stage: 'building', ...work('branch', 5) }))).toBe('start')
   expect(need_(change({ stage: 'next', waits: ['OT-1'] }))).toBe('wait')
   expect(need_(change({ stage: 'shipped', trial: 'on an iPhone' }))).toBe('try')
   expect(need_(change({ stage: 'shipped' }))).toBe('nothing')

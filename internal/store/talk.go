@@ -115,6 +115,11 @@ func (t *tx) say(num int64, words, wish, was string) error {
 			return err
 		}
 	}
+	if t.who.Kind == Human && wish != "note" {
+		if err := t.goOn(num, HoldPerson, words); err != nil {
+			return err
+		}
+	}
 	return t.exec("INSERT INTO messages (project_id, num, by, by_kind, at, text, wish, was, waits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", t.project.ID, num, t.who.Name, t.who.Kind, t.now, words, wish, was, t.who.Kind == Human && wish != "note")
 }
 

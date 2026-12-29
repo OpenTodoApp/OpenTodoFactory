@@ -1,8 +1,8 @@
 // Lists and what stands on a page about one thing: rows with a state, labels and counts; comments; and the box that asks.
 import { type ReactNode } from 'react'
-import { useData, type Change, type Feature, type Input, type Stage, type Work } from './api'
+import { useData, type Change, type Feature, type Hold, type Input, type Work } from './api'
 import { ago, many, t } from './i18n'
-import { need, theirs } from './need'
+import { held, need, theirs } from './need'
 import { inline } from './md'
 import { Num, PriorityMark, STAGE, STAGE_SAYS, useHere, useMinute } from './parts'
 import { plain } from './plain'
@@ -68,9 +68,28 @@ export function useAreas(): (features: string[]) => string[] {
   return (features) => (data ? [...new Set(features.filter(Boolean).map((f) => of.get(f) || f))] : [])
 }
 
-export function StageIcon({ stage, left }: { stage: Stage; left?: boolean }) {
-  const s = left ? { hue: 'yellow', icon: 'circle-dashed' as const } : STAGE[stage]
-  const says = t(left ? 'Unfinished: begun, and nobody is on it' : STAGE_SAYS[stage])
+/** The sign of where a change stands: its stage, or what is said apart from it. */
+export function signOf(c: Pick<Change, 'stage'> & Partial<Pick<Change, 'left' | 'work'>>): {
+  name: string
+  says: string
+  icon: IconName
+  hue: Hue
+} {
+  if (held(c))
+    return {
+      name: 'Built and waiting',
+      says: 'Built, waiting: it goes on once what it waits for is there',
+      icon: 'hourglass',
+      hue: 'teal',
+    }
+  if (c.left)
+    return { name: 'Unfinished', says: 'Unfinished: begun, and nobody is on it', icon: 'circle-dashed', hue: 'yellow' }
+  return { ...STAGE[c.stage], says: STAGE_SAYS[c.stage] }
+}
+
+export function StageIcon({ of }: { of: Parameters<typeof signOf>[0] }) {
+  const s = signOf(of)
+  const says = t(s.says)
   return (
     <span data-hue={s.hue} data-tip={says} className="z-raised mt-[3px] shrink-0 text-hue-solid">
       <Icon name={s.icon} label={says} />
@@ -99,11 +118,29 @@ const Spot = ({ n }: { n: number }) => (
   </span>
 )
 
+/** Why something built waits, in a few words. */
+export const whyHeld = (h: Hold) =>
+  ({
+    branch: t('the branch is closed'),
+    pull: t('for pull request #{n}', { n: h.pull.split('/').at(-1)! }),
+    person: t('for you'),
+    other: h.note,
+  })[h.why]
+
 /** Where a change stands, in a few words. */
 export function Standing({ of: c }: { of: Change }) {
   const { project } = useHere()
   const { find } = useQueue()
-  if (c.work)
+  useMinute()
+  const wait = held(c)
+  if (wait)
+    return (
+      <>
+        <span className="text-default">{c.work!.who}</span>,{' '}
+        {t('built {time}, waits: {why}', { time: ago(wait.since), why: whyHeld(wait) })}
+      </>
+    )
+  if (c.work && !c.work.hold)
     return (
       <>
         <span className="text-default">{c.work.who}</span>, <Sign of={c.work} />
@@ -123,6 +160,7 @@ export function Standing({ of: c }: { of: Change }) {
   if (line && project.starts && !line.waits.length && ['start', 'agents', 'unclear'].includes(n))
     return <Spot n={line.place} />
   if (n === 'merge') return t('built, the agents merge it')
+  if (c.work?.hold) return t('built, and what it waited for is there')
   if (c.left) return t('begun, and nobody is on it')
   if (c.waits.length && c.stage !== 'shipped') return t('waits for {refs}', { refs: c.waits.join(', ') })
   if (c.stage === 'shipped') return c.shipped ? t('released {time}', { time: ago(c.shipped) }) : t('released')
@@ -226,7 +264,7 @@ export function Row({ change: c, lead, children }: { change: Change; lead?: Reac
   return (
     <Shape
       lead={lead}
-      icon={<StageIcon stage={c.stage} left={c.left} />}
+      icon={<StageIcon of={c} />}
       href={`/${project.slug}/changes/${c.ref}`}
       title={c.title}
       labels={
@@ -283,7 +321,10 @@ function Marks({ c }: { c: Change }) {
       </span>
       <span
         className="max-md:hidden"
-        data-tip={who && t(c.work ? '{name} is on it' : 'Proposed by {name}', { name: who.name })}
+        data-tip={
+          who &&
+          t(c.work?.hold ? '{name} built it' : c.work ? '{name} is on it' : 'Proposed by {name}', { name: who.name })
+        }
       >
         {who && <Face {...who} />}
       </span>
@@ -525,7 +566,7 @@ export function Verdict({
 /** The tasks around where someone at work is; the one they are at breathes for as long as they give a sign. */
 export function Doing({ change: c }: { change: Change }) {
   const at = c.steps?.findIndex((s) => !s.done) ?? -1
-  if (!c.work || !c.steps?.length) return null
+  if (!c.work || c.work.hold || !c.steps?.length) return null
   return (
     <ol data-hue="violet" className="panel">
       {c.steps.map((s, n) => (

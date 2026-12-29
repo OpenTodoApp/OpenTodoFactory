@@ -16,6 +16,9 @@ project can turn on.
 - Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how
   long; at its right your buttons, the advised one last, with what is done seldom behind the dots. What waits for an agent
   shows its place in line there. The page itself keeps what it is, how far it is and its pictures.
+- Work that is built and cannot go on yet, because the branch is closed, another pull request comes first or you have to
+  try something, is shown as built and waiting, with why, where the work is and for how long. It is never called silent, no
+  other agent is sent to it, and it is in line again once what it waited for is there.
 - Agents take what you accepted to the end, the merge included; new projects begin that way. Where a project does not let
   them yet, one button next to the request does. Mark a change “I want to check the code”, and you are asked before it is
   merged.

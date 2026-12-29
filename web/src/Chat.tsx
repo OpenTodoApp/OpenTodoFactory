@@ -30,6 +30,8 @@ export interface Said {
 const HAPPENED: Record<string, string> = {
   accepted: '{name} accepted it',
   started: '{name} began to build it',
+  holds: '{name} built it, and it waits',
+  'goes on': 'What it waited for is there',
   shipped: 'Released',
 }
 const NEEDED = /^(Needed from you|Nothing needed from you)\s*[:.,]\s*/i

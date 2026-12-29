@@ -3,9 +3,9 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import { useData, type FullChange, type Input } from './api'
 import { Noticed } from './Behaviour'
 import { t } from './i18n'
-import { Head, Label, Standing, State, useAreas } from './List'
+import { Head, Label, signOf, Standing, State, useAreas } from './List'
 import { inline, Markdown } from './md'
-import { Dialog, STAGE, useHere, Waiting } from './parts'
+import { Dialog, useHere, Waiting } from './parts'
 import { plain } from './plain'
 import { Link } from './router'
 import { Said } from './Trace'
@@ -61,7 +61,7 @@ function OneChange({ name }: { name: string }) {
   const { data: c, error } = useData<FullChange>(`/projects/${project.slug}/changes/${name}`)
   const areas = useAreas()
   if (!c) return <Waiting error={error} />
-  const s = c.left ? { name: 'Unfinished', icon: 'circle-dashed' as const, hue: 'yellow' as const } : STAGE[c.stage]
+  const s = signOf(c)
   return (
     <div className="grid gap-5">
       <Head title={c.title} number={c.ref} state={<State name={t(s.name)} icon={s.icon} hue={s.hue} />}>

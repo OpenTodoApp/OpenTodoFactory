@@ -100,6 +100,8 @@ type Work struct {
 	Started int64  `json:"started"`
 	Beat    int64  `json:"beat"`
 	Quiet   bool   `json:"quiet"`
+	// Hold is there when it is built and waits.
+	Hold *Hold `json:"hold,omitempty"`
 }
 
 // FeatureDelta is a delta with the feature it is of.
@@ -178,9 +180,10 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var c Change
 		var num, started, beat int64
 		var priority int
-		var tasks, features, waits, who, note string
+		var tasks, features, waits, who, note, hold string
+		var over int64
 		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.WordsOnly, &c.CheckCode, &c.Gist,
-			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &c.Waiting, &who, &note, &started, &beat)
+			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &c.Waiting, &who, &note, &started, &beat, &hold, &over)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
 		for _, a := range spec.Asks(tasks) {
@@ -193,7 +196,10 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		c.Gist = gist(c.Gist)
 		c.Features, c.Waits = split(features), split(waits)
 		if started > 0 {
-			c.Work = &Work{who, note, started, beat, beat < quiet}
+			c.Work = &Work{who, note, started, beat, beat < quiet, held(hold, over)}
+			if c.Work.Hold != nil {
+				c.Work.Quiet = over > 0 // nobody is on it any more, and until then nobody has to say anything
+			}
 			c.Steps = spec.Around(tasks, 2, 2)
 		}
 		return c, err
@@ -204,7 +210,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 	  coalesce((SELECT max(id) FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind = 'before'), 0),
 	  coalesce((SELECT id FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind <> 'before' ORDER BY kind = 'after' DESC, id DESC LIMIT 1), 0),
 	  coalesce((SELECT min(at) FROM messages m WHERE m.project_id = c.project_id AND m.num = c.num AND m.waits = 1), 0),
-	  coalesce(w.who, ''), coalesce(w.note, ''), coalesce(w.started_at, 0), coalesce(w.beat_at, 0)
+	  coalesce(w.who, ''), coalesce(w.note, ''), coalesce(w.started_at, 0), coalesce(w.beat_at, 0), coalesce(w.hold, ''), coalesce(w.over_at, 0)
 	  FROM changes c LEFT JOIN runs w ON w.id = (SELECT max(id) FROM runs WHERE change_id = c.id AND ended_at = 0)
 	  WHERE c.project_id = ? `+where+` ORDER BY `+order, append([]any{p.ID}, args...)...)
 	if err != nil || len(all) == 0 {
@@ -731,6 +737,9 @@ func (t *tx) moveTo(c *row, stage, note string) error {
 			return err
 		}
 	}
+	if err := t.exec("UPDATE runs SET hold = '', over_at = 0 WHERE change_id = ? AND ended_at = 0", c.id); err != nil {
+		return err // it goes on
+	}
 	verb := "moved"
 	if c.stage == Proposed && stage != Dropped {
 		verb = "accepted"
@@ -861,13 +870,18 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 				bad = append(bad, ref+" corrects words only: there is nothing to build, and a person's yes puts the new words in place.")
 				continue
 			}
-			var other string
-			var beat int64
-			err = t.QueryRowContext(ctx, "SELECT who, beat_at FROM runs WHERE change_id = ? AND ended_at = 0 ORDER BY id DESC LIMIT 1", c.id).Scan(&other, &beat)
+			var other, hold string
+			var beat, over int64
+			err = t.QueryRowContext(ctx, "SELECT who, beat_at, hold, over_at FROM runs WHERE change_id = ? AND ended_at = 0 ORDER BY id DESC LIMIT 1", c.id).Scan(&other, &beat, &hold, &over)
 			if err != nil && !noRows(err) {
 				return err
 			}
-			if err == nil && other != agent && !takeOver && beat > s.Now().Add(-QuietAfter).Unix() {
+			h := held(hold, over)
+			if h.Waits() && other != agent && !takeOver {
+				bad = append(bad, fmt.Sprintf("%s is built already, by %s, and waits: %s The work is at %s. Choose another, or take it over with takeOver when a person asks.", ref, other, h.Says(), h.At))
+				continue
+			}
+			if err == nil && h == nil && other != agent && !takeOver && beat > s.Now().Add(-QuietAfter).Unix() {
 				bad = append(bad, fmt.Sprintf("%s is being built by %s. Choose another, or take it over with takeOver when a person asks.", ref, other))
 				continue
 			}
@@ -896,7 +910,7 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 			return bad
 		}
 		if p.AtOnce > 0 && who.Kind == Agent {
-			names, err := list(ctx, t, text, "SELECT ?2 || '-' || c.num || ' (' || r.who || ')' FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.beat_at > ?3 AND c.stage = 'building' ORDER BY c.num",
+			names, err := list(ctx, t, text, "SELECT ?2 || '-' || c.num || ' (' || r.who || ')' FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.hold = '' AND r.beat_at > ?3 AND c.stage = 'building' ORDER BY c.num",
 				p.ID, p.Key, s.Now().Add(-QuietAfter).Unix())
 			if err != nil {
 				return err
@@ -918,6 +932,8 @@ type Report struct {
 	Unticked []string     `json:"unticked"`
 	Links    []Link       `json:"links"`
 	Tests    []TestReport `json:"tests"`
+	// Waiting says that it is built and cannot go on yet.
+	Waiting *Hold `json:"waiting,omitempty"`
 	// Stage is review, release, shipped, or next to give it back; empty stays.
 	Stage string `json:"stage"`
 	// Try is what a person still has to try once it is out; "" says that it was tried and works.
@@ -932,7 +948,8 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 			return err
 		}
 		c := found[0]
-		if err := t.exec("UPDATE runs SET beat_at = ?, note = CASE WHEN ? = '' THEN note ELSE ? END WHERE change_id = ? AND ended_at = 0", t.now, r.Note, r.Note, c.id); err != nil {
+		// Whoever reports after what it waited for was there goes on with it. While it waits, a word does not end that, but a stage does.
+		if err := t.exec("UPDATE runs SET beat_at = ?1, note = CASE WHEN ?2 = '' THEN note ELSE ?2 END, hold = iif(over_at > 0 OR ?4, '', hold), over_at = 0 WHERE change_id = ?3 AND ended_at = 0", t.now, r.Note, c.id, r.Stage != ""); err != nil {
 			return err
 		}
 		was, err := text(t.QueryRowContext(ctx, "SELECT tasks FROM changes WHERE id = ?", c.id))
@@ -964,6 +981,12 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 			if err := t.note(map[bool]string{true: "tried", false: "to try"}[strings.TrimSpace(*r.Try) == ""], p.ref(c.num), c.title, *r.Try); err != nil {
 				return err
 			}
+		}
+		if r.Waiting != nil {
+			if r.Stage != "" && r.Stage != Building {
+				return problem("“waiting” is for what is built and cannot go on. Leave out the stage: with it the change would be in %s.", r.Stage)
+			}
+			return t.hold(&c, cmp.Or(strings.TrimSpace(agent), who.Name), *r.Waiting, r.Links)
 		}
 		if r.Stage != "" {
 			if !slices.Contains(Stages, r.Stage) {
