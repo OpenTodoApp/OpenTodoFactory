@@ -120,6 +120,17 @@ type FullChange struct {
 	Decisions    []Decision     `json:"decisions"`
 	Images       []Image        `json:"images"`
 	Talk         []Note         `json:"talk"`
+	// Repo is what the repository says of its tasks, when it is something else.
+	Repo *RepoTasks `json:"repo,omitempty"`
+}
+
+// RepoTasks is the checklist of a change in its repository, beside the one here.
+type RepoTasks struct {
+	Done  int `json:"done"`
+	Tasks int `json:"tasks"`
+	// Here are the tasks done here and open there, There the other way round.
+	Here  []string `json:"here"`
+	There []string `json:"there"`
 }
 
 // ParseRef reads OT-12, or 12.
@@ -320,17 +331,32 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 	if c.Decisions, err = s.Decisions(ctx, p, "", append([]string{c.Ref}, c.Inputs...)...); err != nil {
 		return nil, err
 	}
+	if c.Stage != Shipped && c.Stage != Dropped {
+		theirs, err := text(s.rd.QueryRowContext(ctx, "SELECT repo_tasks FROM changes WHERE id = ?", c.ID))
+		if err != nil {
+			return nil, err
+		}
+		if here, there := spec.Apart(c.TaskList, theirs); len(here)+len(there) > 0 {
+			c.Repo = &RepoTasks{Here: append([]string{}, here...), There: append([]string{}, there...)}
+			c.Repo.Done, c.Repo.Tasks = spec.Tasks(theirs)
+		}
+	}
 	c.Images, err = s.Images(ctx, p.ID, c.Ref)
 	return c, err
 }
 
 // ChangeEdit is what to alter of a change; nil leaves as it is.
 type ChangeEdit struct {
-	Title        *string         `json:"title,omitempty"`
-	Summary      *string         `json:"summary,omitempty"`
-	Why          *string         `json:"why,omitempty"`
-	Design       *string         `json:"design,omitempty"`
-	Tasks        *string         `json:"tasks,omitempty"`
+	Title   *string `json:"title,omitempty"`
+	Summary *string `json:"summary,omitempty"`
+	Why     *string `json:"why,omitempty"`
+	Design  *string `json:"design,omitempty"`
+	Tasks   *string `json:"tasks,omitempty"`
+	// TasksWere is the checklist as a person saw it before they altered it: what was done since stays done.
+	TasksWere string `json:"tasksWere,omitempty"`
+	// Ticked and Unticked are tasks, by number or by their whole words.
+	Ticked       []string        `json:"ticked,omitempty"`
+	Unticked     []string        `json:"unticked,omitempty"`
 	Priority     *string         `json:"priority,omitempty"`
 	Waits        *[]string       `json:"waits,omitempty"`
 	Requirements *[]FeatureDelta `json:"requirements,omitempty"`
@@ -381,6 +407,31 @@ func (t *tx) changesOf(refs []string) ([]row, error) {
 const maxSummary = 280
 
 func (t *tx) editChange(c *row, e ChangeEdit) error {
+	if e.Tasks != nil || len(e.Ticked)+len(e.Unticked) > 0 {
+		was, err := text(t.QueryRowContext(t.ctx, "SELECT tasks FROM changes WHERE id = ?", c.id))
+		if err != nil {
+			return err
+		}
+		list := was
+		if e.Tasks != nil {
+			seen := e.TasksWere
+			if seen == "" && t.who.Kind == Human { // they saw the whole list as it was
+				seen = was
+			}
+			list = spec.Keep(*e.Tasks, was, seen)
+		}
+		for _, n := range e.Unticked {
+			if slices.Contains(e.Ticked, n) {
+				return problem("Task %s is both ticked and unticked. Nothing was saved.", n)
+			}
+		}
+		list, missing := spec.Mark(list, e.Ticked, true)
+		list, more := spec.Mark(list, e.Unticked, false)
+		if missing = append(missing, more...); len(missing) > 0 {
+			return problem("There is no task %s. Nothing was saved. The checklist is:\n\n%s", strings.Join(missing, ", "), was)
+		}
+		e.Tasks = &list
+	}
 	for column, v := range map[string]*string{"title": e.Title, "summary": e.Summary, "why": e.Why, "design": e.Design, "tasks": e.Tasks} {
 		if v == nil {
 			continue
@@ -846,10 +897,13 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 
 // Report is what someone at work says of a change.
 type Report struct {
-	Note  string       `json:"note"`
-	Tasks *string      `json:"tasks,omitempty"` // the whole checklist, ticked so far
-	Links []Link       `json:"links"`
-	Tests []TestReport `json:"tests"`
+	Note  string  `json:"note"`
+	Tasks *string `json:"tasks,omitempty"` // the whole checklist; what is done stays done
+	// Ticked and Unticked are tasks done now, and not done after all, by number.
+	Ticked   []string     `json:"ticked"`
+	Unticked []string     `json:"unticked"`
+	Links    []Link       `json:"links"`
+	Tests    []TestReport `json:"tests"`
 	// Stage is review, release, shipped, or next to give it back; empty stays.
 	Stage string `json:"stage"`
 	// Try is what a person still has to try once it is out; "" says that it was tried and works.
@@ -871,8 +925,8 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 		if err != nil {
 			return err
 		}
-		if r.Tasks != nil {
-			if err := t.editChange(&c, ChangeEdit{Tasks: r.Tasks}); err != nil {
+		if r.Tasks != nil || len(r.Ticked)+len(r.Unticked) > 0 {
+			if err := t.editChange(&c, ChangeEdit{Tasks: r.Tasks, Ticked: r.Ticked, Unticked: r.Unticked}); err != nil {
 				return err
 			}
 		}

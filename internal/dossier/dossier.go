@@ -478,6 +478,7 @@ func Change(c *store.FullChange) string {
 	if c.TaskList != "" {
 		b.line("\n## Tasks\n\n%s", c.TaskList)
 	}
+	b.line("%s", repo(c))
 	if len(c.FullInputs) > 0 {
 		b.line("\n## What people asked for\n")
 		for _, i := range c.FullInputs {
@@ -595,6 +596,21 @@ func Decisions(all []store.Decision) string {
 	return b.String()
 }
 
+// repo says where the checklist in the repository differs.
+func repo(c *store.FullChange) string {
+	if c.Repo == nil {
+		return ""
+	}
+	s := fmt.Sprintf("\nThe repository, when it was last read, has %d of %d tasks done.", c.Repo.Done, c.Repo.Tasks)
+	if len(c.Repo.Here) > 0 {
+		s += "\nDone here and open there:\n- " + strings.Join(c.Repo.Here, "\n- ")
+	}
+	if len(c.Repo.There) > 0 {
+		s += "\nDone there and open here:\n- " + strings.Join(c.Repo.There, "\n- ")
+	}
+	return s
+}
+
 // Status is a change in a few lines: where it stands, its tasks and its links.
 func Status(c *store.FullChange) string {
 	var b page
@@ -606,6 +622,7 @@ func Status(c *store.FullChange) string {
 	if c.TaskList != "" {
 		b.line("\n%s", c.TaskList)
 	}
+	b.line("%s", repo(c))
 	if len(c.Decisions) > 0 {
 		b.line("\n%s", Decisions(c.Decisions))
 	}
