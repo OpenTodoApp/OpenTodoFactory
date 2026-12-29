@@ -303,6 +303,18 @@ func TestAppIsServed(t *testing.T) {
 	}
 }
 
+func TestWhatIsMissingIsNotRemembered(t *testing.T) {
+	s := started(t)
+	res, err := http.Get(s.URL + "/assets/Agents-old.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if got := res.Header.Get("Cache-Control"); res.StatusCode != 404 || got != "no-store" {
+		t.Errorf("%d %q", res.StatusCode, got)
+	}
+}
+
 func TestAPictureIsSentToItsAddressOnce(t *testing.T) {
 	s := started(t)
 	token := s.setUp()

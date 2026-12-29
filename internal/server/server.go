@@ -392,6 +392,7 @@ func (s *Server) app(w http.ResponseWriter, r *http.Request, _ *visitor) error {
 	}
 	info, err := fs.Stat(s.App, name)
 	if err != nil || info.IsDir() {
+		w.Header().Set("Cache-Control", "no-store") // a proxy would remember it as missing after the update that brings it
 		return errNotFound
 	}
 	if strings.HasPrefix(name, "assets/") {
