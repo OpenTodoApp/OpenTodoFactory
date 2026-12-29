@@ -1,30 +1,31 @@
-import { lazy, Suspense, useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { forget, useData, useLive, type Status } from './api'
 import { Gate } from './Gate'
 import { t } from './i18n'
+import { Fence, Outline, page } from './Late'
 import { HereContext, Messages, Waiting } from './parts'
 import { go, usePlace } from './router'
 import { Shell } from './Shell'
 import { FirstProject } from './pages/FirstProject'
 import { Tips } from './ui/Tips'
 
-const ActivityPage = lazy(() => import('./pages/Activity'))
-const ChangePage = lazy(() => import('./pages/ChangePage'))
-const DecisionsPage = lazy(() => import('./pages/Decisions'))
-const DocsPage = lazy(() => import('./pages/Docs'))
-const FeedbackPage = lazy(() => import('./pages/Feedback'))
-const AgentsPage = lazy(() => import('./pages/Agents'))
-const FeaturePage = lazy(() => import('./pages/FeaturePage'))
-const FeaturesPage = lazy(() => import('./pages/Features'))
-const FindingsPage = lazy(() => import('./pages/Findings'))
-const InboxPage = lazy(() => import('./pages/Inbox'))
-const GotoPage = lazy(() => import('./pages/Goto'))
-const NewInputPage = lazy(() => import('./pages/NewInput'))
-const HomePage = lazy(() => import('./pages/Home'))
-const ChangesPage = lazy(() => import('./pages/Changes'))
-const EditPage = lazy(() => import('./pages/EditPage'))
-const SettingsPage = lazy(() => import('./pages/Settings'))
-const TestsPage = lazy(() => import('./pages/Tests'))
+const ActivityPage = page(() => import('./pages/Activity'))
+const ChangePage = page(() => import('./pages/ChangePage'))
+const DecisionsPage = page(() => import('./pages/Decisions'))
+const DocsPage = page(() => import('./pages/Docs'))
+const FeedbackPage = page(() => import('./pages/Feedback'))
+const AgentsPage = page(() => import('./pages/Agents'))
+const FeaturePage = page(() => import('./pages/FeaturePage'))
+const FeaturesPage = page(() => import('./pages/Features'))
+const FindingsPage = page(() => import('./pages/Findings'))
+const InboxPage = page(() => import('./pages/Inbox'))
+const GotoPage = page(() => import('./pages/Goto'))
+const NewInputPage = page(() => import('./pages/NewInput'))
+const HomePage = page(() => import('./pages/Home'))
+const ChangesPage = page(() => import('./pages/Changes'))
+const EditPage = page(() => import('./pages/EditPage'))
+const SettingsPage = page(() => import('./pages/Settings'))
+const TestsPage = page(() => import('./pages/Tests'))
 
 export function App() {
   return (
@@ -72,52 +73,54 @@ function Inside() {
         </button>
       </main>
     ) : null
-  const [, page, id] = parts
-  const key = project.slug + '/' + page + '/' + id
+  const [, place, id] = parts
+  const key = project.slug + '/' + place + '/' + id
   return (
     <HereContext value={{ status, project, edit: project.role !== 'viewer' }}>
       <Shell>
-        <Suspense fallback={null}>
-          {!page ? (
-            <HomePage key={key} />
-          ) : page === 'new' && project.role !== 'viewer' ? (
-            <NewInputPage key={key + query} />
-          ) : new RegExp(`^${project.key}-\\d+$`).test(page) ? (
-            <GotoPage key={key} name={page} />
-          ) : page === 'inbox' ? (
-            <InboxPage key={key} open={id} />
-          ) : page === 'feedback' ? (
-            <FeedbackPage key={key} />
-          ) : page === 'team' ? (
-            <AgentsPage key={key} />
-          ) : page === 'decisions' ? (
-            <DecisionsPage key={key} open={id} />
-          ) : page === 'features' ? (
-            id ? (
-              <FeaturePage key={key} slug={id} />
+        <Fence key={key}>
+          <Suspense fallback={<Outline />}>
+            {!place ? (
+              <HomePage key={key} />
+            ) : place === 'new' && project.role !== 'viewer' ? (
+              <NewInputPage key={key + query} />
+            ) : new RegExp(`^${project.key}-\\d+$`).test(place) ? (
+              <GotoPage key={key} name={place} />
+            ) : place === 'inbox' ? (
+              <InboxPage key={key} open={id} />
+            ) : place === 'feedback' ? (
+              <FeedbackPage key={key} />
+            ) : place === 'team' ? (
+              <AgentsPage key={key} />
+            ) : place === 'decisions' ? (
+              <DecisionsPage key={key} open={id} />
+            ) : place === 'features' ? (
+              id ? (
+                <FeaturePage key={key} slug={id} />
+              ) : (
+                <FeaturesPage key={key} />
+              )
+            ) : place === 'pipeline' || (place === 'changes' && !parts[2]) ? (
+              <ChangesPage key={key} />
+            ) : place === 'edit' && id ? (
+              <EditPage key={key + id} name={id} />
+            ) : place === 'changes' && id ? (
+              <ChangePage key={key} name={id} />
+            ) : place === 'findings' ? (
+              <FindingsPage key={key} />
+            ) : place === 'tests' ? (
+              <TestsPage key={key} />
+            ) : place === 'docs' ? (
+              <DocsPage key={key} slug={id} />
+            ) : place === 'activity' ? (
+              <ActivityPage key={key} />
+            ) : place === 'settings' ? (
+              <SettingsPage key={project.slug} at={id ?? 'project'} />
             ) : (
-              <FeaturesPage key={key} />
-            )
-          ) : page === 'pipeline' || (page === 'changes' && !parts[2]) ? (
-            <ChangesPage key={key} />
-          ) : page === 'edit' && id ? (
-            <EditPage key={key + id} name={id} />
-          ) : page === 'changes' && id ? (
-            <ChangePage key={key} name={id} />
-          ) : page === 'findings' ? (
-            <FindingsPage key={key} />
-          ) : page === 'tests' ? (
-            <TestsPage key={key} />
-          ) : page === 'docs' ? (
-            <DocsPage key={key} slug={id} />
-          ) : page === 'activity' ? (
-            <ActivityPage key={key} />
-          ) : page === 'settings' ? (
-            <SettingsPage key={project.slug} at={id ?? 'project'} />
-          ) : (
-            <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
-          )}
-        </Suspense>
+              <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
+            )}
+          </Suspense>
+        </Fence>
       </Shell>
     </HereContext>
   )

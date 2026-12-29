@@ -18,6 +18,8 @@ project can turn on.
   against it, and what to do now; requirements, tasks and its whole way in tabs.
 - Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and
   what it finished before. What waits is one line each that opens.
+- When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
+  page on its way shows its outline.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its

@@ -448,6 +448,8 @@ export const it: Record<string, string> = {
   'No decision yet': 'Ancora nessuna decisione',
   'No, it was not chosen': 'No, non è stato scelto',
   'Nobody builds it until you say so.': 'Nessuno la sviluppa finché non lo dici tu.',
+  'This page could not be loaded': 'Questa pagina non si è caricata',
+  'Try again': 'Riprova',
   'Nobody is at work': 'Nessuno è al lavoro',
   '{n} at work|{n} at work': '{n} al lavoro|{n} al lavoro',
   'At work, up to now': 'Al lavoro, fino a ora',
