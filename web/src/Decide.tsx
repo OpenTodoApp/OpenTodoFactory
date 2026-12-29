@@ -4,6 +4,7 @@ import { ask, useData, type Change, type Decision, type Finding, type Image, typ
 import { t } from './i18n'
 import { inline } from './md'
 import { Label, Verdict } from './List'
+import { need } from './need'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { Link } from './router'
 import { Button } from './ui/Button'
@@ -21,13 +22,14 @@ interface Choice {
 /** Something that waits for a person, and what they can answer. */
 export interface Turn {
   key: string
-  /** What is wanted, in a list; and on the button that leads to it. */
+  /** What is wanted, in a list. */
   kind: string
-  verb: string
   icon: IconName
   hue: Hue
   href: string
   question: string
+  /** What to try, one line each. */
+  asks?: string[]
   context: string
   /** What is advised, and why. */
   advice?: string
@@ -41,6 +43,8 @@ export interface Turn {
   more?: { name: string; href: string }
   by?: { name: string; kind: string; at: number }
 }
+
+type Look = Pick<Turn, 'kind' | 'icon' | 'hue'>
 
 /** Where a number or a slug leads. */
 export function useWhere() {
@@ -67,7 +71,10 @@ export function useTurns(): Turn[] | undefined {
     d.refs.some((r) => changes.some((c) => c.ref === r && (c.stage === 'building' || c.stage === 'review'))) ? 0 : 1
   return [
     ...decisions.toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created).map(make.decision),
-    ...changes.filter((c) => c.stage === 'review' && !c.left).map(make.review),
+    ...changes
+      .filter((c) => c.stage === 'review' || c.stage === 'release')
+      .filter((c) => need(c) === 'try' || (c.stage === 'review' && ['look', 'release'].includes(need(c))))
+      .map(make.review),
     ...trials.map(make.trial),
     ...changes.filter((c) => c.stage === 'proposed' && !asked.has(c.ref) && !back.has(c.ref)).map(make.proposed),
     ...inputs.filter((i) => i.held).map(make.held),
@@ -94,7 +101,6 @@ export function useMake() {
           key: d.ref,
           ...look,
           kind: t('A choice to confirm'),
-          verb: t('Confirm'),
           question: d.question,
           context: t('{name} chose “{answer}” ({place}). Confirm it, and what waits for it goes on.', {
             name: d.decidedBy,
@@ -122,7 +128,6 @@ export function useMake() {
         key: d.ref,
         ...look,
         kind: t('A choice for you'),
-        verb: t('Choose'),
         question: d.question,
         context: d.context,
         advice: d.options[d.recommended]
@@ -144,7 +149,6 @@ export function useMake() {
     proposed: (c: Change): Turn => ({
       key: c.ref,
       kind: t('Proposed'),
-      verb: t('Look at it'),
       icon: 'circle-dot',
       hue: 'violet',
       href: at('/changes/' + c.ref),
@@ -190,12 +194,12 @@ export function useMake() {
     trial: (c: Change): Turn => ({
       key: c.ref + '?',
       kind: t('Out, to be tried'),
-      verb: t('Try it'),
       icon: 'rocket',
       hue: 'teal',
       href: at('/changes/' + c.ref),
       images: c.before || c.after ? { before: c.before, after: c.after } : undefined,
-      question: c.trial,
+      question: c.trial || c.title,
+      asks: c.asks?.map((a) => a.text),
       context: c.title + (c.summary ? '. ' + c.summary : ''),
       choices: [
         {
@@ -218,10 +222,11 @@ export function useMake() {
     }),
     review: (c: Change): Turn => ({
       key: c.ref,
-      kind: t('Built, waits for your check'),
-      verb: t('Check it'),
-      icon: 'eye',
-      hue: 'cyan',
+      ...(({
+        try: { kind: t('To try'), icon: 'bell', hue: 'orange' },
+        look: { kind: t('Pull request to read'), icon: 'git-pull-request', hue: 'green' },
+      }[need(c) as string] ?? { kind: t('Built, say when it is out'), icon: 'rocket', hue: 'teal' }) as Look),
+      asks: c.asks?.map((a) => a.text),
       href: at('/changes/' + c.ref),
       question: c.title,
       context: c.summary || c.gist,
@@ -231,7 +236,6 @@ export function useMake() {
     held: (i: Input): Turn => ({
       key: i.ref,
       kind: t('From outside'),
-      verb: t('Look at it'),
       icon: 'inbox',
       hue: 'yellow',
       href: at('/inbox/' + i.ref),
@@ -255,7 +259,6 @@ export function useMake() {
     question: (f: Finding): Turn => ({
       key: f.ref,
       kind: t('A question'),
-      verb: t('Answer'),
       icon: 'circle-help',
       hue: 'blue',
       href: at('/findings?at=' + f.ref),

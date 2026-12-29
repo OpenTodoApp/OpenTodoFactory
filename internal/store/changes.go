@@ -62,6 +62,8 @@ type Change struct {
 	Left bool `json:"left"`
 	// Trial is what a person still has to try, now that it is out: "reminders on an iPhone".
 	Trial string `json:"trial"`
+	// Asks are its open tasks that only a person can do.
+	Asks []spec.Ask `json:"asks,omitempty"`
 	// Summary is what changes for who uses the product, in a sentence or two of plain words.
 	Summary string `json:"summary"`
 	// Gist is the first words of why, for whoever has to say yes without reading it all.
@@ -134,6 +136,9 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
+		if c.Asks = spec.Asks(tasks); c.Stage == Shipped || c.Stage == Dropped {
+			c.Asks = slices.DeleteFunc(c.Asks, func(a spec.Ask) bool { return a.Guess }) // what is over is not guessed at
+		}
 		c.Gist = gist(c.Gist)
 		c.Features, c.Waits = split(features), split(waits)
 		if started > 0 {
@@ -206,6 +211,9 @@ func split(s string) []string {
 	return strings.Split(s, ",")
 }
 
+// toTry is what is out and a person still has something to do for.
+const toTry = "c.stage = 'shipped' AND (c.trial <> '' OR c.tasks LIKE '%[ ] %@person%')"
+
 // Changes are the open ones in the order of the pipeline or, with a stage, those in it; what is over comes last first.
 func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int) ([]Change, error) {
 	const byStage = "CASE c.stage WHEN 'proposed' THEN 0 WHEN 'backlog' THEN 1 WHEN 'next' THEN 2 WHEN 'building' THEN 3 WHEN 'review' THEN 4 WHEN 'release' THEN 5 END, c.rank"
@@ -213,7 +221,7 @@ func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int
 	case "":
 		return s.changes(ctx, p, "AND c.stage IN "+open, byStage)
 	case "trial": // not a stage: what is out and somebody has to try
-		return s.changes(ctx, p, "AND c.stage = 'shipped' AND c.trial <> ''", "c.shipped_at DESC")
+		return s.changes(ctx, p, "AND "+toTry, "c.shipped_at DESC")
 	case Shipped, Dropped:
 		return s.changes(ctx, p, "AND c.stage = ?", fmt.Sprintf("max(c.shipped_at, c.updated_at) DESC LIMIT %d", limit), stage)
 	}

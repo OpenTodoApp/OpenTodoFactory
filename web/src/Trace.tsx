@@ -3,9 +3,9 @@ import { useState, type ReactNode } from 'react'
 import { useData, type Event, type Input, type Pass, type Stage, type Trace } from './api'
 import { many, t } from './i18n'
 import { inline } from './md'
-import { Ago, LinkMark, OP, Progress, QualityBar, Ref, StageMark, TestDot, useHere, Waiting, Who } from './parts'
+import { Ago, LinkMark, OP, Progress, QualityBar, Ref, STAGE, StageMark, TestDot, useHere, Waiting, Who } from './parts'
 import { Link } from './router'
-import { Chip } from './ui/Chip'
+import { Chip, type Hue } from './ui/Chip'
 import { Icon, type IconName } from './ui/Icon'
 
 const VERB: Record<string, string> = {
@@ -23,6 +23,7 @@ const VERB: Record<string, string> = {
   withdrew: 'took the question back',
   tried: 'tried it: it works',
   'found wrong': 'tried it: something is wrong',
+  'handed over': 'says an agent can do it',
   'to try': 'asks to try it',
   pictured: 'added a picture',
   added: 'added it',
@@ -45,6 +46,21 @@ const VERB: Record<string, string> = {
   project: 'changed the project’s settings',
 }
 
+/** Where an event leads. */
+export function eventHref(project: { slug: string; key: string }, e: Event): string {
+  if (['said', 'answered', 'dismissed', 'reopened', 'discussed', 'let in', 'tended'].includes(e.verb) && e.ref)
+    return `/${project.slug}/inbox/${e.ref}`
+  if (['found', 'resolved', 'open'].includes(e.verb)) return `/${project.slug}/findings?at=${e.ref}`
+  if (e.note === 'doc') return `/${project.slug}/docs/${e.ref}`
+  if (e.ref.startsWith(project.key + '-')) return `/${project.slug}/changes/${e.ref}`
+  return e.ref ? `/${project.slug}/features/${e.ref}` : `/${project.slug}/activity`
+}
+
+export const verb = (e: Event) =>
+  t(VERB[e.verb] ?? e.verb, {
+    note: t(e.note in STAGE ? STAGE[e.note as Stage].name : e.note),
+  })
+
 export function EventLine({ e, whole }: { e: Event; whole?: boolean }) {
   const { project } = useHere()
   const moved = e.verb === 'moved' || e.verb === 'accepted' || e.verb === 'shipped'
@@ -53,21 +69,7 @@ export function EventLine({ e, whole }: { e: Event; whole?: boolean }) {
     <div className="flex min-w-0 items-start gap-2 py-1 text-body">
       <Who name={e.by} kind={e.byKind} />
       <span className="min-w-0 flex-1 wrap-anywhere text-muted">
-        {t(VERB[e.verb] ?? e.verb, {
-          note: t(
-            (
-              {
-                next: 'Next up',
-                building: 'Being built',
-                review: 'In review',
-                release: 'Ready for release',
-                backlog: 'Backlog',
-                dropped: 'Dropped',
-                proposed: 'Proposed',
-              } as Record<string, string>
-            )[e.note] ?? e.note,
-          ),
-        })}
+        {verb(e)}
         {whole && e.title && (
           <>
             {': '}
@@ -117,24 +119,78 @@ export function Said({ input: i, link }: { input: Input; link?: boolean }) {
   )
 }
 
-/** What happened to something, as a line of small notes. */
-export function History({ of }: { of: string }) {
+const SIGN: Record<string, [IconName, Hue]> = {
+  proposed: ['lightbulb', 'violet'],
+  accepted: ['check', 'green'],
+  moved: ['arrow-right', 'slate'],
+  started: ['play', 'blue'],
+  linked: ['git-pull-request', 'violet'],
+  shipped: ['rocket', 'green'],
+  tried: ['circle-check', 'green'],
+  'found wrong': ['triangle-alert', 'red'],
+  'to try': ['bell', 'orange'],
+  asked: ['circle-help', 'orange'],
+  decided: ['check', 'green'],
+  progress: ['activity', 'blue'],
+  edited: ['pencil', 'slate'],
+}
+
+/** An event with its sign: who and what on one line, and what they wrote in brief, which opens. */
+export function Happened({ e }: { e: Event }) {
+  const [icon, hue] = SIGN[e.verb] ?? ['circle', 'slate']
+  const [open, setOpen] = useState(false)
+  const moved = e.verb === 'moved' || e.verb === 'accepted'
+  return (
+    <li className="group/event relative flex gap-3 pb-3.5 last:pb-0">
+      <span
+        aria-hidden="true"
+        className="absolute top-6 bottom-0 left-3 w-px -translate-x-1/2 bg-(--ot-border) group-last/event:hidden"
+      />
+      <span data-hue={hue} className="grid size-6 shrink-0 place-items-center rounded-full bg-hue-soft text-hue-solid">
+        <Icon name={icon} size="xs" />
+      </span>
+      <div className="min-w-0 flex-1 pt-0.5 text-meta">
+        <p className="flex items-baseline gap-2 text-muted">
+          <span className="min-w-0 flex-1">
+            <span className="font-medium text-strong">{e.by}</span> {verb(e)}
+          </span>
+          <Ago at={e.at} />
+        </p>
+        {e.note && !moved && (
+          <button
+            type="button"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+            className={`mt-0.5 block w-full text-start text-default wrap-anywhere ${open ? '' : 'line-clamp-2'}`}
+          >
+            {inline(e.note.replace(/^https:\/\/github\.com\//, ''))}
+          </button>
+        )}
+      </div>
+    </li>
+  )
+}
+
+/** The last things that happened to something, and the way to all of them. */
+export function Latest({ of, all }: { of: string; all: string }) {
   const { project } = useHere()
   const { data } = useData<Trace>(`/projects/${project.slug}/trace/${encodeURIComponent(of)}`)
-  const [all, setAll] = useState(false)
   const events = data?.changes[0]?.events ?? []
   if (!events.length) return null
-  const cut = events.length > 7 && !all
   return (
-    <section aria-label={t('Everything that happened')} className="ms-4 border-s-2 border-default ps-4">
-      {cut && (
-        <button type="button" className="py-1 text-meta text-accent hover:underline" onClick={() => setAll(true)}>
-          {many('Show one earlier event|Show {n} earlier events', events.length - 5)}
-        </button>
-      )}
-      {(cut ? events.slice(-5) : events).map((e) => (
-        <EventLine key={e.id} e={e} />
-      ))}
+    <section className="border-t border-soft pt-3">
+      <h2 className="mb-2.5 text-meta font-semibold text-muted">{t('What happened last')}</h2>
+      <ol>
+        {events
+          .slice(-4)
+          .toReversed()
+          .map((e) => (
+            <Happened key={e.id} e={e} />
+          ))}
+      </ol>
+      <Link href={all} className="mt-3 inline-block text-meta text-accent hover:underline">
+        {t('Its whole way')}
+      </Link>
     </section>
   )
 }

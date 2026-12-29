@@ -1,17 +1,18 @@
-// The frame of every page: which project, a search, a new idea, and the parts of the project as tabs.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+// The frame of every page: which project, a search, a new idea, and its parts, in a sidebar as in OpenTodo.
+import { useEffect, useState, type ReactNode } from 'react'
 import { AddInput } from './AddInput'
 import { ask, forget, useData, type Change, type Counts } from './api'
 import { useTurns } from './Decide'
 import { t } from './i18n'
 import { Palette } from './Palette'
-import { Menu, Num, run, TAB, useHere } from './parts'
-import { go, Link, usePlace } from './router'
+import { Menu, run, useHere } from './parts'
+import { go, usePlace } from './router'
 import { AppMark } from './ui/AppMark'
 import { Button } from './ui/Button'
 import { Face } from './ui/Face'
 import { Icon, type IconName } from './ui/Icon'
 import { Kbd } from './ui/Kbd'
+import { SidebarItem } from './ui/Sidebar'
 
 const UNDER: Record<string, string> = {
   changes: 'pipeline',
@@ -26,7 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { data } = useData<{ counts: Counts }>(`/projects/${project.slug}`)
   const [searching, setSearching] = useState(false)
   const [adding, setAdding] = useState(false)
-  const tabs = useRef<HTMLElement>(null)
+  const [open, setOpen] = useState(false) // the sidebar on a narrow window
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = (e.target as Element).closest?.('input, textarea, select, dialog, [contenteditable]')
@@ -43,70 +44,84 @@ export function Shell({ children }: { children: ReactNode }) {
   const at = UNDER[page] ?? page
   const c = data?.counts
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
-  useEffect(() => {
-    tabs.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
-  }, [at, c, changes])
+  useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const turns = useTurns()?.length
-  const tab = (id: string, icon: IconName, label: string, count?: number) => (
-    <Link
+  const item = (id: string, icon: IconName, label: string, count?: number, loud?: boolean) => (
+    <SidebarItem
       href={`/${project.slug}${id && '/' + id}`}
-      aria-current={at === id ? 'page' : undefined}
-      className={`${TAB} ${at === id ? 'border-(--ot-accent-text) font-semibold text-strong' : 'border-transparent text-default'}`}
-    >
-      <Icon name={icon} className="text-muted" />
-      {label}
-      <Num n={count} />
-    </Link>
+      icon={icon}
+      label={label}
+      count={count}
+      loud={loud}
+      active={at === id}
+    />
   )
+  const iconButton = 'ui-btn ui-btn--ghost ui-btn--icon ui-btn--md'
   return (
-    <div data-scroll className="relative h-dvh overflow-x-hidden overflow-y-auto bg-canvas">
+    <div className="flex h-dvh min-h-0 bg-sidebar">
       <a
         href="#page"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-tooltip focus:rounded-control focus:bg-pop focus:px-3 focus:py-2"
       >
         {t('Skip to the page')}
       </a>
-      <header className="border-b border-default bg-raised">
-        <div className="flex h-14 items-center gap-2 px-4 sm:px-6">
-          <Link href={`/${project.slug}`} aria-label={t('Home')} className="shrink-0 rounded-control">
-            <AppMark className="size-7 text-strong" />
-          </Link>
-          <Menu
-            label={t('Projects')}
-            className="flex min-h-8 min-w-0 items-center gap-1.5 rounded-control px-2 text-body hover:bg-hover"
-            items={[
-              ...status.projects!.map((p) => ({
-                name: p.name,
-                on: p.slug === project.slug,
-                do: () => go('/' + p.slug),
-              })),
-              status.me!.role === 'owner' && { name: t('New project'), icon: 'plus' as const, do: () => go('/new') },
-            ]}
-          >
-            <span className="truncate font-semibold text-strong">{project.name}</span>
-            <Icon name="chevron-down" size="xs" className="text-muted" />
-          </Menu>
+      {open && <div className="fixed inset-0 z-panel bg-scrim lg:hidden" onClick={() => setOpen(false)} />}
+      <aside
+        className={`${open ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-panel w-64 flex-col bg-sidebar px-3 pt-4 pb-3 shadow-3 lg:static lg:flex lg:w-60 lg:shrink-0 lg:shadow-none`}
+      >
+        <Menu
+          label={t('Projects')}
+          className="flex min-h-10 w-full items-center gap-2 rounded-control px-2 text-start hover:bg-hover"
+          items={[
+            ...status.projects!.map((p) => ({ name: p.name, on: p.slug === project.slug, do: () => go('/' + p.slug) })),
+            status.me!.role === 'owner' && { name: t('New project'), icon: 'plus' as const, do: () => go('/new') },
+          ]}
+        >
+          <AppMark className="size-6 text-strong" />
+          <span className="min-w-0 flex-1 truncate text-title text-strong">{project.name}</span>
+          <Icon name="chevron-down" className="text-muted" />
+        </Menu>
+        <div className="my-3 flex gap-1.5">
           <button
             type="button"
-            aria-label={t('Search')}
             onClick={() => setSearching(true)}
-            className="ms-auto flex h-8 items-center gap-2 rounded-control border border-default bg-surface px-2.5 text-body text-muted hover:text-default md:w-72"
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-control border border-default bg-(--ot-sheet) px-2.5 text-body text-muted hover:text-default"
           >
             <Icon name="search" />
-            <span className="flex-1 text-start max-md:hidden">{t('Search')}</span>
-            <span className="max-md:hidden">
-              <Kbd>/</Kbd>
-            </span>
+            <span className="flex-1 text-start">{t('Search')}</span>
+            <Kbd>/</Kbd>
           </button>
           {edit && (
-            <Button onClick={() => setAdding(true)}>
+            <Button
+              variant="primary"
+              className="size-9 p-0"
+              aria-label={t('New idea')}
+              onClick={() => (setOpen(false), setAdding(true))}
+            >
               <Icon name="plus" />
-              <span className="max-sm:sr-only">{t('New idea')}</span>
             </Button>
           )}
+        </div>
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+          <nav aria-label={t('Project')} className="space-y-0.5">
+            {item('', 'house', t('Home'), turns, true)}
+            {item('pipeline', 'git-pull-request', t('Changes'), changes?.filter((x) => !x.left).length)}
+            {item('team', 'bot', t('Agents'), c?.working)}
+          </nav>
+          <nav aria-label={t('What comes in')} className="mt-4 space-y-0.5">
+            {item('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}
+            {item('feedback', 'message-square', t('Feedback'), c?.feedback)}
+          </nav>
+          <nav aria-label={t('The product')} className="mt-4 space-y-0.5">
+            {item('features', 'layers', t('Features'))}
+            {item('docs', 'book-open', t('Docs'))}
+          </nav>
+        </div>
+        <nav aria-label={t('Settings')} className="space-y-0.5 pt-2">
+          {item('settings', 'settings', t('Settings'))}
           <Menu
             label={status.me!.name}
-            className="grid size-8 shrink-0 place-items-center rounded-full hover:bg-hover"
+            className="flex min-h-9 w-full items-center gap-2 rounded-control px-2 text-start text-body hover:bg-hover"
             items={[
               { name: t('Activity'), icon: 'history', do: () => go(`/${project.slug}/activity`) },
               { name: t('Your account'), icon: 'settings', do: () => go(`/${project.slug}/settings/account`) },
@@ -123,24 +138,32 @@ export function Shell({ children }: { children: ReactNode }) {
             ]}
           >
             <Face name={status.me!.name} />
+            <span className="truncate">{status.me!.name}</span>
           </Menu>
-        </div>
-        <nav
-          ref={tabs}
-          aria-label={t('Project')}
-          className="-mb-px flex gap-1 overflow-x-auto px-2 [scrollbar-width:none] sm:px-4"
-        >
-          {tab('', 'house', t('Home'), turns)}
-          {tab('pipeline', 'git-pull-request', t('Changes'), changes?.filter((x) => !x.left).length)}
-          {tab('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}
-          {tab('feedback', 'message-square', t('Feedback'), c?.feedback)}
-          {tab('team', 'bot', t('Agents'), c?.working)}
-          {tab('features', 'layers', t('Features'), c?.features)}
-          {tab('docs', 'book-open', t('Docs'))}
-          {tab('settings', 'settings', t('Settings'))}
         </nav>
-      </header>
-      <main id="page">{children}</main>
+      </aside>
+      <main
+        id="page"
+        className="flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:[--ot-canvas:var(--ot-sheet)]"
+      >
+        <div className="flex min-h-12 items-center gap-1 border-b border-soft px-2 lg:hidden">
+          <button type="button" className={iconButton} aria-label={t('Menu')} onClick={() => setOpen(true)}>
+            <Icon name="menu" />
+          </button>
+          <span className="flex-1 truncate text-title text-strong">{project.name}</span>
+          <button type="button" className={iconButton} aria-label={t('Search')} onClick={() => setSearching(true)}>
+            <Icon name="search" />
+          </button>
+          {edit && (
+            <button type="button" className={iconButton} aria-label={t('New idea')} onClick={() => setAdding(true)}>
+              <Icon name="plus" />
+            </button>
+          )}
+        </div>
+        <div data-scroll className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+          {children}
+        </div>
+      </main>
       {searching && <Palette onClose={() => setSearching(false)} />}
       {adding && <AddInput open onClose={() => setAdding(false)} />}
     </div>

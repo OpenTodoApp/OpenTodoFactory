@@ -1,9 +1,10 @@
 // Lists and what stands on a page about one thing: rows with a state, labels and counts; comments; and the box that asks.
 import { useState, type ReactNode } from 'react'
-import { useData, type Change, type Feature, type Input, type Stage } from './api'
-import { ago, t } from './i18n'
+import { useData, type Change, type Feature, type Input, type Stage, type Work } from './api'
+import { ago, many, t } from './i18n'
+import { need, theirs } from './need'
 import { inline } from './md'
-import { Ago, Num, PriorityMark, STAGE, useHere, Who } from './parts'
+import { Ago, Num, PriorityMark, STAGE, STAGE_SAYS, useHere, useMinute, Who } from './parts'
 import { plain } from './plain'
 import { Link } from './router'
 import { Button } from './ui/Button'
@@ -12,12 +13,17 @@ import { Face } from './ui/Face'
 import { Icon, type IconName } from './ui/Icon'
 
 export function Box({
+  icon,
+  hue,
   title,
   count,
   action,
   children,
   none,
 }: {
+  /** With a colour, its head is tinted and its icon stands on a tile. */
+  icon?: IconName
+  hue?: Hue
   title: ReactNode
   count?: number
   action?: ReactNode
@@ -27,7 +33,15 @@ export function Box({
 }) {
   return (
     <section className="panel overflow-hidden">
-      <header className="panel-head">
+      <header
+        data-hue={hue}
+        className={`panel-head ${hue ? 'bg-[color-mix(in_oklab,var(--hue-solid)_7%,var(--ot-surface))]!' : ''}`}
+      >
+        {icon && (
+          <span className="grid size-7 place-items-center rounded-control bg-hue-soft text-hue-solid">
+            <Icon name={icon} />
+          </span>
+        )}
         <h2 className="font-semibold text-strong">{title}</h2>
         <Num n={count} />
         {action && <div className="ms-auto flex flex-wrap items-center gap-2">{action}</div>}
@@ -55,11 +69,25 @@ export function useAreas(): (features: string[]) => string[] {
 }
 
 export function StageIcon({ stage, left }: { stage: Stage; left?: boolean }) {
-  const s = left ? { name: 'Unfinished', hue: 'yellow', icon: 'circle-dashed' as const } : STAGE[stage]
+  const s = left ? { hue: 'yellow', icon: 'circle-dashed' as const } : STAGE[stage]
+  const says = t(left ? 'Unfinished: begun, and nobody is on it' : STAGE_SAYS[stage])
   return (
-    <span data-hue={s.hue} data-tip={t(s.name)} className="mt-[3px] shrink-0 text-hue-solid">
-      <Icon name={s.icon} label={t(s.name)} />
+    <span data-hue={s.hue} data-tip={says} className="z-raised mt-[3px] shrink-0 text-hue-solid">
+      <Icon name={s.icon} label={says} />
     </span>
+  )
+}
+
+/** Whether someone is at work: “now” only with a sign of the last minutes, otherwise when the last one was. */
+export function Sign({ of: w }: { of: Work }) {
+  useMinute()
+  return Date.now() / 1000 - w.beat < 10 * 60 ? (
+    <span className="inline-flex items-center gap-1.5 font-medium text-success">
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
+      {t('at work now')}
+    </span>
+  ) : (
+    <span className={w.quiet ? 'text-warning' : 'text-muted'}>{t('last sign {time}', { time: ago(w.beat) })}</span>
   )
 }
 
@@ -68,39 +96,66 @@ export function Standing({ of: c }: { of: Change }) {
   if (c.work)
     return (
       <>
-        <span className="text-default">{c.work.who}</span>,{' '}
-        <span className={c.work.quiet ? 'text-warning' : ''}>{t('last sign {time}', { time: ago(c.work.beat) })}</span>
+        <span className="text-default">{c.work.who}</span>, <Sign of={c.work} />
       </>
+    )
+  const n = need(c)
+  if (n === 'try')
+    return (
+      <span className="text-warning">
+        {c.asks?.length
+          ? many('one thing for you to try|{n} things for you to try', c.asks.length)
+          : t('out, to be tried')}
+      </span>
     )
   if (c.left) return t('begun, and nobody is on it')
   if (c.waits.length && c.stage !== 'shipped') return t('waits for {refs}', { refs: c.waits.join(', ') })
-  if (c.stage === 'shipped')
-    return c.trial ? (
-      <span className="text-warning">{t('out, to be tried')}</span>
-    ) : c.shipped ? (
-      t('released {time}', { time: ago(c.shipped) })
-    ) : (
-      t('released')
-    )
+  if (c.stage === 'shipped') return c.shipped ? t('released {time}', { time: ago(c.shipped) }) : t('released')
   return {
     proposed: t('proposed {time} by {who}', { time: ago(c.created), who: c.by }),
     backlog: t('in the backlog'),
     next: t('ready for an agent'),
     building: t('being built'),
-    review: t('built, waits for your check'),
+    review:
+      n === 'look'
+        ? t('built, its pull request waits for you')
+        : n === 'agents'
+          ? many('the agents have one task left|the agents have {n} tasks left', theirs(c))
+          : t('built, nothing left to do'),
     release: t('ready, waits for the release'),
     dropped: t('dropped'),
   }[c.stage]
+}
+
+/** How far something is, as a small ring. */
+function Ring({ part }: { part: number }) {
+  const round = 2 * Math.PI * 6
+  return (
+    <svg viewBox="0 0 16 16" className="size-4 shrink-0 -rotate-90" aria-hidden="true">
+      <circle cx="8" cy="8" r="6" fill="none" strokeWidth="2.5" className="stroke-stat-track" />
+      {part > 0 && (
+        <circle
+          cx="8"
+          cy="8"
+          r="6"
+          fill="none"
+          strokeWidth="2.5"
+          strokeDasharray={`${round * part} ${round}`}
+          className="stroke-accent"
+        />
+      )}
+    </svg>
+  )
 }
 
 export function Tally({ done, all }: { done: number; all: number }) {
   if (!all) return null
   return (
     <span
-      className="inline-flex items-center gap-1 text-meta whitespace-nowrap text-muted tabular-nums"
+      className="inline-flex items-center gap-1.5 text-meta whitespace-nowrap text-muted tabular-nums"
       data-tip={t('{done} of {all} tasks done', { done, all })}
     >
-      <Icon name="list-checks" />
+      <Ring part={done / all} />
       {done}/{all}
     </span>
   )
@@ -124,19 +179,22 @@ function Shape({
   children?: ReactNode
 }) {
   return (
-    <div className="flex items-start gap-2.5 px-4 py-2 hover:bg-hover">
+    <div className="relative flex items-start gap-3 px-4 py-2.5 hover:bg-hover">
       {lead}
       {icon}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <Link href={href} className="text-body font-semibold text-strong wrap-anywhere hover:text-accent">
+          <Link
+            href={href}
+            className="text-body font-semibold text-strong wrap-anywhere after:absolute after:inset-0 hover:text-accent"
+          >
             {title}
           </Link>
           {labels}
         </p>
         <p className="mt-px text-meta text-muted wrap-anywhere">{sub}</p>
       </div>
-      {children}
+      {children && <div className="z-raised flex items-start gap-3">{children}</div>}
     </div>
   )
 }
@@ -145,12 +203,6 @@ function Shape({
 export function Row({ change: c, lead, children }: { change: Change; lead?: ReactNode; children?: ReactNode }) {
   const { project } = useHere()
   const areas = useAreas()
-  const pulls = c.links.filter((l) => l.kind === 'pr').length
-  const who = c.work
-    ? { name: c.work.who, kind: 'agent' }
-    : c.stage === 'proposed'
-      ? { name: c.by, kind: c.byKind }
-      : null
   return (
     <Shape
       lead={lead}
@@ -164,7 +216,6 @@ export function Row({ change: c, lead, children }: { change: Change; lead?: Reac
             .map((a) => (
               <Label key={a}>{a}</Label>
             ))}
-          {c.priority !== 'none' && <PriorityMark value={c.priority} />}
         </>
       }
       sub={
@@ -173,22 +224,50 @@ export function Row({ change: c, lead, children }: { change: Change; lead?: Reac
         </>
       }
     >
-      <span className="flex h-5.5 shrink-0 items-center gap-3">
-        {c.stage !== 'shipped' && <Tally done={c.done} all={c.tasks} />}
-        <span className="flex w-8 items-center gap-1 text-meta text-muted tabular-nums max-md:hidden">
-          {pulls > 0 && (
-            <span className="inline-flex items-center gap-1" data-tip={t('Pull requests')}>
-              <Icon name="git-pull-request" />
-              {pulls}
-            </span>
-          )}
-        </span>
-        <span className="w-5 max-md:hidden" data-tip={who?.name}>
-          {who && <Face {...who} />}
-        </span>
-      </span>
+      <Marks c={c} />
       {children}
     </Shape>
+  )
+}
+
+/** What there is to say about a change in signs, each always in its own place: priority, tasks, pull requests, who. */
+function Marks({ c }: { c: Change }) {
+  const pulls = c.links.filter((l) => l.kind === 'pr')
+  const open = pulls.some((l) => l.state === 'open')
+  const merged = !open && pulls.some((l) => l.state === 'merged')
+  const who = c.work
+    ? { name: c.work.who, kind: 'agent' }
+    : c.stage === 'proposed'
+      ? { name: c.by, kind: c.byKind }
+      : null
+  return (
+    <span className="z-raised grid h-5.5 shrink-0 grid-cols-[1.125rem_3.5rem_2rem_1.25rem] items-center gap-x-4 text-meta text-muted tabular-nums max-md:grid-cols-[3.25rem]">
+      <span className="flex justify-center max-md:hidden">
+        {c.priority !== 'none' && <PriorityMark value={c.priority} />}
+      </span>
+      <span>{c.stage !== 'shipped' && <Tally done={c.done} all={c.tasks} />}</span>
+      <span className="max-md:hidden">
+        {pulls.length > 0 && (
+          <span
+            data-hue={merged ? 'violet' : open ? 'green' : 'slate'}
+            className="inline-flex items-center gap-1.5"
+            data-tip={
+              many('One pull request|{n} pull requests', pulls.length) +
+              (open ? ', ' + t('open') : merged ? ', ' + t('merged') : '')
+            }
+          >
+            <Icon name="git-pull-request" className="text-hue-solid" />
+            {pulls.length}
+          </span>
+        )}
+      </span>
+      <span
+        className="max-md:hidden"
+        data-tip={who && t(c.work ? '{name} is on it' : 'Proposed by {name}', { name: who.name })}
+      >
+        {who && <Face {...who} />}
+      </span>
+    </span>
   )
 }
 
@@ -203,7 +282,11 @@ export function InputRow({ input: i, children }: { input: Input; children?: Reac
   return (
     <Shape
       icon={
-        <span data-hue={closed ? 'slate' : i.kind === 'idea' ? 'yellow' : 'cyan'} className="mt-[3px] text-hue-solid">
+        <span
+          data-hue={closed ? 'slate' : i.kind === 'idea' ? 'yellow' : 'cyan'}
+          data-tip={t(i.kind === 'idea' ? 'An idea' : 'Feedback from someone who uses it')}
+          className="z-raised mt-[3px] text-hue-solid"
+        >
           <Icon name={i.kind === 'idea' ? 'lightbulb' : 'message-square'} />
         </span>
       }
@@ -227,7 +310,10 @@ export function InputRow({ input: i, children }: { input: Input; children?: Reac
       }
     >
       {i.notes.length > 0 && (
-        <span className="inline-flex h-5.5 items-center gap-1 text-meta text-muted tabular-nums">
+        <span
+          data-tip={many('One comment|{n} comments', i.notes.length)}
+          className="inline-flex h-5.5 items-center gap-1.5 text-meta text-muted tabular-nums"
+        >
           <Icon name="message-square" />
           {i.notes.length}
         </span>
@@ -283,25 +369,31 @@ export function Head({
 /** The text in the wide column, the facts beside it. */
 export function Sheet({
   facts,
+  under,
   children,
 }: {
   facts: ([string, ReactNode] | false | null | undefined)[]
+  /** What stands under the facts. */
+  under?: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="grid grid-cols-1 items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="grid min-w-0 grid-cols-1 gap-4">{children}</div>
-      <dl className="min-w-0">
-        {facts.map(
-          (f) =>
-            f && (
-              <div key={f[0]} className="border-t border-soft py-3 first:border-0 lg:first:pt-0">
-                <dt className="mb-1 text-meta font-semibold text-muted">{f[0]}</dt>
-                <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-anywhere">{f[1]}</dd>
-              </div>
-            ),
-        )}
-      </dl>
+      <div className="min-w-0">
+        <dl>
+          {facts.map(
+            (f) =>
+              f && (
+                <div key={f[0]} className="border-t border-soft py-3 first:border-0 lg:first:pt-0">
+                  <dt className="mb-1 text-meta font-semibold text-muted">{f[0]}</dt>
+                  <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-anywhere">{f[1]}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+        {under}
+      </div>
     </div>
   )
 }
@@ -339,7 +431,7 @@ export interface Check {
   title: ReactNode
   said?: ReactNode
 }
-const TONE: Record<Check['tone'], [IconName, string]> = {
+export const TONE: Record<Check['tone'], [IconName, string]> = {
   good: ['circle-check', 'text-success'],
   warn: ['triangle-alert', 'text-warning'],
   bad: ['circle-slash', 'text-danger'],
@@ -447,7 +539,7 @@ export function AtWork({ change: c, title = true, asks }: { change: Change; titl
         <span className="min-w-0 font-semibold text-strong">
           <Who name={w.who} kind="agent" />
         </span>
-        <span className={w.quiet ? 'text-warning' : 'text-muted'}>{t('last sign {time}', { time: ago(w.beat) })}</span>
+        <Sign of={w} />
         <span className="ms-auto flex items-center gap-3">
           {c.tasks > 0 && (
             <span aria-hidden="true" className="h-1.5 w-24 overflow-hidden rounded-full bg-stat-track">

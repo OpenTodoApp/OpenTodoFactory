@@ -7,11 +7,17 @@ raw material to what is shipped, and the trace of every item; the pipeline, foll
 skill for agents; OpenSpec import and export; GitHub issues in and out; the optional AI inside the app, and the automation a
 project can turn on.
 
-- The panel works like a repository: the parts of a project are tabs, everything in them is a list, and `/` searches.
+- The panel has its menu at the side, everything in it is a list, and `/` searches. What a sign means shows when one points
+  at it.
 - Home lists what needs an answer, what is being built, what comes next, the latest feedback and what was released.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
+- What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its
+  steps and what to expect; one answers with “It works” or what is wrong. What the agents still have to do is apart from it.
+- Links from a change to others open beside it first.
+- Pages follow what agents, people and GitHub do without a reload; “at work now” needs a sign of the last ten minutes.
+- A merged pull request no longer releases a change that still has open tasks.
 - Decisions: agents ask with options (`ask`), and write down what was chosen elsewhere (`record_decision`).
 - A change can wait for the release, or be out and still to be tried by a person.
 - Pictures on ideas, changes and features, among them before and after.

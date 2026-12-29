@@ -255,7 +255,7 @@ export default function ChangesPage() {
                 ? (c) => (
                     <input
                       type="checkbox"
-                      className="mt-[3px] me-1 size-4 shrink-0 accent-(--ot-accent)"
+                      className="z-raised mt-[3px] me-1 size-4 shrink-0 accent-(--ot-accent)"
                       aria-label={t('Choose {ref}', { ref: c.ref })}
                       checked={picked.includes(c.ref)}
                       onChange={() =>
@@ -311,8 +311,8 @@ export default function ChangesPage() {
       )}
       {releasing && (
         <Confirm
-          title={t('Is {refs} out?', { refs: releasing.join(', ') })}
-          yes={t('It is out')}
+          title={t('Mark {refs} as released?', { refs: releasing.join(', ') })}
+          yes={t('Mark as released')}
           onClose={() => setReleasing(undefined)}
           onYes={async () => {
             await run(
@@ -322,7 +322,9 @@ export default function ChangesPage() {
             setPicked([])
           }}
         >
-          {t('What it does becomes part of the features. This cannot be taken back.')}
+          {t(
+            'This publishes nothing. It records that people already have it, and what it does becomes part of the features. It cannot be taken back.',
+          )}
         </Confirm>
       )}
       {adding && (
@@ -430,7 +432,7 @@ function Board({ all, out, move }: { all: Change[]; out: Change[]; move: Move })
     </section>
   )
   return (
-    <div className="relative -mx-4 flex h-[calc(100dvh-13rem)] min-h-96 items-start gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6">
+    <div className="relative -mx-4 flex h-[calc(100dvh-8.5rem)] min-h-96 items-start gap-3 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6">
       {fresh.length > 0 &&
         column(
           'new',

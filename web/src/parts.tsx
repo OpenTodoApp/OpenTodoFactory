@@ -102,6 +102,17 @@ export const STAGE: Record<Stage, { name: string; hue: Hue; icon: IconName }> = 
   shipped: { name: 'Released', hue: 'green', icon: 'circle-check' },
   dropped: { name: 'Dropped', hue: 'slate', icon: 'circle-slash' },
 }
+/** What a stage means, for whoever points at its icon. */
+export const STAGE_SAYS: Record<Stage, string> = {
+  proposed: 'Proposed: nobody builds it until you say yes',
+  backlog: 'Backlog: wanted, but not next',
+  next: 'Next up: an agent can take it',
+  building: 'Being built: an agent is on it',
+  review: 'In review: built, and being checked and tried',
+  release: 'Ready for release: checked, and goes out with the next one',
+  shipped: 'Released: people have it',
+  dropped: 'Dropped: given up, kept on record',
+}
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
 export const PRIORITY: Record<Priority, { name: string; hue: Hue }> = {
   urgent: { name: 'Urgent', hue: 'red' },
@@ -149,7 +160,11 @@ export function PriorityMark({ value }: { value: Priority }) {
   const p = PRIORITY[value]
   const bars = 4 - PRIORITIES.indexOf(value)
   return (
-    <span data-hue={p.hue} data-tip={t(p.name)} className="inline-flex h-3.5 shrink-0 items-end gap-0.5">
+    <span
+      data-hue={p.hue}
+      data-tip={t('Priority: {name}', { name: t(p.name) })}
+      className="inline-flex h-3.5 shrink-0 items-end gap-0.5"
+    >
       <span className="sr-only">{t(p.name)}</span>
       {[1, 2, 3, 4].map((n) => (
         <span
@@ -226,11 +241,23 @@ export function Who({ name, kind }: { name: string; kind: string }) {
   )
 }
 
-export const Ago = ({ at }: { at: number }) => (
-  <time dateTime={new Date(at * 1000).toISOString()} data-tip={when(at)} className="whitespace-nowrap">
-    {ago(at)}
-  </time>
-)
+/** Draws again as time goes by, so that what says “2 min ago” stays true on a page left open. */
+export function useMinute() {
+  const [, draw] = useState(0)
+  useEffect(() => {
+    const tick = setInterval(() => draw((n) => n + 1), 30_000)
+    return () => clearInterval(tick)
+  }, [])
+}
+
+export function Ago({ at }: { at: number }) {
+  useMinute()
+  return (
+    <time dateTime={new Date(at * 1000).toISOString()} data-tip={when(at)} className="whitespace-nowrap">
+      {ago(at)}
+    </time>
+  )
+}
 
 export const Ref = ({ children }: { children: ReactNode }) => (
   <span className="shrink-0 font-mono text-hint text-muted">{children}</span>
@@ -394,12 +421,15 @@ export function Dialog({
   onClose,
   footer,
   wide,
+  side,
   children,
 }: {
   title: string
   onClose: () => void
   footer?: ReactNode
   wide?: boolean
+  /** At the side of the window, with the page still in sight. */
+  side?: boolean
   children: ReactNode
 }) {
   const ref = useModal()
@@ -408,7 +438,8 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={id}
-      className={`ui-dialog ${wide ? 'sm:w-[min(calc(100vw-3rem),68rem)]' : ''}`}
+      className={`ui-dialog ${wide ? 'sm:w-[min(calc(100vw-3rem),68rem)]' : side ? 'ui-dialog--side' : ''}`}
+      onClick={(e) => side && e.target === e.currentTarget && onClose()}
       onCancel={(e) => {
         e.preventDefault()
         onClose()
@@ -477,6 +508,9 @@ export function Confirm({
 export interface MenuItem {
   name: string
   icon?: IconName
+  /** The colour of its icon, and what it does. */
+  hue?: Hue
+  hint?: string
   danger?: boolean
   on?: boolean
   do: () => void
@@ -546,8 +580,16 @@ export function Menu({
                 }}
                 className={`flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-start text-body hover:bg-hover focus-visible:bg-hover focus-visible:outline-none ${item.danger ? 'text-danger' : ''}`}
               >
-                <span className="flex w-4 justify-center text-muted">{item.icon && <Icon name={item.icon} />}</span>
-                <span className="flex-1">{item.name}</span>
+                <span
+                  data-hue={item.hue}
+                  className={`flex justify-center ${item.hue ? 'size-7 items-center rounded-control bg-hue-soft text-hue-solid' : `w-4 ${item.danger ? '' : 'text-muted'}`}`}
+                >
+                  {item.icon && <Icon name={item.icon} />}
+                </span>
+                <span className="flex-1">
+                  {item.name}
+                  {item.hint && <span className="block max-w-64 text-meta text-muted">{item.hint}</span>}
+                </span>
                 {item.on && <Icon name="check" className="text-accent" />}
               </button>
             ),

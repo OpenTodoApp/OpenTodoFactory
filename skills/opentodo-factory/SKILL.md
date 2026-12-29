@@ -37,7 +37,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 5. Every scenario deserves a test. Report each with the requirement it checks and whether it passes. Report only what you ran.
 6. Tick tasks as you finish them, and send a line at least every half hour. Without one you are shown as quiet, and people wonder.
 7. Finished means: requirements met, tests passing, pull request open. Then stage `review`. Merged and waiting to go out is `release`. `shipped` is what people have.
-8. What only a person can see, such as how it feels on a phone, goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback.
+8. A task only a person can do has `@person` after its number, in plain words, with `Expect: …` and its steps on indented lines: `- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: it is in the Inbox.` They find it at the top of the change and answer with a button. Every other open task counts as yours. One that comes back with `@agent` was found wrong: what they saw is under it.
+9. What only a person can see once it is out goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback.
 
 ## Asked to turn ideas, feedback or issues into work
 

@@ -153,7 +153,7 @@ func (f *Follower) contributed(ctx context.Context, p *store.Project, pulls []Pu
 }
 
 // Follow links pull requests to the changes they name and moves these: to review with an open one, to shipped when all
-// of them are merged.
+// of them are merged and no task is open.
 func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull) error {
 	names := regexp.MustCompile(`(?i)\b` + p.Key + `-(\d+)\b`)
 	changes, err := s.Changes(ctx, p, "", 0)
@@ -202,7 +202,7 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 		switch {
 		case open > 0 && c.Stage != store.Review:
 			stage = store.Review
-		case open == 0 && merged != "" && p.AfterMerge != "stay" && c.Stage != store.Release && (c.Tasks == 0 || c.Done == c.Tasks || c.Stage == store.Review):
+		case open == 0 && merged != "" && p.AfterMerge != "stay" && c.Stage != store.Release && c.Done == c.Tasks: // what is left to do, or to try, keeps it where it is
 			stage = p.AfterMerge
 		case c.Stage == store.Proposed:
 			stage = store.Building

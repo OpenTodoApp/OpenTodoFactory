@@ -208,8 +208,6 @@ type Task struct {
 	Done bool   `json:"done"`
 }
 
-var taskNumber = regexp.MustCompile(`^\d+(\.\d+)*\.?\s+`)
-
 // Around are the last tasks that are done and the next that are not, each cut to what it says first.
 func Around(md string, last, next int) []Task {
 	var done, todo []Task
@@ -218,7 +216,7 @@ func Around(md string, last, next int) []Task {
 		if m == nil {
 			continue
 		}
-		t := Task{first(taskNumber.ReplaceAllString(m[2], "")), m[1] != " "}
+		t := Task{first(taskOwner.ReplaceAllString(m[2], "")), m[1] != " "}
 		if t.Done {
 			done = append(done, t)
 		} else if len(todo) < next {
@@ -295,4 +293,69 @@ func WriteDelta(all []Delta) string {
 		}
 	}
 	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// Ask is an open task that only a person can do, such as a try on a real phone. Its line has “@person” before the text;
+// what follows “Expect:” is what they should see, and the lines under it are the steps.
+type Ask struct {
+	Number string   `json:"number"`
+	Text   string   `json:"text"`
+	Expect string   `json:"expect"`
+	Steps  []string `json:"steps"`
+	// Guess is a task that does not say whose it is, and reads as if no agent could do it.
+	Guess bool `json:"guess"`
+	// Line is the line as it stands, which is how an answer names it.
+	Line string `json:"line"`
+}
+
+var (
+	taskOwner = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)*\.?\s+)?(?:@(person|agent)\b:?\s*)?`)
+	expected  = regexp.MustCompile(`(?i)\s*(?:\bexpect(?:ed)?|\bverify|\bverified by|\bverified with)\b:?\s+`)
+	byPerson  = regexp.MustCompile(`(?i)\b(?:device run|(?:on|with) (?:a |an )?(?:real|physical) (?:devices?|phones?|iphones?|ipads?|watch)|by a person|testflight)\b`)
+	listMark  = regexp.MustCompile(`^\s+(?:[-*+]|\d+[.)])\s+`)
+)
+
+// Asks are the open tasks of a checklist that a person has to do.
+func Asks(md string) []Ask {
+	var all []Ask
+	mine := false // the lines that follow belong to the last ask
+	for _, line := range strings.Split(md, "\n") {
+		m := taskLine.FindStringSubmatch(line)
+		if m == nil {
+			if mine && strings.TrimSpace(line) != "" && strings.TrimLeft(line, " \t") != line {
+				a := &all[len(all)-1]
+				step := strings.TrimSpace(listMark.ReplaceAllString(line, ""))
+				if at := expected.FindStringIndex(step); at != nil && at[0] == 0 {
+					a.Expect = step[at[1]:]
+				} else {
+					a.Steps = append(a.Steps, step)
+				}
+			} else if strings.TrimSpace(line) != "" {
+				mine = false
+			}
+			continue
+		}
+		mine = false
+		head := taskOwner.FindStringSubmatch(m[2])
+		owner := strings.ToLower(head[2])
+		if m[1] != " " || owner == "agent" || owner == "" && !byPerson.MatchString(m[2]) {
+			continue
+		}
+		a := Ask{Number: strings.Trim(head[1], ". "), Text: m[2][len(head[0]):], Steps: []string{}, Guess: owner == "", Line: line}
+		if at := expected.FindStringIndex(a.Text); at != nil && at[0] > 0 {
+			a.Text, a.Expect = strings.TrimSpace(a.Text[:at[0]]), a.Text[at[1]:]
+		}
+		all, mine = append(all, a), true
+	}
+	return all
+}
+
+// Hand gives a line of a checklist to a person or an agent.
+func Hand(line, to string) string {
+	m := taskLine.FindStringSubmatchIndex(line)
+	if m == nil {
+		return line
+	}
+	head := taskOwner.FindStringSubmatch(line[m[4]:])
+	return line[:m[4]] + head[1] + "@" + to + " " + line[m[4]+len(head[0]):]
 }

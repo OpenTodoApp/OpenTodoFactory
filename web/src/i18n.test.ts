@@ -31,7 +31,12 @@ export function words(): string[] {
     for (const m of code.matchAll(/'(\{n\}[^'|]*\|[^']*)'/g)) all.add(m[1])
     for (const m of code.matchAll(/\bname: '([^']+)'/g)) all.add(m[1])
   }
-  const tables = { 'src/Trace.tsx': 'VERB', 'src/pages/Inbox.tsx': 'TOOL', 'src/pages/Findings.tsx': 'SEVERITIES' }
+  const tables = {
+    'src/Trace.tsx': 'VERB',
+    'src/parts.tsx': 'STAGE_SAYS',
+    'src/pages/Inbox.tsx': 'TOOL',
+    'src/pages/Findings.tsx': 'SEVERITIES',
+  }
   for (const [file, table] of Object.entries(tables)) {
     const code = readFileSync(file, 'utf8')
     const at = code.indexOf('const ' + table)

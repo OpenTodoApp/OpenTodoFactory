@@ -3,6 +3,7 @@
 package dossier
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -133,6 +134,13 @@ func ChangeLine(c store.Change) string {
 	}
 	if c.Trial != "" {
 		more = append(more, "a person has to try: "+c.Trial)
+	}
+	if n := len(c.Asks); n > 0 && c.Stage != store.Proposed && c.Stage != store.Backlog && c.Stage != store.Next {
+		var names []string
+		for _, a := range c.Asks {
+			names = append(names, cmp.Or(a.Number, a.Text))
+		}
+		more = append(more, "a person has to do: "+strings.Join(names, ", "))
 	}
 	if c.Work != nil {
 		by := "with " + c.Work.Who
@@ -423,6 +431,7 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Put the ref (such as %s) in the pull request's title. That links it by itself.
 - Every scenario below is a test to write. Report it with its place in the code ("path::name") and its state.
 - Report the stage "review" when the pull request is open, "release" when it is merged and waits to go out, "shipped" when people have it: that makes these requirements part of the features. Say in "try" what a person still has to try then, such as "on an iPhone".
+- An open task that only a person can do, such as a try on a real phone, has @person after its number: “- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: the task is in the Inbox.” Put each step on an indented line under it. They see it at the top of the change with buttons to answer, so write it in plain words for someone who never saw the code. Every other open task is an agent's. A task a person found wrong comes back with @agent and what they saw; give it back with @person once it is fixed.
 - Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0])

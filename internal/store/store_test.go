@@ -625,6 +625,42 @@ func TestWhatIsOutIsTried(t *testing.T) {
 	}
 }
 
+func TestAPersonAnswersTheirTask(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	got, _ := s.Propose(ctx, claude, p, reminders())
+	ref := got.Changes[0]
+	if err := s.Move(ctx, ada, p, []string{ref}, Building, ""); err != nil {
+		t.Fatal(err)
+	}
+	const mine, other = "- [ ] 1.1 @person Try it on an iPhone. Expect: it rings.", "- [ ] 1.2 Device run on TestFlight."
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Tasks: ptr(mine + "\n" + other + "\n- [ ] 1.3 Write the docs."), Stage: Review}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, ref); len(c.Asks) != 2 || c.Asks[0].Expect != "it rings." || !c.Asks[1].Guess {
+		t.Fatalf("%+v", c.Asks)
+	}
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: mine}); err == nil {
+		t.Fatal("took a no without what is wrong")
+	}
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: mine, Text: "it is\nsilent"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: other, Works: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Answer(ctx, ada, p, ref, Answer{Line: other, Works: true}); err == nil {
+		t.Fatal("answered twice")
+	}
+	c, _ := s.Change(ctx, p, ref)
+	if want := "- [ ] 1.1 @agent Try it on an iPhone. Expect: it rings.\n  - Found wrong by Ada: it is silent\n- [x] 1.2 Device run on TestFlight.\n- [ ] 1.3 Write the docs."; c.TaskList != want || len(c.Asks) != 0 {
+		t.Fatalf("%s\n%+v", c.TaskList, c.Asks)
+	}
+	if said, _ := s.Inputs(ctx, p.ID, InputFilter{State: "new"}); len(said) != 1 {
+		t.Fatalf("%+v", said)
+	}
+}
+
 func TestAContributorsPullRequestIsSeenBeforeItIsMerged(t *testing.T) {
 	ctx := context.Background()
 	s, p, _, claude := opened(t)

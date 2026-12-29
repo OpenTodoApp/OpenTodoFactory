@@ -387,6 +387,66 @@ func (s *Store) Tried(ctx context.Context, who Actor, p *Project, ref string, wo
 	return feedback, err
 }
 
+// Answer is what a person says of a task that was theirs.
+type Answer struct {
+	// Line is the task as it stands in the checklist.
+	Line  string `json:"line"`
+	Works bool   `json:"works"`
+	// Text is what they saw; needed when it does not work.
+	Text string `json:"text"`
+	// Agent says that it is not for a person after all.
+	Agent bool `json:"agent"`
+}
+
+// Answer keeps what a person found: a task that works is done; one that does not goes to the agents with what is wrong
+// under it, and comes in as feedback, so that somebody takes it up.
+func (s *Store) Answer(ctx context.Context, who Actor, p *Project, ref string, a Answer) error {
+	a.Text = strings.Join(strings.Fields(a.Text), " ")
+	return s.write(ctx, who, p, func(t *tx) error {
+		c, err := t.change(ref)
+		if err != nil {
+			return err
+		}
+		tasks, err := text(t.QueryRowContext(ctx, "SELECT tasks FROM changes WHERE id = ?", c.id))
+		if err != nil {
+			return err
+		}
+		lines := strings.Split(tasks, "\n")
+		at := slices.Index(lines, a.Line)
+		found := spec.Asks(a.Line)
+		if at < 0 || len(found) == 0 {
+			return problem("The tasks have changed meanwhile. Look again.")
+		}
+		task, verb, note := found[0], "tried", ""
+		switch {
+		case a.Agent:
+			lines[at], verb = spec.Hand(a.Line, "agent"), "handed over"
+		case a.Works:
+			lines[at] = strings.Replace(a.Line, "[ ]", "[x]", 1)
+		case a.Text == "":
+			return problem("Say what is wrong.")
+		default:
+			verb = "found wrong"
+			lines[at] = spec.Hand(a.Line, "agent")
+			lines = slices.Insert(lines, at+1, a.Line[:len(a.Line)-len(strings.TrimLeft(a.Line, " \t"))]+"  - Found wrong by "+who.Name+": "+a.Text)
+			feature, err := text(t.QueryRowContext(ctx, "SELECT f.slug FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = ? ORDER BY d.pos LIMIT 1", c.id))
+			if err != nil && !noRows(err) {
+				return err
+			}
+			if _, err := t.addInput(who, "feedback", feature, a.Text+"\n\nTried: "+task.Text+"\n\n("+p.ref(c.num)+")", "", true); err != nil {
+				return err
+			}
+		}
+		if err := t.exec("UPDATE changes SET tasks = ?, updated_at = ? WHERE id = ?", strings.Join(lines, "\n"), t.now, c.id); err != nil {
+			return err
+		}
+		if note = strings.TrimSpace(task.Number + " " + a.Text); note == "" {
+			note = task.Text
+		}
+		return t.note(verb, p.ref(c.num), c.title, note)
+	})
+}
+
 // Replacement is a piece of a text and what takes its place.
 type Replacement struct {
 	Old string `json:"old"`

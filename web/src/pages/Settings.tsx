@@ -240,42 +240,39 @@ function Automation() {
           </div>
         )}
       </Section>
-      <Section title={t('What the AI does by itself')}>
-        <Choice
-          name={t('What the AI does by itself')}
-          value={project.auto}
-          onChange={(auto) => set({ auto })}
-          options={[
-            {
-              id: 'off',
-              title: t('Nothing'),
-              about: t('It works when you press the button, or when your agent does it.'),
-            },
-            {
-              id: 'discuss',
-              title: t('It brainstorms'),
-              about: t(
-                'Under every new idea it writes ways to answer it and what each costs. You answer, it goes on, and you decide when it becomes work.',
-              ),
-            },
-            {
-              id: 'propose',
-              title: t('It writes the change'),
-              about: t('Every new idea becomes requirements, scenarios and tasks.'),
-            },
-          ]}
-        />
-        {project.auto !== 'off' && !status.ai && (
-          <div className="mt-3">
-            <Notice tone="warning">{t('This needs an Anthropic key on the server.')}</Notice>
-          </div>
-        )}
-        {project.auto !== 'off' && (
-          <p className="mt-2 text-meta text-muted">
-            {t('At most 24 runs a day, of up to 10 ideas each, and only on what trusted people wrote.')}
-          </p>
-        )}
-      </Section>
+      {status.ai && (
+        <Section title={t('What the AI does by itself')}>
+          <Choice
+            name={t('What the AI does by itself')}
+            value={project.auto}
+            onChange={(auto) => set({ auto })}
+            options={[
+              {
+                id: 'off',
+                title: t('Nothing'),
+                about: t('It works when you press the button, or when your agent does it.'),
+              },
+              {
+                id: 'discuss',
+                title: t('It brainstorms'),
+                about: t(
+                  'Under every new idea it writes ways to answer it and what each costs. You answer, it goes on, and you decide when it becomes work.',
+                ),
+              },
+              {
+                id: 'propose',
+                title: t('It writes the change'),
+                about: t('Every new idea becomes requirements, scenarios and tasks.'),
+              },
+            ]}
+          />
+          {project.auto !== 'off' && (
+            <p className="mt-2 text-meta text-muted">
+              {t('At most 24 runs a day, of up to 10 ideas each, and only on what trusted people wrote.')}
+            </p>
+          )}
+        </Section>
+      )}
       <Section title={t('Your yes')}>
         <div className="grid grid-cols-1 gap-5">
           <Switch
@@ -531,35 +528,43 @@ function Server() {
           'Makes issues, follows pull requests and reads private repositories. Make a fine-grained token for your repositories with Contents and Pull requests to read, and Issues to read and write.',
         )}
       />
-      <Key
-        id="anthropic"
-        title={t('Anthropic key')}
-        state={data.anthropic}
-        placeholder="sk-ant-…"
-        about={t(
-          'Optional. With it the AI inside Factory turns ideas into requirements at the press of a button; it costs what Anthropic asks for the tokens. Without it, your own agents do the same through MCP.',
-        )}
-      />
-      <form
-        className="flex items-end gap-2"
-        onSubmit={(e: FormEvent<HTMLFormElement>) => {
-          e.preventDefault()
-          void run(() => ask('PUT', '/keys', Object.fromEntries(new FormData(e.currentTarget))), t('Saved.'))
-        }}
-      >
-        <Field
-          className="flex-1"
-          name="model"
-          label={t('Model')}
-          defaultValue={data.model}
-          hint={t(
-            'Claude Opus 5.6 needs an organization that keeps data for 30 days. Without that, use claude-opus-5-5.',
-          )}
-        />
-        <Button type="submit" className="mb-6">
-          {t('Save')}
-        </Button>
-      </form>
+      <details className="group" open={data.anthropic.set}>
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-body text-muted hover:text-default">
+          <Icon name="chevron-right" size="xs" className="transition-transform group-open:rotate-90" />
+          {t('An AI inside Factory, if you ever want one')}
+        </summary>
+        <div className="mt-4 grid gap-6">
+          <Key
+            id="anthropic"
+            title={t('Anthropic key')}
+            state={data.anthropic}
+            placeholder="sk-ant-…"
+            about={t(
+              'Optional. With it the AI inside Factory turns ideas into requirements at the press of a button; it costs what Anthropic asks for the tokens. Without it, your own agents do the same through MCP.',
+            )}
+          />
+          <form
+            className="flex items-end gap-2"
+            onSubmit={(e: FormEvent<HTMLFormElement>) => {
+              e.preventDefault()
+              void run(() => ask('PUT', '/keys', Object.fromEntries(new FormData(e.currentTarget))), t('Saved.'))
+            }}
+          >
+            <Field
+              className="flex-1"
+              name="model"
+              label={t('Model')}
+              defaultValue={data.model}
+              hint={t(
+                'Claude Opus 5.6 needs an organization that keeps data for 30 days. Without that, use claude-opus-5-5.',
+              )}
+            />
+            <Button type="submit" className="mb-6">
+              {t('Save')}
+            </Button>
+          </form>
+        </div>
+      </details>
       <p className="text-meta text-muted">OpenTodo Factory {status.version}</p>
     </>
   )

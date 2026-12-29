@@ -119,7 +119,7 @@ var All = []Tool{
 				"doc":   str("How it works, for people, in Markdown."),
 				"built": array(object([]string{"name", "text"}, Schema{"name": text, "text": text}), "Only for a new feature that the product has already: its requirements.")}), "Features to add, or whose description to change."),
 			"changes": array(object(nil, Schema{"ref": str("Of a change to alter, such as OT-12. Leave it out for a new one."), "slug": str("Of a new change."), "title": str("What people get, in plain words: “Jump to a space by its number”."), "summary": str("What changes for the person who uses the product, in one or two plain sentences, up to 280 characters. A person says yes or no from this: no names from the code, no numbers of other changes. Needed for a new change; add it to those that have none."), "why": str("The problem, who has it and what gets better. Markdown."),
-				"design": str("How to build it, when that is not plain. Markdown."), "tasks": str("A checklist: “- [ ] 1.1 Do this” lines."), "priority": oneOf("Default none.", store.Priorities...),
+				"design": str("How to build it, when that is not plain. Markdown."), "tasks": str("A checklist: “- [ ] 1.1 Do this” lines. “- [ ] 1.2 @person Try it on an iPhone. Expect: …” is one only a person can do; they are asked for it once it is in review."), "priority": oneOf("Default none.", store.Priorities...),
 				"waits": array(text, "Changes that have to ship first: refs, or slugs of this same proposal."),
 				"requirements": array(object([]string{"feature", "op", "name"}, Schema{"feature": str("Its slug."), "op": oneOf("What it does to the requirement.", "add", "modify", "remove", "rename"), "name": str("The requirement's name; for modify, remove and rename exactly as it is built."),
 					"newName": str("Only for rename."), "text": str("The whole text. For remove: why it goes.")}), "What the change does. For an existing change these replace all it had."),
@@ -309,7 +309,7 @@ var All = []Tool{
 		}),
 	tool("report_work", "Report progress", "Says how a change is going: people follow it live. Tick tasks, add the pull request, report tests, and move it on.", true, []string{"ref"},
 		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2."),
-			"tasks": str("The whole checklist, when it changed."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
+			"tasks": str("The whole checklist, when it changed. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
 			"stage": oneOf("review when it waits to be reviewed; release when it is merged and waits to go out; shipped when people have it (a pull request or commit has to be linked); next to give it back.", stages...)},
 		func(ctx context.Context, c *call, in struct {
 			Project string   `json:"project"`
@@ -341,6 +341,14 @@ var All = []Tool{
 				return "", err
 			}
 			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref)
+			if open := now.Tasks - now.Done - len(now.Asks); open > 0 && slices.Contains([]string{store.Review, store.Release, store.Shipped}, in.Stage) {
+				out += fmt.Sprintf("\n\n%d of its open tasks are the agents': do them, or say in “tasks” with @person which only a person can do.", open)
+			}
+			for _, a := range now.Asks {
+				if a.Guess && in.Stage != "" {
+					out += "\n\nThis task reads as if only a person could do it. Say so with @person, in plain steps and with what to expect, or with @agent: " + a.Line
+				}
+			}
 			if len(now.Decisions) > 0 {
 				out += "\n\nDecisions about it:\n" + dossier.Decisions(now.Decisions)
 			}

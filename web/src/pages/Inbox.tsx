@@ -206,13 +206,13 @@ export function JobPanel({ job }: { job: Doing }) {
 }
 
 export function NoKey({ prompt, onClose }: { prompt: string; onClose: () => void }) {
-  const { project, status } = useHere()
+  const { project } = useHere()
   return (
-    <Dialog title={t('Give this to your agent')} onClose={onClose}>
+    <Dialog title={t('Give this to Claude')} onClose={onClose}>
       <div className="grid grid-cols-1 gap-3 text-body">
         <p className="text-muted">
           {t(
-            'This server has no AI key of its own, so an agent of yours does it: Claude Projects, Claude Code or Codex, connected to Factory.',
+            'Paste it where Claude is connected to Factory: a Claude project, Claude Code, or Codex. What it writes shows up here by itself.',
           )}
         </p>
         <p className="rounded-control bg-sunken p-3 text-meta select-all">{prompt}</p>
@@ -224,11 +224,6 @@ export function NoKey({ prompt, onClose }: { prompt: string; onClose: () => void
           <Link href={`/${project.slug}/settings/connect`} className="ui-btn ui-btn--ghost ui-btn--md">
             {t('How to connect one')}
           </Link>
-          {status.me!.role === 'owner' && (
-            <Link href={`/${project.slug}/settings/server`} className="ui-btn ui-btn--ghost ui-btn--md">
-              {t('Add an AI key')}
-            </Link>
-          )}
         </div>
       </div>
     </Dialog>

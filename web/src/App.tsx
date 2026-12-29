@@ -91,7 +91,7 @@ function Inside() {
             ) : (
               <FeaturesPage key={key} />
             )
-          ) : page === 'pipeline' ? (
+          ) : page === 'pipeline' || (page === 'changes' && !parts[2]) ? (
             <ChangesPage key={key} />
           ) : page === 'changes' && id ? (
             <ChangePage key={key} name={id} />

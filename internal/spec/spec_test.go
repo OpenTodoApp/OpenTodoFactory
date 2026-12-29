@@ -55,3 +55,23 @@ func TestTheTasksAroundWhereSomeoneIs(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestAsksArePeoplesTasks(t *testing.T) {
+	md := "## 1. Try\n\n- [x] 1.1 @person Done.\n- [ ] 1.2 @person Lock the phone and ask Siri. Expect: the task is there.\n  1. Lock it.\n  - Say it.\n\n- [ ] 1.3 @agent Device run in CI.\n- [ ] 1.4 Device run on TestFlight. Verified by hand.\n- [ ] 1.5 Write the docs."
+	got := Asks(md)
+	if len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if a := got[0]; a.Number != "1.2" || a.Text != "Lock the phone and ask Siri." || a.Expect != "the task is there." || len(a.Steps) != 2 || a.Steps[0] != "Lock it." || a.Guess {
+		t.Errorf("%+v", a)
+	}
+	if a := got[1]; a.Number != "1.4" || !a.Guess {
+		t.Errorf("%+v", a)
+	}
+	if h := Hand(got[0].Line, "agent"); h != "- [ ] 1.2 @agent Lock the phone and ask Siri. Expect: the task is there." {
+		t.Error(h)
+	}
+	if h := Hand(got[1].Line, "agent"); h != "- [ ] 1.4 @agent Device run on TestFlight. Verified by hand." || len(Asks(h)) != 0 {
+		t.Error(h)
+	}
+}

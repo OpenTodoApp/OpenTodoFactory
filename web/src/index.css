@@ -857,11 +857,23 @@
   .ui-dialog {
     @apply m-auto flex max-h-[min(90dvh,60rem)] w-[min(calc(100vw-1.5rem),44rem)] flex-col overflow-hidden rounded-surface border border-default bg-raised p-0 text-default shadow-3;
   }
+  .ui-dialog--side {
+    @apply my-0 me-0 h-dvh max-h-dvh w-[min(100vw,44rem)] rounded-none border-y-0 border-e-0;
+  }
   .ui-dialog::backdrop {
     background: var(--ot-scrim);
   }
   .ui-menu {
     @apply rounded-popover border border-default bg-pop p-1 text-default shadow-3;
+  }
+}
+/* What came in while one looked: marked, then as the rest. */
+@utility just-in {
+  animation: just-in 4s ease-out;
+}
+@keyframes just-in {
+  from {
+    background: var(--ot-accent-soft);
   }
 }
 @utility pulse-dot {

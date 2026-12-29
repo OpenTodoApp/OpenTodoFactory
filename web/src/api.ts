@@ -148,6 +148,17 @@ export interface Quality {
   passing: number
   failing: number
 }
+/** An open task that only a person can do. */
+export interface Ask {
+  number: string
+  text: string
+  expect: string
+  steps: string[]
+  /** It does not say whose it is, and reads as if no agent could do it. */
+  guess: boolean
+  /** The line of the checklist, which names it in an answer. */
+  line: string
+}
 export interface Change {
   ref: string
   slug: string
@@ -172,6 +183,8 @@ export interface Change {
   left: boolean
   /** What a person still has to try, now that it is out. */
   trial: string
+  /** Its open tasks that only a person can do. */
+  asks?: Ask[]
   /** What changes for who uses the product, in plain words. */
   summary: string
   /** The first words of why. */
