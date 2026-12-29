@@ -144,7 +144,7 @@ func (t *tx) unanswered(num int64) error {
 
 // AnswerMarks answers each point a person put on a picture, with a new picture when there is one. Without to it is the
 // message that waits. It says everything that is wrong at once.
-func (s *Store) AnswerMarks(ctx context.Context, who Actor, p *Project, ref, words string, to, picture int64, answers []PointAnswer) error {
+func (s *Store) AnswerMarks(ctx context.Context, who Actor, p *Project, ref, words, then string, to, picture int64, answers []PointAnswer) error {
 	return s.write(ctx, who, p, func(t *tx) error {
 		num, err := ParseRef(p, ref)
 		if err != nil {
@@ -206,6 +206,6 @@ func (s *Store) AnswerMarks(ctx context.Context, who Actor, p *Project, ref, wor
 			return bad
 		}
 		words = strings.TrimSpace(strings.TrimSpace(words) + "\n\n" + numbered(said))
-		return t.discuss([]string{ref}, words, "", &Marks{Image: picture, To: at.ID, Answers: said})
+		return t.discuss([]string{ref}, words, then, &Marks{Image: picture, To: at.ID, Answers: said})
 	})
 }

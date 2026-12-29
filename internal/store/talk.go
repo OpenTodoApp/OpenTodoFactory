@@ -26,23 +26,47 @@ type Note struct {
 	Marks *Marks `json:"marks"`
 	// Points are what an agent understood, one by one.
 	Points []Understood `json:"points"`
+	// Calm says that an agent needs nothing from the person: it does not wait for them.
+	Calm bool `json:"calm"`
+}
+
+// calm is how an agent begins when a person has nothing to do.
+const calm = "nothing needed from you"
+
+func isCalm(words string) bool {
+	return len(words) >= len(calm) && strings.EqualFold(words[:len(calm)], calm)
+}
+
+// outcome is what became of an entry, from the answer that closes it.
+func outcome(words string) string {
+	if isCalm(words) {
+		if rest := strings.TrimLeft(words[len(calm):], " .:,;!\n"); rest != "" {
+			words = rest
+		}
+	}
+	return short(words)
 }
 
 // talkOf is the talk under the number of a table's row, as JSON.
 func talkOf(row string) string {
-	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'marks', json(n.marks), 'points', json(iif(n.points = '', '[]', n.points))) ORDER BY n.id)
+	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'marks', json(n.marks), 'points', json(iif(n.points = '', '[]', n.points)), 'calm', json(iif(n.calm, 'true', 'false'))) ORDER BY n.id)
 	  FROM messages n WHERE n.project_id = ` + row + `.project_id AND n.num = ` + row + `.num)`
 }
 
 // Discuss adds to the talk about inputs or changes. What a person writes waits for an agent; what an agent writes answers
 // what waited. A person may also hand them over: go is their yes to building it, and puts it first in line; look asks for
-// a look before that. Those need no words.
+// a look before that. Those need no words. An agent may say what comes of its answer: close, when what was asked is done, or
+// nothing, when the person has nothing to do. What a person writes under a closed input opens it again.
 func (s *Store) Discuss(ctx context.Context, who Actor, p *Project, refs []string, words, wish string) error {
 	return s.write(ctx, who, p, func(t *tx) error { return t.discuss(refs, words, wish, nil) })
 }
 
 func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 	ctx, who, p := t.ctx, t.who, t.project
+	then := ""
+	if who.Kind == Agent && (wish == "close" || wish == "nothing") {
+		then, wish = wish, ""
+	}
 	if !slices.Contains([]string{"", "go", "look", "note"}, wish) || wish != "" && who.Kind != Human {
 		return problem("Say go, look, note or nothing.")
 	}
@@ -73,6 +97,9 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 		c, err := t.change(ref)
 		if err == nil {
 			title = c.title
+			if then == "close" {
+				return problem("%s is a change: move it with set_pipeline or report_work. Only an idea or feedback closes with an answer.", ref)
+			}
 			if handed && (c.stage == Shipped || c.stage == Dropped) {
 				return problem("%s is %s: there is nothing to build.", ref, c.stage)
 			}
@@ -101,6 +128,11 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 				if handed && state != "new" {
 					return problem("%s is closed. Open it again first.", ref)
 				}
+				if state != "new" && wish != "note" {
+					if err := t.closeInput(ref, "new", ""); err != nil {
+						return err
+					}
+				}
 				// The model may go on from here, and what a person of the project hands over is let in.
 				if err := t.exec("UPDATE inputs SET tended = 0, trust = CASE WHEN ? THEN 1 ELSE trust END WHERE id = ?", handed, id); err != nil {
 					return err
@@ -112,8 +144,23 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 				return err
 			}
 		}
-		if _, err := t.sayAt(num, words, wish, was, marks); err != nil {
+		id, err := t.sayAt(num, words, wish, was, marks)
+		if err != nil {
 			return err
+		}
+		if who.Kind == Agent && (then != "" || isCalm(words)) {
+			if err := t.exec("UPDATE messages SET calm = 1 WHERE id = ?", id); err != nil {
+				return err
+			}
+		}
+		if then == "close" {
+			if err := t.open(num, ref); err != nil {
+				return err
+			}
+			if err := t.closeInput(ref, "done", outcome(words)); err != nil {
+				return err
+			}
+			continue
 		}
 		if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
 			if err := t.answered(num); err != nil {
@@ -129,6 +176,25 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 		}
 	}
 	return t.order(going, "start")
+}
+
+// open says why an input cannot be closed by an agent: something in it still waits for a person.
+func (t *tx) open(num int64, ref string) error {
+	var asked bool
+	if err := t.QueryRowContext(t.ctx, "SELECT EXISTS (SELECT 1 FROM decisions d, json_each(d.refs) r WHERE d.project_id = ? AND d.state = 'open' AND r.value = ?)", t.project.ID, t.project.ref(num)).Scan(&asked); err != nil {
+		return err
+	}
+	if asked {
+		return problem("A question under %s waits for a person. Leave it open until they answered.", ref)
+	}
+	all, err := t.marked(num, true)
+	if err != nil {
+		return err
+	}
+	if len(all) > 0 {
+		return problem("Points on a picture of %s still wait for an answer. Answer them first.", ref)
+	}
+	return nil
 }
 
 func (t *tx) say(num int64, words, wish, was string) error {

@@ -945,6 +945,12 @@ export const it: Record<string, string> = {
   'first in line': 'primo della fila',
   'handed it to the agents': 'l’ha affidata agli agenti',
   'number {n} in line': 'numero {n} della fila',
+  '{name} answered. Is it done?': '{name} ha risposto. È fatto?',
+  'Nothing is needed from you': 'Da te non serve nulla',
+  'Not done yet': 'Non ancora fatto',
+  'What is not done yet?': 'Che cosa non è ancora fatto?',
+  'Close it': 'Chiudi',
+  'It is kept with its answer, and no longer waits for you.': 'Resta qui con la sua risposta e non ti aspetta più.',
   '{name} answered. What shall happen?': '{name} ha risposto. Come procediamo?',
   '{name} read it {time}, and has not answered yet.': '{name} l’ha letto {time} e non ha ancora risposto.',
   '“Build it” is your yes, and puts it before what was only accepted. Agents that are connected see it when they next look.':

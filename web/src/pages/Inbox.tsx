@@ -239,6 +239,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const make = useMake()
   const [dismissing, setDismissing] = useState(false)
   const [why, setWhy] = useState('')
+  const [missing, setMissing] = useState(false)
   const settle = (state: string, outcome = '') => run(() => ask('PUT', base, { state, outcome }))
   const asked = waiting?.find((d) => d.state === 'open' || d.state === 'heard')
   const made = trace?.changes ?? []
@@ -263,12 +264,35 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const back = understood(i.notes)
   const chat = useChat({ of: i.ref, talk: i.notes, decisions: waiting ?? [], closed: i.state !== 'new' })
   const answer = i.notes.findLast((n) => n.byKind === 'agent')
-  const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   const press = async (what: () => Promise<unknown>) => {
     setBusy(true)
     await what()
     setBusy(false)
   }
+  /** What they said yes to was answered, or nothing is needed from them: it is closed, or goes on; it is not built again. */
+  const calm = i.state === 'new' && !!i.notes.at(-1)?.calm
+  const settled = calm || (!!answer && i.notes.some((n) => n.wish === 'go' && n.id < answer.id))
+  const notYet = (
+    <Button size="lg" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={() => setMissing(true)}>
+      {t('Not done yet')}
+    </Button>
+  )
+  const closing = (
+    <>
+      {notYet}
+      <Button
+        size="lg"
+        variant={calm ? undefined : 'primary'}
+        disabled={busy}
+        data-tip={t('It is kept with its answer, and no longer waits for you.')}
+        onClick={() => press(() => settle('done'))}
+      >
+        <Icon name="check" />
+        {t('Close it')}
+      </Button>
+    </>
+  )
+  const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   const hand = (wish: 'go' | 'look') => press(() => tell([i.ref], '', wish))
   const steps = useSteps(i)
   const pieces = i.state === 'new' ? toBuild(i.split).length : 0
@@ -351,9 +375,10 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
               ? {
                   state: (
                     <Stands icon="circle-check" hue="green">
-                      {t('Became work')}
+                      {made.length || i.split ? t('Became work') : t('Done')}
                     </Stands>
                   ),
+                  undo: edit && !made.length && !i.split && notYet,
                 }
               : (inLine ??
                 (i.split && {
@@ -363,6 +388,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                     </Stands>
                   ),
                 }) ?? {
+                  undo: edit && calm && closing,
                   state: back ? (
                     back.unclear ? (
                       <Stands icon="bell" hue="orange">
@@ -373,6 +399,14 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                         {t('Is it understood?')}
                       </Stands>
                     )
+                  ) : calm ? (
+                    <Stands icon="circle-check" hue="green">
+                      {t('Nothing is needed from you')}
+                    </Stands>
+                  ) : settled ? (
+                    <Stands icon="message-square" hue="cyan">
+                      {t('{name} answered. Is it done?', { name: answer!.by.replace(/( \(|, ).*$/, '') })}
+                    </Stands>
                   ) : answer ? (
                     <Stands icon="message-square" hue="cyan">
                       {t('{name} answered. What shall happen?', { name: answer.by.replace(/( \(|, ).*$/, '') })}
@@ -393,6 +427,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                       <Icon name="check" />
                       {t('Understood, build it')}
                     </Button>
+                  ) : settled ? (
+                    closing
                   ) : (
                     <>
                       {answer && (
@@ -469,7 +505,16 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       <Chat chat={chat} />
       <Bar
         here={i.ref}
-        over={i.state !== 'new'}
+        over={i.state !== 'new' || calm}
+        field={
+          missing
+            ? {
+                label: t('What is not done yet?'),
+                send: (text) => tell([i.ref], text, '', t('It is in line for an agent.')),
+                close: () => setMissing(false),
+              }
+            : undefined
+        }
         undo={undo}
         state={state}
         chat={chat}

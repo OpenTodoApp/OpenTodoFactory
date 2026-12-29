@@ -174,6 +174,8 @@ export interface Note {
   marks: Marks | null
   /** What an agent understood, one by one. */
   points?: Point[]
+  /** An agent needs nothing from the person. */
+  calm?: boolean
 }
 /** Something an agent understood; with answers to press where it is unclear. */
 export interface Point {

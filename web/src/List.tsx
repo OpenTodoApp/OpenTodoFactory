@@ -394,7 +394,9 @@ export function InputRow({
             </Link>
           ))}
           {line && !queued && <Label hue="blue">{place(line.place)}</Label>}
-          {!closed && !line && i.notes.at(-1)?.byKind === 'agent' && <Label hue="orange">{t('Answered')}</Label>}
+          {!closed && !line && i.notes.at(-1)?.byKind === 'agent' && !i.notes.at(-1)!.calm && (
+            <Label hue="orange">{t('Answered')}</Label>
+          )}
           {i.held && <Label hue="orange">{t('Held')}</Label>}
           {children}
         </>

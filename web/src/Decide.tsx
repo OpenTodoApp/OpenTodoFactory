@@ -98,6 +98,7 @@ export function useTurns(): Turn[] | undefined {
           !i.held &&
           !open(i.split).length &&
           i.notes.at(-1)?.byKind === 'agent' &&
+          !i.notes.at(-1)!.calm &&
           !decisions.some((d) => d.refs.includes(i.ref)),
       )
       .map(make.answered),

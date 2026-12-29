@@ -105,6 +105,9 @@ project can turn on.
   press: each becomes an entry of its own, in line, linked to your message.
 - What you tried leaves your list at once, also when a task of an agent is still open, and the bar of what is finished always
   leads on.
+- What is done stops coming back: an agent closes an idea or feedback with its answer, or says that nothing is needed from you,
+  and then it does not wait for you. After your “Build it” was answered you see “Close it” and “Not done yet”, not “Build it”
+  again. What you write on a closed one opens it and puts it in line.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
   left, you on the right, with their questions, your answers and what they report, in order. Writing takes one line. On a
   phone a button in the bar says how many messages there are, and opens it.
