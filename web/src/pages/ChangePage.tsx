@@ -223,7 +223,7 @@ export default function ChangePage({ name }: { name: string }) {
               ))}
               <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
               {c.wordsOnly && <Words c={c} />}
-              {c.work && !!c.steps?.length && <AtWork change={c} title={false} />}
+              {c.work && !!c.steps?.length && <AtWork change={c} />}
               <Comment by={c.by} kind={c.byKind} at={c.created}>
                 {(c.summary || c.gist) && (
                   <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>

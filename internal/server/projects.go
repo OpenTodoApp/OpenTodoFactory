@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/github"
@@ -92,6 +93,10 @@ func (s *Server) projectRoutes() {
 		since, _ := strconv.ParseInt(r.FormValue("since"), 10, 64) // where the day began for who looks
 		flow, err := s.Store.Flow(r.Context(), p.ID, since)
 		return s.ok(w, flow, err)
+	})
+	s.in("GET /runs", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Runs(r.Context(), p.ID, s.Store.Now().Add(-24*time.Hour).Unix())
+		return s.ok(w, all, err)
 	})
 	s.in("GET /export", store.Viewer, s.export)
 	s.in("POST /import", store.Editor, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {

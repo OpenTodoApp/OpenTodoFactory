@@ -83,3 +83,40 @@ func TestTheFlowOfADay(t *testing.T) {
 		t.Errorf("got %+v %v", f, err)
 	}
 }
+
+func TestTheRunsOfADay(t *testing.T) {
+	s, p, ada, claude := opened(t)
+	ctx := t.Context()
+	now := s.Now()
+	at := func(d time.Duration) { s.Now = func() time.Time { return now.Add(d) } }
+	got, err := s.Propose(ctx, claude, p, reminders())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Changes[0]
+	if err := s.Move(ctx, ada, p, []string{ref}, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	at(10 * time.Minute)
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Note: "half of it"}); err != nil {
+		t.Fatal(err)
+	}
+	want := Run{Ref: ref, Title: "Remind people", Who: "Claude", Started: now.Unix(), Beat: now.Add(10 * time.Minute).Unix()}
+	if all, err := s.Runs(ctx, p.ID, now.Add(time.Hour).Unix()); err != nil || len(all) != 1 || all[0] != want {
+		t.Fatalf("at work: got %+v %v, not %+v", all, err, want)
+	}
+	at(20 * time.Minute)
+	if err := s.Move(ctx, ada, p, []string{ref}, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	want.Ended = now.Add(20 * time.Minute).Unix()
+	if all, err := s.Runs(ctx, p.ID, now.Unix()); err != nil || len(all) != 1 || all[0] != want {
+		t.Errorf("ended: got %+v %v, not %+v", all, err, want)
+	}
+	if all, err := s.Runs(ctx, p.ID, now.Add(time.Hour).Unix()); err != nil || len(all) != 0 {
+		t.Errorf("long ago: %+v %v", all, err)
+	}
+}

@@ -334,6 +334,17 @@ export interface Flow {
   out: number
   shipped: string
 }
+/** The time somebody was at work on a change. */
+export interface Run {
+  ref: string
+  title: string
+  who: string
+  started: number
+  /** The last they said. */
+  beat: number
+  /** 0 while they are on it. */
+  ended: number
+}
 export interface Pass extends Change {
   requirements: FeatureDelta[]
   events: Event[]

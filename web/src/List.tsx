@@ -591,9 +591,8 @@ export function Talk({
 }
 
 /** Someone at work: on what, how far, and the tasks around where they are. */
-export function AtWork({ change: c, title = true, asks }: { change: Change; title?: boolean; asks?: ReactNode }) {
+export function AtWork({ change: c }: { change: Change }) {
   const w = c.work!
-  const { project } = useHere()
   return (
     <section className="panel overflow-hidden">
       <header className="panel-head">
@@ -610,18 +609,6 @@ export function AtWork({ change: c, title = true, asks }: { change: Change; titl
           <Tally done={c.done} all={c.tasks} />
         </span>
       </header>
-      {title && (
-        <p className="border-b border-soft px-4 py-2.5">
-          <Link
-            href={`/${project.slug}/changes/${c.ref}`}
-            className="text-body font-semibold text-strong hover:text-accent"
-          >
-            {c.title}
-          </Link>
-          <span className="block text-meta text-muted">{inline(c.summary || c.gist)}</span>
-        </p>
-      )}
-      {asks}
       {!!c.steps?.length && (
         <ol>
           {c.steps.map((s, n) => (
@@ -634,11 +621,6 @@ export function AtWork({ change: c, title = true, asks }: { change: Change; titl
             </li>
           ))}
         </ol>
-      )}
-      {title && w.note && (
-        <p className="border-t border-soft px-4 py-2 text-body text-muted wrap-anywhere">
-          <span className="font-medium text-default">{t('Last word:')}</span> {inline(w.note)}
-        </p>
       )}
     </section>
   )
