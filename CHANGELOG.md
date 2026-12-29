@@ -14,6 +14,8 @@ project can turn on.
   Home opens with how many things wait for you, and the first shows its drawings, so you see what it is about before you open it.
 - Every page has the same width and begins at the same edge, and so does the bar with your buttons: nothing jumps when you go
   from one page to the next. Only the board goes on to the right, where its columns need the room.
+- When nothing waits for you, Home says so first, with the field to write what you would like to change under it, and shows
+  the pictures of what came out last. Thoughts that are finished no longer fill the page.
 - What came out is shown in pictures, the newest first, under Released in Changes. Open one, and a line that you drag, or move
   with the arrow keys, shows how it was and how it is, beside what you had said. “Next” leads to the one before. If something is
   still missing, say it there: it becomes an idea in line for the agents, linked to the change.

@@ -220,19 +220,24 @@ function Stand({ i, answered, when }: { i: Input; answered: boolean; when: boole
   return answered ? null : t('Not in line')
 }
 
+/** What was written, without its pictures. */
+const words = (i: Input) => plain(i.text.replace(/!\[[^\]]*\]\(image:\d+\)/g, ''))
+
+/** In the chat. What is finished is kept short. */
 function One({ of: { i, answer }, when }: { of: Thought; when: boolean }) {
   const { project } = useHere()
   const href = `/${project.slug}/inbox/${i.ref}`
-  const { title, rest } = plain(i.text.replace(/!\[[^\]]*\]\(image:\d+\)/g, ''))
+  const { title, rest } = words(i)
+  const open = i.state === 'new'
   return (
     <li className="grid grid-cols-1 gap-3">
       <div className="flex flex-col items-end ps-10">
         <Teller name={i.by} at={i.created} mine />
         <Bubble mine>
-          <p className="line-clamp-6 whitespace-pre-line">
+          <p className={open ? 'line-clamp-6 whitespace-pre-line' : 'line-clamp-2'}>
             {rest.startsWith(title) ? rest : [title, rest].join('\n').trim()}
           </p>
-          {i.images.length > 0 && (
+          {open && i.images.length > 0 && (
             <span className="mt-2 flex flex-wrap gap-1.5">
               {i.images.map((id) => (
                 <img
@@ -277,19 +282,51 @@ function One({ of: { i, answer }, when }: { of: Thought; when: boolean }) {
   )
 }
 
-/** The newest first, under the field in the middle of the page. */
-export const Thoughts = ({ of }: Of) =>
-  of.all.length + of.asked.all.length > 0 && (
-    <ol aria-label={t('Your thoughts')} className="mt-4 grid grid-cols-1 gap-6">
-      <Answers asked={of.asked} />
-      {of.all
-        .slice(-FEW)
-        .toReversed()
-        .map((x) => (
-          <One key={x.i.ref} of={x} when={x === of.newest} />
-        ))}
-    </ol>
+/** A thought in the middle of the page, a line of its own. One that was answered waits for the person, and stands above. */
+function Row({ i, when }: { i: Input; when: boolean }) {
+  const { project } = useHere()
+  return (
+    <li className="relative flex items-start gap-3 px-4 py-3 text-body hover:bg-hover">
+      <Icon name="message-square" className="mt-[3px] text-muted" />
+      <div className="min-w-0 flex-1">
+        <Link
+          href={`/${project.slug}/inbox/${i.ref}`}
+          className="line-clamp-1 font-medium text-strong wrap-anywhere after:absolute after:inset-0"
+        >
+          {words(i).title}
+        </Link>
+        <p className="z-raised flex w-fit flex-wrap gap-x-2 text-meta text-muted">
+          <span>{ago(i.created)}</span>
+          <Stand i={i} answered={false} when={when} />
+        </p>
+      </div>
+    </li>
   )
+}
+
+/** Under the field in the middle of the page: what Factory answered, and the thoughts that are not finished, the newest first. */
+export function Thoughts({ of }: Of) {
+  const open = of.all.filter((x) => x.i.state === 'new')
+  return (
+    <>
+      {of.asked.all.length > 0 && (
+        <ol aria-label={t('Answers')} className="grid grid-cols-1 gap-5">
+          <Answers asked={of.asked} />
+        </ol>
+      )}
+      {open.length > 0 && (
+        <ol aria-label={t('Your thoughts')} className="panel divide-y divide-(--ot-border-soft) overflow-hidden">
+          {open
+            .slice(-FEW)
+            .toReversed()
+            .map((x) => (
+              <Row key={x.i.ref} i={x.i} when={x === of.newest} />
+            ))}
+        </ol>
+      )}
+    </>
+  )
+}
 
 /** The chat beside the list, with how many things are at work above it. */
 export const Beside = ({ of, working }: Of & { working: number }) => (

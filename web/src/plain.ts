@@ -26,6 +26,10 @@ export function plain(text: string): { title: string; rest: string } {
   const lines = text.split('\n')
   const at = lines.findIndex((l) => bare(l))
   if (at < 0) return { title: text.trim(), rest: '' }
+  // Who said it and where, above their words: “From Ada, in the chat:”. The words are the title.
+  const next = lines.findIndex((l, n) => n > at && l.trim())
+  if (/:$/.test(bare(lines[at])) && next > 0 && /^\s*>\s*\S/.test(lines[next]))
+    return { title: plain(lines.slice(next).join('\n')).title, rest: text.trim() }
   let line = bare(lines[at])
   let rest = lines.slice(at + 1).join('\n')
   if (BEFORE.test(line)) {
