@@ -80,7 +80,9 @@ function useNext(here?: string, turns?: Turn[], over?: boolean) {
   const [waited, setWaited] = useState<string>()
   const waits = !!here && !!turns?.some((d) => d.key.replace(/\?$/, '') === here)
   if (waits && waited !== here) setWaited(here)
-  return turns && here && !waits && (waited === here || over) ? { turn: turns[0], left: turns.length } : undefined
+  if (!turns || !here || !(over || (!waits && waited === here))) return undefined
+  const others = turns.filter((d) => d.key.replace(/\?$/, '') !== here)
+  return { turn: others[0], left: others.length }
 }
 
 /** While it waits and others do too: the one after it, in the order they wait in, the first again after the last. */
