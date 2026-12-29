@@ -174,6 +174,16 @@ function One({ c }: { c: FullChange }) {
           menu={[
             edit && !done && { name: t('Edit'), icon: 'pencil', do: () => go(`/${project.slug}/edit/${c.ref}`) },
             edit && !done && { name: t('Move'), icon: 'arrow-right', do: () => setOpen('move') },
+            edit &&
+              !done &&
+              !c.wordsOnly &&
+              project.agentsMerge && {
+                name: t('I want to check the code'),
+                hint: c.checkCode ? t('On: you are asked before it is merged') : t('You are asked before it is merged'),
+                icon: 'eye',
+                on: c.checkCode,
+                do: () => void put({ checkCode: !c.checkCode }),
+              },
             edit && !done && { name: t('Priority'), icon: 'flag', do: () => setOpen('priority') },
             {
               name: t('Copy the brief'),
@@ -323,6 +333,7 @@ function Details({ c }: { c: FullChange }) {
   const { data: active } = useData<Change[]>(`/projects/${project.slug}/changes`)
   const areas = useAreas()
   const none = <span className="text-muted">{t('None')}</span>
+  const done = c.stage === 'shipped' || c.stage === 'dropped'
   const link = (href: string, name: string) => (
     <Link key={href} href={`/${project.slug}/${href}`} className="text-accent hover:underline">
       {name}
@@ -342,6 +353,13 @@ function Details({ c }: { c: FullChange }) {
           </>,
         ],
         [t('Priority'), t(PRIORITY[c.priority].name)],
+        !done &&
+          !c.wordsOnly && [
+            t('Code'),
+            c.checkCode || !project.agentsMerge
+              ? t('A person checks it before it is merged')
+              : t('The agents merge it'),
+          ],
         [t('Area'), c.features.length ? areas(c.features).map((a) => <Label key={a}>{a}</Label>) : none],
         [t('Features'), c.features.length ? c.features.map((f) => link('features/' + f, f)) : none],
         c.said.length > 0 && [

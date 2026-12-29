@@ -7,12 +7,13 @@ import { LastCheck } from '../Hand'
 import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
 import { inline } from '../md'
+import { need } from '../need'
 import { Empty, Num, Page, run, useHere, Waiting } from '../parts'
 import { plain } from '../plain'
 import { useQueue } from '../queue'
 import { Link } from '../router'
 import { Steps } from '../Timeline'
-import { isQuiet, Working } from '../Yours'
+import { isQuiet, LetMerge, Working } from '../Yours'
 import { Icon } from '../ui/Icon'
 
 const FEW = 6
@@ -174,6 +175,9 @@ export default function HomePage() {
               </One>
             ))}
           />
+          {!project.agentsMerge && open.data.some((c) => c.stage === 'review' && need(c, project) === 'look') && (
+            <LetMerge />
+          )}
           <HomeLine open={open.data} />
           <List
             name={t('At work now')}

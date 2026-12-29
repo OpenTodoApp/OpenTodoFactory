@@ -1,6 +1,7 @@
 // The pieces every page is made of: how a stage, a priority, a test and a change look, and the frames around them.
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
+  ask,
   Refused,
   refresh,
   type Change,
@@ -45,6 +46,12 @@ export async function run<T>(what: () => Promise<T>, done?: string): Promise<T |
   } catch (e) {
     show(e instanceof Refused ? t(e.message) : String(e), true)
   }
+}
+
+/** Changes what a project says of itself. */
+export function useSet() {
+  const { project } = useHere()
+  return (more: Partial<Project>, done?: string) => run(() => ask('PUT', `/projects/${project.slug}`, more), done)
 }
 
 export function Messages() {

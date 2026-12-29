@@ -19,6 +19,9 @@ project can turn on.
 - Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how
   long; at its right your buttons, the advised one last, with what is done seldom behind the dots. What waits for an agent
   shows its place in line there. The page itself keeps what it is, how far it is and its pictures.
+- Agents take what you accepted to the end, the merge included; new projects begin that way. Where a project does not let
+  them yet, one button next to the request does. Mark a change “I want to check the code”, and you are asked before it is
+  merged.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - The requirements, tasks, pictures, details and whole way of a change are pages of their own, a press away at its end.
 - Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and

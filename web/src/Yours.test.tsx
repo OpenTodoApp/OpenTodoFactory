@@ -60,13 +60,13 @@ afterEach(() => {
   history.replaceState(null, '', '/')
   vi.unstubAllGlobals()
 })
-async function show(more: Partial<FullChange>, edit = true) {
+async function show(more: Partial<FullChange>, edit = true, project: Partial<Project> = {}) {
   c = change(more)
   render(
     <HereContext
       value={{
         status: { me: { name: 'Ada' } } as Status,
-        project: { slug: 'factory', key: 'FAC' } as Project,
+        project: { slug: 'factory', key: 'FAC', ...project } as Project,
         edit,
       }}
     >
@@ -152,4 +152,27 @@ test('What people will notice is a page of its own, with the same bar and a way 
   await show({ requirements: [{ feature: 'f', op: 'add', name: 'Rule', text, scenarios: [] }] as never })
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('What changes')
   expect(screen.getByRole('link', { name: /Pictures open large/ }).getAttribute('href')).toBe('/factory/changes/FAC-3')
+})
+
+const pull = [{ kind: 'pr', state: 'open', url: 'https://github.com/a/b/pull/1', title: '' }]
+
+test('Agents may not merge: one press next to the request lets them, for who runs the project', async () => {
+  await show({ done: 4, links: pull }, true, { role: 'admin', afterMerge: 'shipped' })
+  fireEvent.click(screen.getByRole('button', { name: 'Let agents merge' }))
+  await waitFor(() => expect(calls).toContain('PUT /api/v1/projects/factory {"agentsMerge":true}'))
+  cleanup()
+  await show({ done: 4, links: pull }, true, { role: 'editor', afterMerge: 'shipped' })
+  expect(screen.queryByRole('button', { name: 'Let agents merge' })).toBeNull()
+})
+
+test('A person wants to check the code: they are asked before it is merged, and say yes with one press', async () => {
+  const on = { role: 'admin', agentsMerge: true } as const
+  const none = await show({ done: 4, links: pull, checkCode: false }, true, on)
+  expect(none.textContent).toContain('Built, the agents merge it')
+  expect(behind(none).some((b) => b.startsWith('I want to check the code'))).toBe(true)
+  cleanup()
+  const bar = await show({ done: 4, links: pull, checkCode: true }, true, on)
+  expect(acts(bar)).toEqual(['Change something', 'Open the pull request', 'Good, merge it'])
+  fireEvent.click(screen.getByRole('button', { name: 'Good, merge it' }))
+  await waitFor(() => expect(calls).toContain('PUT /api/v1/projects/factory/changes/FAC-3 {"checkCode":false}'))
 })

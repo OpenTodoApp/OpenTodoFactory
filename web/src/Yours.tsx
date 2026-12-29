@@ -9,7 +9,7 @@ import { TONE, type Check } from './List'
 import { inline } from './md'
 import { need, openPull, theirs, type Need } from './need'
 import { useQueue } from './queue'
-import { copy, run, useHere, useMinute, type MenuItem } from './parts'
+import { copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
 import { Link } from './router'
 import { clock, Pulse, QUIET, useNow } from './Timeline'
 import { Button } from './ui/Button'
@@ -85,6 +85,7 @@ export function ChangeBar({
       (['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) && (project.starts || c.waiting)))
   const pr = openPull(c)
   const left = theirs(c)
+  const approve = edit && c.checkCode && project.agentsMerge
 
   const answer = (body: { works?: boolean; cant?: boolean; text?: string }, said: string) =>
     run(
@@ -151,7 +152,7 @@ export function ChangeBar({
       state: (
         <>
           <Stands icon="eye" hue="orange">
-            {t('Built, look at it')}
+            {approve ? t('Built, check the code') : t('Built, look at it')}
           </Stands>
           {left > 0 && <span>{many('{n} task still open|{n} tasks still open', left)}</span>}
         </>
@@ -159,10 +160,24 @@ export function ChangeBar({
       acts: (
         <>
           {edit && change}
-          <a href={pr?.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--lg">
+          <a
+            href={pr?.url}
+            target="_blank"
+            rel="noreferrer noopener"
+            className={`ui-btn ui-btn--${approve ? 'secondary' : 'primary'} ui-btn--lg`}
+          >
             <Icon name="git-pull-request" />
             {t('Open the pull request')}
           </a>
+          {approve &&
+            primary(t('Good, merge it'), () =>
+              press(() =>
+                run(
+                  () => ask('PUT', `${base}/changes/${c.ref}`, { checkCode: false }),
+                  t('Good. An agent merges it once its checks pass.'),
+                ),
+              ),
+            )}
         </>
       ),
     }),
@@ -391,16 +406,52 @@ export function Todo({ c, at, choose }: { c: FullChange; at?: Ask; choose: (line
     )
   if (now === 'look')
     return (
-      <details className="group panel overflow-hidden">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 text-body text-default hover:bg-hover">
-          <Icon name="circle-help" className="text-muted" />
-          <span className="flex-1">{t('How to look at it and take it in')}</span>
-          <Icon name="chevron-right" size="xs" className="text-muted transition-transform group-open:rotate-90" />
-        </summary>
-        <TakeIn c={c} />
-      </details>
+      <div className="grid grid-cols-1 gap-3">
+        {!project.agentsMerge && <LetMerge />}
+        {project.agentsMerge ? (
+          <p className="panel px-4 py-3.5 text-body text-default">
+            {t(
+              'You wanted to check the code of this one. If something is wrong, write it in the chat, and an agent goes on.',
+            )}
+          </p>
+        ) : (
+          <details className="group panel overflow-hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 text-body text-default hover:bg-hover">
+              <Icon name="circle-help" className="text-muted" />
+              <span className="flex-1">{t('How to look at it and take it in')}</span>
+              <Icon name="chevron-right" size="xs" className="text-muted transition-transform group-open:rotate-90" />
+            </summary>
+            <TakeIn c={c} />
+          </details>
+        )}
+      </div>
     )
   return null
+}
+
+/** Where a pull request waits for a person only because agents may not merge: the button that lets them. */
+export function LetMerge() {
+  const { project } = useHere()
+  const set = useSet()
+  if (project.agentsMerge || project.role !== 'admin') return null
+  return (
+    <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 text-body">
+      <Icon name="bot" className="text-muted" />
+      <p className="min-w-0 flex-1 basis-60 text-default">
+        {t('You do not have to merge pull requests yourself. Agents can, for what you accepted, once the checks pass.')}
+      </p>
+      <Button
+        onClick={() =>
+          set(
+            { agentsMerge: true },
+            t('From now on agents merge what you accepted. You find it in Settings, Automation.'),
+          )
+        }
+      >
+        {t('Let agents merge')}
+      </Button>
+    </div>
+  )
 }
 
 /** How a person takes in what was built: what it brings, how to see it, what to press on GitHub, and what comes then. */
@@ -431,15 +482,7 @@ function TakeIn({ c }: { c: FullChange }) {
             release: t('After the merge it waits for the release, and you mark it as released when it is out.'),
             stay: t('After the merge it stays here until you mark it as released.'),
           }[project.afterMerge]
-        }{' '}
-        {project.role === 'admin' && (
-          <>
-            {t('You can let agents merge what you accepted:')}{' '}
-            <Link href={`/${project.slug}/settings/automation`} className="text-accent hover:underline">
-              {t('Settings')}
-            </Link>
-          </>
-        )}
+        }
       </p>
     </div>
   )
