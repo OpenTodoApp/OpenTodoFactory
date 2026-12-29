@@ -24,14 +24,16 @@ export default function DecisionsPage({ open }: { open?: string }) {
   if (open) {
     const d = data.find((x) => x.ref === open)
     return (
-      <Page title={open} crumbs={crumbs}>
-        <div className="mx-auto max-w-3xl py-3">
+      <Page title={open} head={<></>} crumbs={crumbs}>
+        <div className="mx-auto max-w-6xl">
           {!d ? (
             <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
           ) : d.state === 'open' || d.state === 'heard' ? (
             <TurnCard turn={make.decision(d)} />
           ) : (
-            <Decided all={[d]} />
+            <div className="panel px-6 py-2">
+              <Decided all={[d]} />
+            </div>
           )}
         </div>
       </Page>
@@ -52,10 +54,10 @@ export default function DecisionsPage({ open }: { open?: string }) {
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('Filter')}
             aria-label={t('Filter')}
-            className="ui-input h-8 w-36 py-1"
+            className="ui-input w-48"
           />
           {edit && (
-            <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+            <Button variant="primary" onClick={() => setAdding(true)}>
               <Icon name="plus" />
               {t('Record a decision')}
             </Button>
@@ -65,7 +67,9 @@ export default function DecisionsPage({ open }: { open?: string }) {
     >
       <ProductTabs at="decisions" />
       {shown.length ? (
-        <Decided all={shown} />
+        <div className="panel px-6 py-2">
+          <Decided all={shown} />
+        </div>
       ) : (
         <Empty icon="check" title={filter ? t('Nothing fits the filter') : t('No decision yet')}>
           {!filter && t('What you choose here is kept, and agents write down what you choose elsewhere.')}

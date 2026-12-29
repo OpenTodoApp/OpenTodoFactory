@@ -32,17 +32,19 @@ export default function ActivityPage() {
   }
   return (
     <Page title={t('Activity')}>
-      <div className="grid grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-10">
         {days.map((d) => (
           <section key={d}>
-            <h2 className="mb-1 text-h3 text-strong first-letter:uppercase">{d}</h2>
-            {all
-              .filter((e) => day(e) === d)
-              .map((e) => (
-                <Link key={e.id} href={to(e)} className="block rounded-control px-2 hover:bg-hover">
-                  <EventLine e={e.note === 'doc' ? { ...e, note: '' } : e} whole />
-                </Link>
-              ))}
+            <h2 className="mb-3 text-title text-strong first-letter:uppercase">{d}</h2>
+            <div className="panel overflow-hidden py-1.5">
+              {all
+                .filter((e) => day(e) === d)
+                .map((e) => (
+                  <Link key={e.id} href={to(e)} className="block px-5 hover:bg-hover">
+                    <EventLine e={e.note === 'doc' ? { ...e, note: '' } : e} whole />
+                  </Link>
+                ))}
+            </div>
           </section>
         ))}
         {!end && all.length >= 100 && (

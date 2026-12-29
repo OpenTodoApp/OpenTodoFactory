@@ -202,6 +202,45 @@ func Tasks(md string) (done, all int) {
 	return done, all
 }
 
+// Task is one line of a checklist.
+type Task struct {
+	Text string `json:"text"`
+	Done bool   `json:"done"`
+}
+
+var taskNumber = regexp.MustCompile(`^\d+(\.\d+)*\.?\s+`)
+
+// Around are the last tasks that are done and the next that are not, each cut to what it says first.
+func Around(md string, last, next int) []Task {
+	var done, todo []Task
+	for _, line := range strings.Split(md, "\n") {
+		m := taskLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		t := Task{first(taskNumber.ReplaceAllString(m[2], "")), m[1] != " "}
+		if t.Done {
+			done = append(done, t)
+		} else if len(todo) < next {
+			todo = append(todo, t)
+		}
+	}
+	return append(done[max(0, len(done)-last):], todo...)
+}
+
+// first is a text up to where its first thought ends, in at most 90 characters.
+func first(s string) string {
+	for _, end := range []string{". ", "; ", ": ", " ("} {
+		if at := strings.Index(s, end); at > 12 {
+			s = s[:at]
+		}
+	}
+	if r := []rune(s); len(r) > 90 {
+		s = strings.TrimSpace(string(r[:89])) + "…"
+	}
+	return strings.TrimSuffix(s, ".")
+}
+
 // Section is the text of one "## " part of a document, or "".
 func Section(md string, titles ...string) string {
 	for _, part := range sections(md) {

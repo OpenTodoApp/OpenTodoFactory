@@ -38,6 +38,7 @@ export function ChangeEditor({
   const base = `/projects/${project.slug}`
   const { data: features } = useData<Feature[]>(base + '/features')
   const [title, setTitle] = useState(c?.title ?? '')
+  const [summary, setSummary] = useState(c?.summary ?? '')
   const [why, setWhy] = useState(c?.why ?? '')
   const [design, setDesign] = useState(c?.design ?? '')
   const [tasks, setTasks] = useState(c?.taskList ?? '')
@@ -62,6 +63,7 @@ export function ChangeEditor({
     setError('')
     const body = {
       title,
+      summary,
       why,
       design,
       tasks,
@@ -97,6 +99,14 @@ export function ChangeEditor({
     >
       <div className="grid grid-cols-1 gap-5">
         <Field label={t('Title')} data-focus value={title} onChange={(e) => setTitle(e.target.value)} />
+        <TextArea
+          label={t('What people get')}
+          rows={2}
+          maxLength={280}
+          value={summary}
+          onChange={(e) => setSummary(e.target.value)}
+          hint={t('One or two plain sentences, for someone who never saw the code.')}
+        />
         <TextArea
           label={t('Why')}
           value={why}

@@ -66,6 +66,11 @@ type Change struct {
 	Summary string `json:"summary"`
 	// Gist is the first words of why, for whoever has to say yes without reading it all.
 	Gist string `json:"gist"`
+	// Steps are, while someone is on it, the tasks around where they are: the last that are done, then the next.
+	Steps []spec.Task `json:"steps,omitempty"`
+	// Before and After are its pictures, 0 when it has none; without an after, any other of them.
+	Before int64 `json:"before"`
+	After  int64 `json:"after"`
 }
 
 // Link is where a change is elsewhere: an issue, a pull request, a commit.
@@ -126,19 +131,22 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var priority int
 		var tasks, features, waits, who, note string
 		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.Gist,
-			&tasks, &features, &waits, &c.Deltas, &who, &note, &started, &beat)
+			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
 		c.Gist = gist(c.Gist)
 		c.Features, c.Waits = split(features), split(waits)
 		if started > 0 {
 			c.Work = &Work{who, note, started, beat, beat < quiet}
+			c.Steps = spec.Around(tasks, 2, 2)
 		}
 		return c, err
 	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, substr(c.why, 1, 1200), c.tasks,
 	  coalesce((SELECT group_concat(DISTINCT f.slug) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = c.id), ''),
 	  coalesce((SELECT group_concat('`+p.Key+`-' || o.num) FROM waits w JOIN changes o ON o.id = w.on_id WHERE w.change_id = c.id AND o.stage IN `+open+`), ''),
 	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
+	  coalesce((SELECT max(id) FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind = 'before'), 0),
+	  coalesce((SELECT id FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind <> 'before' ORDER BY kind = 'after' DESC, id DESC LIMIT 1), 0),
 	  coalesce(w.who, ''), coalesce(w.note, ''), coalesce(w.started_at, 0), coalesce(w.beat_at, 0)
 	  FROM changes c LEFT JOIN runs w ON w.id = (SELECT max(id) FROM runs WHERE change_id = c.id AND ended_at = 0)
 	  WHERE c.project_id = ? `+where+` ORDER BY `+order, append([]any{p.ID}, args...)...)

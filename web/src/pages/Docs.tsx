@@ -40,12 +40,11 @@ export default function DocsPage({ slug }: { slug?: string }) {
     <Page
       title={d?.title ?? t('Product')}
       crumbs={slug ? [{ name: t('Documentation'), href: `/${project.slug}/docs` }] : undefined}
-      wide
       actions={
         <>
           <Menu
             label={t('Export')}
-            className="ui-btn ui-btn--secondary ui-btn--sm"
+            className="ui-btn ui-btn--secondary ui-btn--md"
             items={[
               { name: t('The documentation'), icon: 'book-open', do: () => exported('docs') },
               { name: t('OpenSpec folders'), icon: 'folder', do: () => exported('openspec') },
@@ -55,14 +54,9 @@ export default function DocsPage({ slug }: { slug?: string }) {
             <Icon name="download" />
             {t('Export')}
           </Menu>
-          {edit && d && (
-            <Button size="sm" onClick={() => setEditing(d)}>
-              {t('Edit')}
-            </Button>
-          )}
+          {edit && d && <Button onClick={() => setEditing(d)}>{t('Edit')}</Button>}
           {edit && !slug && (
             <Button
-              size="sm"
               variant="primary"
               onClick={() => setEditing({ slug: '', title: '', section: '', body: '', features: [], updated: 0 })}
             >
@@ -96,7 +90,7 @@ export default function DocsPage({ slug }: { slug?: string }) {
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('Filter')}
             aria-label={t('Filter')}
-            className="ui-input mb-2 h-8 py-1"
+            className="ui-input mb-4"
           />
           {!data && <Waiting error={error} />}
           {sections.map((s) => (
@@ -126,7 +120,7 @@ export default function DocsPage({ slug }: { slug?: string }) {
         </nav>
         {slug ? (
           d ? (
-            <article className="max-w-3xl min-w-0">
+            <article className="max-w-3xl min-w-0 text-prose">
               <p className="mb-4 flex flex-wrap gap-x-3 text-meta text-muted">
                 {t('Updated')} <Ago at={d.updated} />
                 {d.origin && <span className="font-mono text-hint">{d.origin}</span>}
@@ -151,25 +145,27 @@ export default function DocsPage({ slug }: { slug?: string }) {
               </Empty>
             ) : (
               <>
-                <h2 className="mb-1 text-h3 text-strong">{t('How each feature works')}</h2>
-                {[...new Set(features?.filter((f) => f.built).map((f) => f.area))].map((area) => (
-                  <Fold key={area} title={area || t('Everything else')}>
-                    <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
-                      {features
-                        ?.filter((f) => f.built && f.area === area)
-                        .map((f) => (
-                          <li key={f.slug}>
-                            <Link
-                              href={`/${project.slug}/features/${f.slug}?tab=doc`}
-                              className="block truncate rounded-control px-2 py-1.5 text-body hover:bg-hover"
-                            >
-                              {f.title}
-                            </Link>
-                          </li>
-                        ))}
-                    </ul>
-                  </Fold>
-                ))}
+                <h2 className="mb-4 text-title text-strong">{t('How each feature works')}</h2>
+                <div className="panel overflow-hidden">
+                  {[...new Set(features?.filter((f) => f.built).map((f) => f.area))].map((area) => (
+                    <Fold key={area} title={area || t('Everything else')}>
+                      <ul className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                        {features
+                          ?.filter((f) => f.built && f.area === area)
+                          .map((f) => (
+                            <li key={f.slug}>
+                              <Link
+                                href={`/${project.slug}/features/${f.slug}?tab=doc`}
+                                className="block truncate rounded-control px-2 py-1.5 text-body hover:bg-hover"
+                              >
+                                {f.title}
+                              </Link>
+                            </li>
+                          ))}
+                      </ul>
+                    </Fold>
+                  ))}
+                </div>
               </>
             )}
           </div>

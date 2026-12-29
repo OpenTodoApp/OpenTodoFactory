@@ -2,6 +2,7 @@ package spec
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -44,5 +45,13 @@ func TestProblems(t *testing.T) {
 func TestTasks(t *testing.T) {
 	if done, all := Tasks("## 1\n- [x] a\n- [ ] b\n  - [X] c\n- not one"); done != 2 || all != 3 {
 		t.Errorf("%d of %d", done, all)
+	}
+}
+
+func TestTheTasksAroundWhereSomeoneIs(t *testing.T) {
+	got := Around("# Tasks\n- [x] 1.1 One\n- [x] 1.2 The look page: with a preview\n- [x] 2.1 Maps (server) done.\n- [ ] 2.2 Move the last pages. In five groups.\n- [ ] 3.1 Search\n- [ ] 3.2 Never shown", 2, 2)
+	want := []Task{{"The look page", true}, {"Maps (server) done", true}, {"Move the last pages", false}, {"Search", false}}
+	if !slices.Equal(got, want) {
+		t.Fatalf("%+v", got)
 	}
 }

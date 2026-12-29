@@ -2,9 +2,10 @@
 import { useState } from 'react'
 import { AddInput } from '../AddInput'
 import { useData, type Decision, type Input } from '../api'
+import { Quote, Weeks } from '../Cards'
 import { TurnCard, useMake } from '../Decide'
 import { many, t } from '../i18n'
-import { Ago, Empty, Page, Section, Tabs, useHere, Waiting, Who } from '../parts'
+import { Empty, Page, Section, Tabs, useHere, Waiting } from '../parts'
 import { Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
@@ -29,17 +30,18 @@ export default function FeedbackPage() {
       </Page>
     )
   const said = inputs.filter((i) => i.kind === 'feedback')
-  const fresh = said.filter((i) => i.state === 'new' && !i.held)
+  const fresh = said.filter((i) => i.state === 'new' && !i.held).toSorted((a, b) => b.created - a.created)
   const over = said.filter((i) => i.state !== 'new')
   const groups = waiting.map((d) => ({ d, of: fresh.filter((i) => d.refs.includes(i.ref)) })).filter((g) => g.of.length)
   const loose = fresh.filter((i) => !groups.some((g) => g.of.includes(i)))
   const features = [...new Set(loose.map((i) => i.feature))].sort()
   return (
     <Page
-      title={t('Feedback')}
+      title={t('What people say')}
+      lead={t('What means the same is put together, with what could be done about it. You choose, the team does it.')}
       actions={
         edit && (
-          <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => setAdding(true)}>
             <Icon name="plus" />
             {t('Add feedback')}
           </Button>
@@ -56,11 +58,13 @@ export default function FeedbackPage() {
       <JobPanel job={job} />
       {done ? (
         over.length ? (
-          <ul>
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
             {over.map((i) => (
-              <Quote key={i.ref} i={i} />
+              <Quote key={i.ref} i={i}>
+                <Became i={i} />
+              </Quote>
             ))}
-          </ul>
+          </div>
         ) : (
           <Empty icon="message-square" title={t('Nothing here now')} />
         )
@@ -74,20 +78,23 @@ export default function FeedbackPage() {
           )}
         </Empty>
       ) : (
-        <div className="mx-auto grid max-w-3xl grid-cols-1 gap-8">
+        <div className="grid grid-cols-1 gap-12">
           {groups.map(({ d, of }) => (
             <TurnCard
               key={d.ref}
-              turn={{ ...make.decision(d), kind: many('One person says|{n} people say', of.length) }}
-            >
-              <ul className="mt-4 grid gap-2">
-                {of.slice(0, 3).map((i) => (
-                  <li key={i.ref} className="line-clamp-2 border-s-2 border-default ps-3 text-body text-default">
-                    {i.text}
-                  </li>
-                ))}
-              </ul>
-            </TurnCard>
+              turn={{ ...make.decision(d), kind: many('One person says it|{n} people say it', of.length) }}
+              side={
+                <div className="grid w-full grid-cols-1 content-center gap-4">
+                  <div className="flex items-end justify-between gap-4">
+                    <span className="text-body text-muted">{t('In their words')}</span>
+                    <Weeks of={of} />
+                  </div>
+                  {of.slice(0, 3).map((i) => (
+                    <Quote key={i.ref} i={i} />
+                  ))}
+                </div>
+              }
+            />
           ))}
           {loose.length > 0 && (
             <Section
@@ -122,19 +129,19 @@ export default function FeedbackPage() {
               }
             >
               {features.map((f) => (
-                <div key={f} className="mb-4">
+                <div key={f} className="mb-7">
                   {f && (
                     <Link href={`/${project.slug}/features/${f}`} className="text-meta text-muted hover:underline">
                       {f}
                     </Link>
                   )}
-                  <ul>
+                  <div className="mt-2 grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
                     {loose
                       .filter((i) => i.feature === f)
                       .map((i) => (
                         <Quote key={i.ref} i={i} />
                       ))}
-                  </ul>
+                  </div>
                 </div>
               ))}
             </Section>
@@ -147,23 +154,15 @@ export default function FeedbackPage() {
   )
 }
 
-function Quote({ i }: { i: Input }) {
-  const { project } = useHere()
+function Became({ i }: { i: Input }) {
   return (
-    <li className="border-b border-soft last:border-0">
-      <Link href={`/${project.slug}/inbox/${i.ref}`} className="block rounded-control px-2 py-3 hover:bg-hover">
-        <span className="line-clamp-2 text-body text-default wrap-anywhere">{i.text}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-          <Who name={i.by} kind={i.byKind} />
-          <Ago at={i.created} />
-          {i.changes.map((c) => (
-            <Chip key={c} hue="green">
-              {c}
-            </Chip>
-          ))}
-          {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
-        </span>
-      </Link>
-    </li>
+    <>
+      {i.changes.map((c) => (
+        <Chip key={c} hue="green">
+          {c}
+        </Chip>
+      ))}
+      {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
+    </>
   )
 }

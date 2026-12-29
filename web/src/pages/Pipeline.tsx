@@ -59,7 +59,8 @@ export default function PipelinePage() {
   }
   return (
     <Page
-      title={t('Team')}
+      title={t('Your team')}
+      lead={t('Everything on its way out, in the order it is done. Drag to change the order.')}
       actions={
         <>
           <input
@@ -68,10 +69,10 @@ export default function PipelinePage() {
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('Filter')}
             aria-label={t('Filter')}
-            className="ui-input h-8 w-36 py-1"
+            className="ui-input w-48"
           />
           {edit && (
-            <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
+            <Button variant="primary" onClick={() => setAdding(true)}>
               <Icon name="plus" />
               {t('New change')}
             </Button>
@@ -123,17 +124,15 @@ export default function PipelinePage() {
           {t('Begun in the repository, with nobody on it. Hand it to an agent, or say that it is shipped.')}
         </p>
       )}
-      <div className="grid grid-cols-1 gap-8">
+      <div className="grid grid-cols-1 gap-10">
         {stages.map((stage) => {
           const rows = all.filter((c) => c.stage === stage)
           if (!rows.length) return null
           const few = rows.length > FEW + 2 && !whole.includes(stage) && !filter
-          const quiet = picked.length
-            ? ''
-            : 'opacity-0 group-hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'
+          const quiet = picked.length ? '' : 'opacity-40 hover:opacity-100 focus:opacity-100 pointer-coarse:opacity-100'
           return (
             <section key={stage} aria-label={t(STAGE[stage].name)}>
-              <div className="group mb-1 flex items-center gap-2 px-2">
+              <div className="group mb-3 flex items-center gap-2.5 px-5">
                 {edit && !past && (
                   <input
                     type="checkbox"
@@ -155,6 +154,7 @@ export default function PipelinePage() {
                 <span className="text-meta text-muted tabular-nums">{rows.length}</span>
               </div>
               <div
+                className="panel group overflow-hidden"
                 onDragOver={(e) => drag && e.preventDefault()}
                 onDrop={(e) => {
                   e.preventDefault()
@@ -237,7 +237,7 @@ export default function PipelinePage() {
               {few && (
                 <button
                   type="button"
-                  className="ui-btn ui-btn--link mt-1 px-2 text-meta"
+                  className="ui-btn ui-btn--link mt-2 px-5 text-body"
                   onClick={() => setWhole([...whole, stage])}
                 >
                   {t('Show all {n}', { n: rows.length })}

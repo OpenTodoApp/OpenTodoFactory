@@ -4,6 +4,7 @@ import { t } from './i18n'
 import { run, useHere } from './parts'
 import { go } from './router'
 import { Button } from './ui/Button'
+import { Icon } from './ui/Icon'
 
 /** Where an idea begins: one field, always there. It opens the idea, to go on from there. */
 export function Compose({ large }: { large?: boolean }) {
@@ -21,33 +22,32 @@ export function Compose({ large }: { large?: boolean }) {
   }
   return (
     <form
-      className="rounded-popover border border-default bg-surface p-2 shadow-2 focus-within:border-accent"
+      className={`panel panel--up flex w-full gap-2.5 p-1.5 ps-4 focus-within:outline-2 focus-within:outline-(--ot-accent-text) ${large ? 'items-end rounded-[1.375rem] p-3 ps-5' : 'items-end rounded-card'}`}
       onSubmit={(e) => {
         e.preventDefault()
         void save()
       }}
     >
+      <Icon name="lightbulb" className={`self-start text-accent ${large ? 'mt-3' : 'mt-2.5'}`} />
       <textarea
         rows={large ? 3 : 1}
         value={text}
-        aria-label={t('What would make the product better?')}
-        placeholder={t('What would make the product better?')}
+        aria-label={t('An idea, a problem, a wish')}
+        placeholder={
+          large ? t('An idea, a problem, a wish. A rough thought is enough.') : t('An idea, a problem, a wish')
+        }
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void save()
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (!large && !e.shiftKey))) {
+            e.preventDefault()
+            void save()
+          }
         }}
-        className="field-sizing-content max-h-[40dvh] w-full resize-none bg-transparent px-3 py-2 text-prose text-default placeholder:text-muted focus:outline-none"
+        className={`field-sizing-content max-h-[40dvh] min-w-0 flex-1 resize-none bg-transparent text-default placeholder:text-muted focus:outline-none ${large ? 'py-2 text-title font-normal' : 'py-2 text-prose'}`}
       />
-      {(large || text) && (
-        <div className="flex items-center gap-3 px-3 pb-1">
-          <span className="min-w-0 flex-1 text-meta text-muted">
-            {t('A rough thought is enough. You shape it in the next step.')}
-          </span>
-          <Button type="submit" variant="primary" size="sm" disabled={!text.trim() || busy}>
-            {t('Start')}
-          </Button>
-        </div>
-      )}
+      <Button type="submit" variant={large || text.trim() ? 'primary' : 'secondary'} disabled={!text.trim() || busy}>
+        {large ? t('Shape it') : t('Add')}
+      </Button>
     </form>
   )
 }

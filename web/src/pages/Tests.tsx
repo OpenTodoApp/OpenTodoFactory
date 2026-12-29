@@ -24,14 +24,14 @@ export default function TestsPage() {
         </Empty>
       )}
       {!!data?.length && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mb-7 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {STATES.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={state === s}
               onClick={() => setState(state === s ? '' : s)}
-              className={`rounded-card border p-3 text-start hover:border-strong ${state === s ? 'border-accent bg-accent-soft' : 'border-default bg-surface'}`}
+              className={`panel px-5 py-4 text-start ${state === s ? 'outline-2 outline-(--ot-accent-text)' : ''}`}
             >
               <span className="flex items-center gap-2 text-h1 text-strong tabular-nums">
                 <span aria-hidden="true" className={`size-3 rounded-full ${TEST[s].dot}`} />
@@ -42,7 +42,7 @@ export default function TestsPage() {
           ))}
         </div>
       )}
-      <div>
+      <div className={features.length ? 'panel overflow-hidden' : ''}>
         {features.map((f) => (
           <Fold key={f} open={features.length < 4} title={f}>
             <TestList tests={shown.filter((x) => x.feature === f)} />

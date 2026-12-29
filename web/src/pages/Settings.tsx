@@ -318,7 +318,7 @@ function People() {
     <>
       <Section title={t('People')}>
         {!data && <Waiting error={error} />}
-        <ul className="rounded-card border border-default bg-surface">
+        <ul className="panel">
           {data?.map((p) => (
             <li key={p.id} className="flex min-h-12 items-center gap-3 border-b border-soft px-3 last:border-0">
               <Face name={p.name} />
@@ -411,7 +411,7 @@ const Code = ({ children }: { children: string }) => (
 
 function How({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="group rounded-card border border-default bg-surface">
+    <details className="panel group">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 text-body font-medium text-strong">
         <Icon name="chevron-right" className="text-muted transition-transform group-open:rotate-90" />
         {title}
@@ -484,7 +484,7 @@ function Connect() {
           <Button type="submit">{t('Make a token')}</Button>
         </form>
         {secret && <Secret value={secret} hint={t('It is shown only now. Keep it where you need it.')} />}
-        <ul className="mt-3 rounded-card border border-default bg-surface empty:hidden">
+        <ul className="panel mt-3 empty:hidden">
           {data?.map((k) => (
             <li key={k.id} className="flex min-h-11 items-center gap-3 border-b border-soft px-3 last:border-0">
               <Icon name={k.app ? 'bot' : 'key-round'} className="text-muted" />

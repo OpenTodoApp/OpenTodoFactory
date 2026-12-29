@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ask, useData, type Feature } from '../api'
 import { many, t } from '../i18n'
+import { inline } from '../md'
 import { Dialog, Empty, Menu, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
 import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
@@ -64,10 +65,10 @@ export default function FeaturesPage() {
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t('Find a feature')}
             aria-label={t('Find a feature')}
-            className="ui-input h-8 w-44 py-1"
+            className="ui-input w-52"
           />
           {edit && (
-            <Button size="sm" onClick={() => setAdding(true)}>
+            <Button onClick={() => setAdding(true)}>
               <Icon name="plus" />
               {t('New feature')}
             </Button>
@@ -92,7 +93,7 @@ export default function FeaturesPage() {
         </Empty>
       )}
       {edit && area === null && !words && loose > 12 && (
-        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-card bg-sunken px-4 py-3 text-body">
+        <div className="panel mb-7 flex flex-wrap items-center gap-4 px-5 py-4 text-prose">
           <span className="min-w-48 flex-1">
             {many('{n} feature is in no area|{n} features are in no area', loose)}
           </span>
@@ -117,17 +118,18 @@ export default function FeaturesPage() {
         </div>
       )}
       {!list && (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {areas.map((a) => {
             const of = data!.filter((f) => f.area === a)
             return (
               <li key={a}>
-                <Link
-                  href={`${base}?area=${encodeURIComponent(a)}`}
-                  className="flex h-26 flex-col justify-between rounded-card border border-default bg-surface p-4 hover:border-strong"
-                >
-                  <span className="truncate text-title text-strong">{name(a)}</span>
-                  <span className="text-body text-muted">{many('{n} feature|{n} features', of.length)}</span>
+                <Link href={`${base}?area=${encodeURIComponent(a)}`} className="panel flex h-full flex-col gap-1.5 p-6">
+                  <span className="flex items-baseline gap-3">
+                    <span className="min-w-0 flex-1 truncate text-title text-strong">{name(a)}</span>
+                    <span className="text-body text-muted tabular-nums">{of.length}</span>
+                  </span>
+                  <span className="line-clamp-2 text-prose text-muted">{of.map((f) => f.title).join(', ')}</span>
+                  <Moving of={of} />
                 </Link>
               </li>
             )
@@ -135,14 +137,15 @@ export default function FeaturesPage() {
         </ul>
       )}
       {list && (
-        <ul>
+        <ul className={shown?.length ? 'panel overflow-hidden' : ''}>
           {shown?.map((f) => (
             <li
               key={f.slug}
-              className="flex min-h-11 items-center gap-3 border-b border-soft px-2 last:border-0 hover:bg-hover"
+              className="flex min-h-16 items-center gap-4 border-b border-soft px-5 last:border-0 hover:bg-hover"
             >
-              <Link href={`${base}/${f.slug}`} className="min-w-0 flex-1 truncate py-2 text-body text-default">
-                {f.title}
+              <Link href={`${base}/${f.slug}`} className="min-w-0 flex-1 py-3">
+                <span className="block text-body font-medium text-strong">{f.title}</span>
+                <span className="line-clamp-1 text-body text-muted">{inline(f.purpose)}</span>
               </Link>
               {f.tests.failing ? <TestsOf tests={f.tests} /> : null}
               {f.state !== 'built' && <span className="text-meta text-muted">{t(FEATURE[f.state].name)}</span>}
@@ -185,6 +188,17 @@ export default function FeaturesPage() {
       )}
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
+  )
+}
+
+/** How many features of an area are on the move. */
+function Moving({ of }: { of: Feature[] }) {
+  const n = of.filter((f) => f.state !== 'built').length
+  return (
+    <span className="mt-auto flex items-center gap-2 pt-3 text-body text-muted">
+      <span aria-hidden="true" className={`size-2 rounded-full ${n ? 'bg-accent' : 'bg-stat-rest'}`} />
+      {n ? many('One is changing|{n} are changing', n) : t('All built')}
+    </span>
   )
 }
 

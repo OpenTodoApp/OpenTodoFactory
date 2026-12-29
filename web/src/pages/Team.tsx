@@ -1,13 +1,13 @@
-// The team of agents: who is on what, who waits, what can go out, and what to give out next.
-import { useState, type ReactNode } from 'react'
+// The team of agents: who is on what, who waits, what they handed in, and what to give out next.
+import { useState } from 'react'
 import { ask, useData, type Change, type Decision, type Ready } from '../api'
+import { AgentCard, WorkRow } from '../Cards'
 import { Deck, useMake } from '../Decide'
 import { HandOff } from '../HandOff'
-import { ago, t } from '../i18n'
-import { ChangeRow, Empty, Page, Progress, run, Section, TeamTabs, useHere, Waiting } from '../parts'
+import { many, t } from '../i18n'
+import { Page, run, Section, TeamTabs, useHere, Waiting } from '../parts'
 import { Link } from '../router'
 import { Button } from '../ui/Button'
-import { Face } from '../ui/Face'
 import { Icon } from '../ui/Icon'
 
 export default function TeamPage() {
@@ -25,11 +25,14 @@ export default function TeamPage() {
         <Waiting error={error} />
       </Page>
     )
-  const busy = open.filter((c) => c.work)
-  const people = [...new Set(busy.map((c) => c.work!.who))]
+  const waits = (c: Change) => waiting.find((d) => d.refs.includes(c.ref))
+  const rank = (c: Change) => (waits(c) ? 0 : c.work!.quiet ? 2 : 1)
+  const busy = open.filter((c) => c.work).toSorted((a, b) => rank(a) - rank(b) || b.work!.beat - a.work!.beat)
+  const people = new Set(busy.map((c) => c.work!.who)).size
+  const stuck = busy.filter(waits).length
   const review = open.filter((c) => c.stage === 'review')
   const release = open.filter((c) => c.stage === 'release')
-  const next = ready.ready.slice(0, 3)
+  const next = ready.ready.slice(0, 5)
   const taken = new Set<string>()
   const together = ready.ready
     .filter((c) => {
@@ -38,13 +41,19 @@ export default function TeamPage() {
       return true
     })
     .slice(0, 3)
+  const lead = [
+    people ? many('One agent is at work.|{n} agents are at work.', people) : t('Nobody is at work.'),
+    stuck ? many('One waits for your answer.|{n} wait for your answer.', stuck) : '',
+    many('One change can start now.|{n} changes can start now.', ready.ready.length),
+  ]
   return (
     <Page
-      title={t('Team')}
+      title={t('Your team')}
+      lead={lead.filter(Boolean).join(' ')}
       actions={
         edit &&
-        next.length > 0 && (
-          <Button size="sm" variant="primary" onClick={() => setHanding(together.map((c) => c.ref))}>
+        together.length > 0 && (
+          <Button variant="primary" onClick={() => setHanding(together.map((c) => c.ref))}>
             <Icon name="bot" />
             {t('Give out the next work')}
           </Button>
@@ -52,143 +61,105 @@ export default function TeamPage() {
       }
     >
       <TeamTabs at="now" />
-      <div className="grid grid-cols-1 gap-9">
-        {!people.length && (
-          <Empty icon="bot" title={t('Nobody is at work')}>
-            {next.length > 0 ? (
-              <p>
-                {t('Give the next changes to an agent. They touch different features, so several can work at once.')}
+      <div className="grid grid-cols-1 gap-12">
+        {busy.length > 0 ? (
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2 min-[1700px]:grid-cols-3">
+            {busy.map((c) => (
+              <AgentCard key={c.ref} change={c} asks={waits(c)} />
+            ))}
+          </div>
+        ) : (
+          <div className="stage-lit flex flex-wrap items-center gap-x-8 gap-y-5 rounded-popover border border-default p-7 sm:p-9">
+            <span className="grid size-14 shrink-0 place-items-center rounded-card bg-accent-soft text-accent">
+              <Icon name="bot" size="lg" />
+            </span>
+            <div className="min-w-0 flex-1 basis-72">
+              <h2 className="text-title text-strong">{t('Nobody is at work')}</h2>
+              <p className="mt-1 max-w-xl text-prose text-muted">
+                {together.length
+                  ? t('Give the next changes to an agent. They touch different features, so several can work at once.')
+                  : t('Nothing is ready to build.')}
               </p>
-            ) : (
-              <p>{t('Nothing is ready to build.')}</p>
-            )}
-          </Empty>
-        )}
-        {people.length > 0 && (
-          <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {people.map((who) => {
-              const mine = busy.filter((c) => c.work!.who === who)
-              const asks = waiting.filter((d) => d.refs.some((r) => mine.some((c) => c.ref === r)))
-              const quiet = mine.every((c) => c.work!.quiet)
-              const last = Math.max(...mine.map((c) => c.work!.beat))
-              return (
-                <li key={who} className="rounded-popover border border-default bg-surface p-4">
-                  <div className="flex items-center gap-2.5">
-                    <Face name={who} kind="agent" />
-                    <span className="min-w-0 flex-1 truncate text-h3 text-strong">{who}</span>
-                    <State tone={asks.length ? 'warning' : quiet ? 'muted' : 'success'} live={!asks.length && !quiet}>
-                      {asks.length
-                        ? t('Waits for you')
-                        : quiet
-                          ? t('Quiet since {time}', { time: ago(last) })
-                          : t('At work')}
-                    </State>
-                  </div>
-                  {mine.slice(0, 4).map((c) => (
-                    <div key={c.ref} className="mt-3">
-                      <Link
-                        href={`/${project.slug}/changes/${c.ref}`}
-                        className="block truncate text-body font-medium text-default hover:underline"
-                      >
-                        {c.title}
-                      </Link>
-                      {c.work!.note && <p className="mt-0.5 line-clamp-2 text-body text-muted">{c.work!.note}</p>}
-                      <span className="mt-1 block">
-                        <Progress done={c.done} all={c.tasks} />
-                      </span>
-                    </div>
-                  ))}
-                  {asks.slice(0, 1).map((d) => (
-                    <Link
-                      key={d.ref}
-                      href={`/${project.slug}/decisions/${d.ref}`}
-                      className="mt-3 flex items-center gap-2 rounded-control bg-warning-soft px-3 py-2 text-body text-on-warning-soft hover:underline"
-                    >
-                      <span className="min-w-0 flex-1">{d.question}</span>
-                      <Icon name="arrow-right" size="xs" />
-                    </Link>
-                  ))}
-                </li>
-              )
-            })}
-          </ul>
+            </div>
+          </div>
         )}
         {trials.length > 0 && (
           <Section title={t('Out, to be tried')}>
             <Deck turns={trials.map(make.trial)} />
           </Section>
         )}
-        {release.length > 0 && (
-          <Section
-            title={t('Ready, waiting for the release')}
-            count={release.length}
-            action={
-              edit && (
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    run(
-                      () => ask('POST', base + '/move', { refs: release.map((c) => c.ref), stage: 'shipped' }),
-                      t('Released. What they do is part of the features.'),
-                    )
-                  }
-                >
-                  <Icon name="rocket" />
-                  {t('They are out')}
-                </Button>
-              )
-            }
-          >
-            {release.map((c) => (
-              <ChangeRow key={c.ref} change={c} stage={false} />
-            ))}
-          </Section>
-        )}
-        {review.length > 0 && (
-          <Section title={t('To review')} count={review.length}>
-            {review.slice(0, 6).map((c) => (
-              <ChangeRow key={c.ref} change={c} stage={false} />
-            ))}
-            {review.length > 6 && (
-              <Link href={`/${project.slug}/pipeline?stage=review`} className="ui-btn ui-btn--link px-2 text-meta">
-                {t('Show all {n}', { n: review.length })}
-              </Link>
+        <div className="grid grid-cols-1 items-start gap-x-10 gap-y-12 lg:grid-cols-2">
+          {next.length > 0 && (
+            <Section title={t('Next in line')} count={ready.ready.length}>
+              <ul className="panel px-5 py-1.5">
+                {next.map((c, n) => (
+                  <WorkRow key={c.ref} change={c} n={n + 1}>
+                    {edit && (
+                      <Button size="sm" onClick={() => setHanding([c.ref])}>
+                        <Icon name="play" size="xs" />
+                        {t('Start')}
+                      </Button>
+                    )}
+                  </WorkRow>
+                ))}
+              </ul>
+            </Section>
+          )}
+          <div className="grid grid-cols-1 gap-12">
+            {review.length > 0 && (
+              <Section
+                title={t('Built, to be looked at')}
+                count={review.length}
+                action={
+                  review.length > 5 && (
+                    <Link
+                      href={`/${project.slug}/pipeline?stage=review`}
+                      className="text-body text-accent hover:underline"
+                    >
+                      {t('Show all {n}', { n: review.length })}
+                    </Link>
+                  )
+                }
+              >
+                <ul className="panel px-5 py-1.5">
+                  {review.slice(0, 5).map((c) => (
+                    <WorkRow key={c.ref} change={c} icon="eye" />
+                  ))}
+                </ul>
+              </Section>
             )}
-          </Section>
-        )}
-        {next.length > 0 && (
-          <Section title={t('Next')} count={ready.ready.length}>
-            {next.map((c) => (
-              <ChangeRow key={c.ref} change={c} stage={false}>
-                {edit && (
-                  <Button size="sm" onClick={() => setHanding([c.ref])}>
-                    {t('Give out')}
-                  </Button>
-                )}
-              </ChangeRow>
-            ))}
-          </Section>
-        )}
+            {release.length > 0 && (
+              <Section
+                title={t('Ready, waiting for the release')}
+                count={release.length}
+                action={
+                  edit && (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        run(
+                          () => ask('POST', base + '/move', { refs: release.map((c) => c.ref), stage: 'shipped' }),
+                          t('Released. What they do is part of the features.'),
+                        )
+                      }
+                    >
+                      <Icon name="rocket" />
+                      {t('They are out')}
+                    </Button>
+                  )
+                }
+              >
+                <ul className="panel px-5 py-1.5">
+                  {release.slice(0, 5).map((c) => (
+                    <WorkRow key={c.ref} change={c} icon="rocket" />
+                  ))}
+                </ul>
+              </Section>
+            )}
+          </div>
+        </div>
       </div>
       {handing && <HandOff refs={handing} onClose={() => setHanding(undefined)} />}
     </Page>
-  )
-}
-
-function State({
-  tone,
-  live,
-  children,
-}: {
-  tone: 'warning' | 'muted' | 'success'
-  live: boolean
-  children: ReactNode
-}) {
-  const dot = { warning: 'bg-warning', muted: 'bg-stat-rest', success: 'bg-success' }[tone]
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted">
-      <span aria-hidden="true" className={`size-2 rounded-full ${dot} ${live ? 'pulse-dot' : ''}`} />
-      {children}
-    </span>
   )
 }

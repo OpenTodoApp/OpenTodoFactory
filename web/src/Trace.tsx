@@ -250,7 +250,7 @@ export function TraceView({ of, one }: { of: string; one?: boolean }) {
     <div className="grid grid-cols-1 gap-2">
       <Quiet>{many('{n} change|{n} changes', data.changes.length)}</Quiet>
       {data.changes.map((c, n) => (
-        <details key={c.ref} open={n === 0} className="group rounded-card border border-default bg-surface">
+        <details key={c.ref} open={n === 0} className="panel group overflow-hidden">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 px-3">
             <Icon name="chevron-right" className="text-muted transition-transform group-open:rotate-90" />
             <Ref>{c.ref}</Ref>

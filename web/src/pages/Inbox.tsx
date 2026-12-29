@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
+import { Quote } from '../Cards'
 import { Compose } from '../Compose'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { t } from '../i18n'
@@ -15,6 +16,7 @@ import {
   IdeasTabs,
   Menu,
   Page,
+  Ref,
   run,
   TextArea,
   useHere,
@@ -42,6 +44,7 @@ export default function InboxPage({ open }: { open?: string }) {
     return (
       <Page
         title={open}
+        head={<></>}
         crumbs={[
           i?.kind === 'feedback'
             ? { name: t('Feedback'), href: `/${project.slug}/feedback` }
@@ -56,17 +59,18 @@ export default function InboxPage({ open }: { open?: string }) {
       </Page>
     )
   }
-  const ideas = data?.filter((i) => i.kind === 'idea')
+  const ideas = data?.filter((i) => i.kind === 'idea').toSorted((a, b) => b.created - a.created)
   const waiting = ideas?.filter((i) => !i.held) ?? []
   const asks = new Set(decisions?.flatMap((d) => d.refs))
   return (
     <Page
       title={t('Ideas')}
+      lead={t('Write down what comes to mind. An agent brings you ways to do it, and you choose.')}
       actions={
         edit && (
           <>
             {state === 'new' && waiting.length > 0 && (
-              <Button size="sm" disabled={!!job.running} onClick={() => job.start('inbox', [], prompt(project.slug))}>
+              <Button disabled={!!job.running} onClick={() => job.start('inbox', [], prompt(project.slug))}>
                 <Icon name="sparkles" />
                 {t('Turn into work')}
               </Button>
@@ -75,13 +79,16 @@ export default function InboxPage({ open }: { open?: string }) {
         )
       }
     >
-      <IdeasTabs at={state} />
-      <JobPanel job={job} />
       {edit && state === 'new' && (
-        <div className="mx-auto mb-7 max-w-3xl">
-          <Compose large />
+        <div className="stage-lit mb-9 rounded-popover border border-default px-4 py-8 sm:px-10 sm:py-12">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="mb-5 text-center text-h1 text-balance text-strong">{t('What should get better?')}</h2>
+            <Compose large />
+          </div>
         </div>
       )}
+      <IdeasTabs at={state} />
+      <JobPanel job={job} />
       {!data && <Waiting error={error} />}
       {ideas && !ideas.length && (
         <Empty icon="inbox" title={state === 'new' ? t('No idea is waiting') : t('Nothing here now')}>
@@ -97,42 +104,32 @@ export default function InboxPage({ open }: { open?: string }) {
           )}
         </Empty>
       )}
-      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
         {ideas?.map((i) => (
-          <li key={i.ref}>
-            <Link
-              href={`/${project.slug}/inbox/${i.ref}`}
-              className="flex h-full flex-col rounded-popover border border-default bg-surface p-4 hover:border-strong"
-            >
-              <span className="line-clamp-3 flex-1 text-prose text-default wrap-anywhere">{i.text}</span>
-              <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-                {asks.has(i.ref) && <Chip hue="orange">{t('Waits for you')}</Chip>}
-                <span>{i.by}</span>
-                <Marks i={i} />
-                {i.changes.length > 0 && (
-                  <span>
-                    {t('Became')} {i.changes.join(', ')}
-                  </span>
-                )}
-                {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
-                <span className="ms-auto">
-                  <Ago at={i.created} />
-                </span>
+          <Quote key={i.ref} i={i}>
+            {asks.has(i.ref) && <Chip hue="orange">{t('Waits for you')}</Chip>}
+            <Marks i={i} />
+            {i.changes.length > 0 && (
+              <span>
+                {t('Became')} {i.changes.join(', ')}
               </span>
-            </Link>
-          </li>
+            )}
+            {i.outcome && <span className="min-w-0 truncate">{i.outcome}</span>}
+          </Quote>
         ))}
-      </ul>
+      </div>
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
   )
 }
 
+const isPull = (url: string) => /[/]pull[/]/.test(url)
+
 function Marks({ i }: { i: Input }) {
   return (
     <>
       {i.kind === 'feedback' && <Chip hue="pink">{t('Feedback')}</Chip>}
-      {i.source && <Chip hue="slate">{t(i.source.includes('/pull/') ? 'Pull request' : 'GitHub issue')}</Chip>}
+      {i.source && <Chip hue="slate">{t(isPull(i.source) ? 'Pull request' : 'GitHub issue')}</Chip>}
       {i.held ? <Chip hue="orange">{t('Held')}</Chip> : !i.known && <Chip hue="orange">{t('From outside')}</Chip>}
       {i.feature && <span>{i.feature}</span>}
       {i.notes.length > 0 && (
@@ -321,7 +318,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
     )
   const write = () => job.start('inbox', [i.ref], prompt(project.slug, i.ref))
   return (
-    <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 py-2 sm:py-4">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-9">
       {i.state !== 'dismissed' && (
         <ol className="flex gap-1.5" aria-label={t('Where it is')}>
           {STEPS.map((name, n) => (
@@ -337,7 +334,9 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
         </ol>
       )}
       <div>
-        <p className="text-h2 font-medium whitespace-pre-line text-strong wrap-anywhere">
+        <p
+          className={`max-w-4xl whitespace-pre-line text-strong wrap-anywhere ${i.text.length > 160 ? 'text-h2 font-medium' : 'text-display'}`}
+        >
           {i.text.length > 600 ? i.text.slice(0, 600) + '…' : i.text}
         </p>
         {i.text.length > 600 && (
@@ -348,6 +347,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
         <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
           <Who name={i.by} kind={i.byKind} />
           <Ago at={i.created} />
+          <Ref>{i.ref}</Ref>
           <Marks i={{ ...i, notes: [] }} />
           {i.source && (
             <a href={i.source} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
@@ -383,8 +383,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       )}
       {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
       {edit && !job.running && i.state === 'new' && !i.held && !asked.length && !made.length && (
-        <Card className="deck-in p-5 shadow-2 sm:p-6">
-          <h2 className="text-h2 text-strong">
+        <Card className="deck-in panel--up p-6 sm:p-9">
+          <h2 className="text-h1 text-strong">
             {chosen.length ? t('The direction is clear. Shall it be written up?') : t('Which way could it go?')}
           </h2>
           <p className="mt-1.5 text-prose text-muted">
@@ -415,11 +415,11 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       {made
         .filter((c) => c.stage !== 'proposed')
         .map((c) => (
-          <Card key={c.ref} className="px-2 py-1">
+          <Card key={c.ref} className="overflow-hidden">
             <ChangeRow change={c} />
           </Card>
         ))}
-      <div>
+      <div className="panel overflow-hidden">
         {chosen.length > 0 && (
           <Fold title={t('What you chose')} open>
             <Decided all={chosen} />

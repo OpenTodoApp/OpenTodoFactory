@@ -26,5 +26,5 @@ test('nothing in it runs, and links lead only out', () => {
 })
 
 test('a difference keeps what is the same', () => {
-  expect(diff('a\nb\nc', 'a\nx\nc').map((l) => l.op + l.text)).toEqual([' a', '-b', '+x', ' c'])
+  expect(diff(['a', 'b', 'c'], ['a', 'x', 'c']).map((l) => l.op + l.text)).toEqual([' a', '-b', '+x', ' c'])
 })

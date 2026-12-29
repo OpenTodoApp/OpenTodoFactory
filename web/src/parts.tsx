@@ -14,6 +14,7 @@ import {
   type TestState,
 } from './api'
 import { ago, lang, t, when } from './i18n'
+import { inline } from './md'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
@@ -192,7 +193,6 @@ export function QualityBar({ q, wide }: { q: Quality; wide?: boolean }) {
       >
         <span className="bg-success" style={part(q.passing)} />
         <span className="bg-danger" style={part(q.failing)} />
-        <span className="bg-stat-mid" style={part(q.planned)} />
       </span>
       <span className="sr-only">{said}</span>
       <span aria-hidden="true">
@@ -277,17 +277,23 @@ export function LinkMark({ link }: { link: Change['links'][number] }) {
 
 // ---- Frames
 
+/** The frame of a page: what it is, in large; what can be done; and its content in one column, however wide the window. */
 export function Page({
   title,
+  lead,
   crumbs,
   actions,
-  wide,
+  narrow,
+  head,
   children,
 }: {
   title: ReactNode
+  lead?: ReactNode
   crumbs?: { name: string; href: string }[]
   actions?: ReactNode
-  wide?: boolean
+  narrow?: boolean
+  /** A head of its own in place of the title, which stays the name of the tab. */
+  head?: ReactNode
   children: ReactNode
 }) {
   const words = typeof title === 'string' ? title : undefined
@@ -296,26 +302,30 @@ export function Page({
     document.title = [words, project.name, 'Factory'].filter(Boolean).join(' · ')
   }, [words, project.name])
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-soft px-4 py-1 lg:px-5">
-        <h1 className="flex min-w-0 flex-1 items-center gap-1.5 text-title text-strong max-sm:basis-full">
-          {crumbs?.map((c) => (
-            <span
-              key={c.href}
-              className="hidden shrink-0 items-center gap-1.5 text-body font-normal text-muted sm:flex"
-            >
-              <Link href={c.href} className="hover:text-default">
+    <div data-scroll className="glow min-h-0 min-w-0 flex-1 overflow-y-auto">
+      <div
+        className={`mx-auto px-4 pt-6 pb-16 sm:px-8 lg:pt-9 ${narrow ? 'max-w-[72rem] min-[1700px]:max-w-[82rem]' : 'max-w-[88rem] min-[1700px]:max-w-[108rem]'}`}
+      >
+        {crumbs && (
+          <nav className="mb-5 flex flex-wrap items-center gap-2 text-body text-muted" aria-label={t('Where it is')}>
+            {crumbs.map((c, n) => (
+              <Link key={c.href} href={c.href} className="inline-flex items-center gap-2 hover:text-default">
+                <Icon name={n ? 'chevron-right' : 'arrow-left'} size={n ? 'xs' : 'sm'} />
                 {c.name}
               </Link>
-              <Icon name="chevron-right" size="xs" />
-            </span>
-          ))}
-          <span className="truncate">{title}</span>
-        </h1>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-1.5">{actions}</div>}
-      </header>
-      <div data-scroll className="min-h-0 flex-1 overflow-y-auto">
-        <div className={`px-4 py-4 lg:px-5 ${wide ? '' : 'mx-auto max-w-5xl'}`}>{children}</div>
+            ))}
+          </nav>
+        )}
+        {head ?? (
+          <header className="mb-7 flex flex-wrap items-end gap-x-6 gap-y-4">
+            <div className="min-w-0 flex-1 basis-80">
+              <h1 className="text-display text-balance text-strong wrap-anywhere">{title}</h1>
+              {lead && <p className="mt-1.5 max-w-3xl text-prose text-muted wrap-anywhere">{lead}</p>}
+            </div>
+            {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
+          </header>
+        )}
+        {children}
       </div>
     </div>
   )
@@ -336,8 +346,8 @@ export function Section({
 }) {
   return (
     <section className={className}>
-      <div className="mb-1.5 flex min-h-8 items-center gap-2">
-        <h2 className="text-h3 text-strong">{title}</h2>
+      <div className="mb-3 flex min-h-8 items-center gap-2.5">
+        <h2 className="text-title text-strong">{title}</h2>
         {count !== undefined && <span className="text-meta text-muted tabular-nums">{count.toLocaleString(lang)}</span>}
         {action && <div className="ms-auto flex items-center gap-1.5">{action}</div>}
       </div>
@@ -347,17 +357,17 @@ export function Section({
 }
 
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-card border border-default bg-surface ${className}`}>{children}</div>
+  <div className={`panel ${className}`}>{children}</div>
 )
 
 export function Empty({ icon, title, children }: { icon: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="mx-auto flex max-w-md flex-col items-center gap-2 px-4 py-12 text-center">
-      <span className="grid size-11 place-items-center rounded-card bg-sunken text-muted">
-        <Icon name={icon} size="md" />
+      <span className="stage-lit mb-2 grid size-16 place-items-center rounded-card text-accent">
+        <Icon name={icon} size="lg" />
       </span>
-      <h2 className="text-h3 text-strong">{title}</h2>
-      {children && <div className="flex flex-col items-center gap-3 text-body text-muted">{children}</div>}
+      <h2 className="text-title text-strong">{title}</h2>
+      {children && <div className="flex flex-col items-center gap-4 text-prose text-muted">{children}</div>}
     </div>
   )
 }
@@ -554,13 +564,13 @@ export function Menu({
 /** Tabs that are links, each its own address. */
 export function Tabs({ tabs, at }: { tabs: { id: string; name: string; href: string; count?: number }[]; at: string }) {
   return (
-    <nav className="mb-4 flex gap-4 overflow-x-auto border-b border-soft">
+    <nav className="mb-7 flex w-fit max-w-full gap-1 overflow-x-auto rounded-[0.875rem] bg-canvas p-1 inset-ring inset-ring-(--ot-border)">
       {tabs.map((x) => (
         <Link
           key={x.id}
           href={x.href}
           aria-current={x.id === at ? 'page' : undefined}
-          className={`-mb-px flex min-h-9 items-center gap-1.5 border-b-2 text-body whitespace-nowrap ${x.id === at ? 'border-accent font-medium text-strong' : 'border-transparent text-muted hover:text-default'}`}
+          className={`flex min-h-9 items-center gap-2 rounded-control px-3.5 text-body font-medium whitespace-nowrap ${x.id === at ? 'bg-raised text-strong inset-ring inset-ring-(--ot-border)' : 'text-muted hover:text-default'}`}
         >
           {x.name}
           {!!x.count && <span className="text-meta text-muted tabular-nums">{x.count.toLocaleString(lang)}</span>}
@@ -638,12 +648,12 @@ export function Fold({
 }) {
   return (
     <details id={id} open={open} className="group scroll-mt-4 border-b border-soft last:border-0">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-1 py-1.5 text-body hover:bg-hover">
-        <Icon name="chevron-right" className="shrink-0 text-muted transition-transform group-open:rotate-90" />
+      <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 px-5 py-2 text-body hover:bg-hover">
         <span className="min-w-0 flex-1 font-medium text-strong wrap-anywhere">{title}</span>
         {aside}
+        <Icon name="chevron-right" className="shrink-0 text-muted transition-transform group-open:rotate-90" />
       </summary>
-      <div className="pt-1 pb-5 ps-7 pe-1">{children}</div>
+      <div className="px-5 pt-1 pb-6">{children}</div>
     </details>
   )
 }
@@ -662,13 +672,20 @@ export function ChangeRow({
 }) {
   const { project } = useHere()
   return (
-    <div className="group flex min-h-11 items-center gap-3 border-b border-soft px-2 py-1 last:border-0 hover:bg-hover">
+    <div className="group flex min-h-16 items-center gap-4 border-b border-soft px-5 py-3 last:border-0 hover:bg-hover">
       {lead}
       <div className="min-w-0 flex-1">
-        <Link href={`/${project.slug}/changes/${c.ref}`} className="block truncate text-body text-default">
+        <Link
+          href={`/${project.slug}/changes/${c.ref}`}
+          className="block text-body font-medium text-strong wrap-anywhere"
+        >
           {c.title}
         </Link>
-        <WorkLine change={c} />
+        {c.work ? (
+          <WorkLine change={c} />
+        ) : (
+          <p className="line-clamp-1 text-body text-muted">{inline(c.summary || c.gist)}</p>
+        )}
       </div>
       {c.priority !== 'none' && <PriorityMark value={c.priority} />}
       <span className="hidden shrink-0 items-center gap-2.5 md:flex">
@@ -688,7 +705,9 @@ export function ChangeRow({
       {c.trial && c.stage === 'shipped' && <span className="text-meta text-warning">{t('To be tried')}</span>}
       {stage &&
         (c.left ? <span className="text-meta text-muted">{t('Unfinished')}</span> : <StageMark stage={c.stage} />)}
-      <Ref>{c.ref}</Ref>
+      <span className="max-sm:hidden">
+        <Ref>{c.ref}</Ref>
+      </span>
       {children}
     </div>
   )

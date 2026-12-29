@@ -5,9 +5,9 @@ import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { Link } from '../router'
 import { Icon, type IconName } from './Icon'
 
-const ACTIVE = 'bg-sidebar-current font-medium text-strong inset-ring inset-ring-current/10'
+const ACTIVE = 'bg-sidebar-current font-medium text-strong inset-ring inset-ring-(--ot-border)'
 const IDLE = 'hover:bg-hover hover:text-default focus-visible:text-default'
-const TONES = { place: 'font-medium text-default', own: 'text-own', quiet: 'text-quiet' }
+const TONES = { place: 'font-medium text-muted', own: 'text-own', quiet: 'text-quiet' }
 
 /** A group heading's type. */
 export const SIDEBAR_HEADING = 'text-hint font-semibold tracking-wide text-quiet uppercase'
@@ -17,6 +17,7 @@ export function SidebarItem({
   icon,
   leading,
   count,
+  loud = false,
   active = false,
   tone = 'place',
   iconOnly = false,
@@ -30,6 +31,8 @@ export function SidebarItem({
   leading?: ReactNode
   /** A live count, shown quietly on the right. */
   count?: number
+  /** The count is something to do, not only a number. */
+  loud?: boolean
   active?: boolean
   /** How far the name steps back: `own` for the person's own things, `quiet` for those with nothing unread. */
   tone?: 'place' | 'own' | 'quiet'
@@ -41,7 +44,7 @@ export function SidebarItem({
       aria-current={active ? 'page' : undefined}
       data-tip={iconOnly && typeof label === 'string' ? label : undefined}
       data-tip-side={iconOnly ? 'right' : undefined}
-      className={`flex min-h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-control py-1 max-lg:min-h-11 text-start text-body ${iconOnly ? 'justify-center px-0' : 'px-2'} ${active ? ACTIVE : `${IDLE} ${TONES[tone]}`} ${className}`}
+      className={`flex min-h-9 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-control py-1 max-lg:min-h-11 text-start text-body ${iconOnly ? 'justify-center px-0' : 'px-2'} ${active ? ACTIVE : `${IDLE} ${TONES[tone]}`} ${className}`}
       {...rest}
     >
       {icon ? (
@@ -56,7 +59,11 @@ export function SidebarItem({
       ) : null}
       <span className={iconOnly ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
       {count && !iconOnly ? (
-        <span className={`text-meta tabular-nums ${active ? '' : 'text-quiet'}`}>{count}</span>
+        <span
+          className={`text-meta tabular-nums ${loud ? 'rounded-full bg-accent px-2 font-semibold text-on-accent' : 'text-quiet'}`}
+        >
+          {count}
+        </span>
       ) : null}
     </Link>
   )

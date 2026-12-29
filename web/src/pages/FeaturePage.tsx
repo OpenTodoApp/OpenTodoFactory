@@ -12,6 +12,7 @@ import {
   type Revision,
   type Test,
 } from '../api'
+import { Behaviours } from '../Behaviour'
 import { ChangeEditor } from '../ChangeEditor'
 import { Decided, Pictures } from '../Decide'
 import { t } from '../i18n'
@@ -72,16 +73,17 @@ export default function FeaturePage({ slug }: { slug: string }) {
   return (
     <Page
       title={f.title}
+      lead={inline(f.purpose, true)}
       crumbs={crumbs}
       actions={
         <>
           {edit && (
             <>
-              <Button size="sm" onClick={() => setOpen('feedback')}>
+              <Button onClick={() => setOpen('feedback')}>
                 <Icon name="message-square" />
                 {t('Give feedback')}
               </Button>
-              <Button size="sm" variant="primary" onClick={() => setOpen('change')}>
+              <Button variant="primary" onClick={() => setOpen('change')}>
                 <Icon name="plus" />
                 {t('New change')}
               </Button>
@@ -105,8 +107,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
         </>
       }
     >
-      <p className="mb-2 max-w-3xl text-prose text-default">{inline(f.purpose)}</p>
-      <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
+      <div className="-mt-3 mb-7 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted">
         <Chip hue={FEATURE[f.state].hue}>{t(FEATURE[f.state].name)}</Chip>
         <TestsOf tests={f.tests} />
       </div>
@@ -122,15 +123,17 @@ export default function FeaturePage({ slug }: { slug: string }) {
         ]}
       />
       {tab === '' && (
-        <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 gap-10">
           {f.new.length > 0 && (
             <Section title={t('Coming')}>
-              {f.new.map((c) => (
-                <ComingCard key={c.change + c.name} c={c} />
-              ))}
+              <div className="panel overflow-hidden">
+                {f.new.map((c) => (
+                  <ComingCard key={c.change + c.name} c={c} />
+                ))}
+              </div>
             </Section>
           )}
-          <div>
+          <div className={f.requirements.length ? 'panel overflow-hidden' : ''}>
             {f.requirements.map((r) => (
               <RequirementCard key={r.name} r={r} open={f.requirements.length < 3 || r.name === wanted} />
             ))}
@@ -169,13 +172,17 @@ export default function FeaturePage({ slug }: { slug: string }) {
       {tab === 'tests' && <TestList tests={f.testList} />}
       {tab === 'changes' && (
         <div>
-          {mine.map((c) => (
-            <ChangeRow key={c.ref} change={c} />
-          ))}
-          {!mine.length && <p className="p-4 text-body text-muted">{t('No open change touches it.')}</p>}
-          <Fold title={t('How it came to be')}>
-            <TraceView of={f.slug} />
-          </Fold>
+          <div className="panel overflow-hidden">
+            {mine.map((c) => (
+              <ChangeRow key={c.ref} change={c} />
+            ))}
+            {!mine.length && <p className="p-5 text-body text-muted">{t('No open change touches it.')}</p>}
+          </div>
+          <div className="panel mt-5 overflow-hidden">
+            <Fold title={t('How it came to be')}>
+              <TraceView of={f.slug} />
+            </Fold>
+          </div>
         </div>
       )}
       {tab === 'feedback' && (
@@ -221,7 +228,13 @@ function Chosen({ of }: { of: string }) {
   if (!data) return <Waiting error={error} />
   return (
     <div className="grid grid-cols-1 gap-6">
-      {data.length ? <Decided all={data} /> : <p className="text-body text-muted">{t('No decision yet')}</p>}
+      {data.length ? (
+        <div className="panel px-6 py-2">
+          <Decided all={data} />
+        </div>
+      ) : (
+        <p className="text-body text-muted">{t('No decision yet')}</p>
+      )}
       <Section title={t('Pictures')}>
         <Pictures of={of} images={images ?? []} />
       </Section>
@@ -253,8 +266,7 @@ function RequirementCard({ r, open }: { r: Requirement; open: boolean }) {
         )
       }
     >
-      <Markdown small>{r.text}</Markdown>
-      <Scenarios of={r.scenarios} />
+      <Behaviours text={r.text} scenarios={r.scenarios} />
       <div className="mt-2.5 flex items-center gap-2 text-meta text-muted">
         <span className="min-w-0 flex-1 wrap-anywhere">
           {r.evidence && (
@@ -276,20 +288,6 @@ function RequirementCard({ r, open }: { r: Requirement; open: boolean }) {
   )
 }
 
-function Scenarios({ of }: { of: Requirement['scenarios'] }) {
-  if (!of.some((s) => s.state)) return null
-  return (
-    <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-soft pt-2.5">
-      {of.map((s) => (
-        <li key={s.name} className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
-          <TestDot state={s.state} />
-          <span className="truncate">{s.name}</span>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function ComingCard({ c }: { c: Coming }) {
   const { project } = useHere()
   return (
@@ -301,7 +299,7 @@ function ComingCard({ c }: { c: Coming }) {
         </Link>
       }
     >
-      <Markdown small>{c.text ?? ''}</Markdown>
+      <Behaviours text={c.text ?? ''} scenarios={[]} />
     </Fold>
   )
 }
@@ -314,11 +312,11 @@ export function TestList({ tests }: { tests: Test[] }) {
       </p>
     )
   return (
-    <ul className="rounded-card border border-default bg-surface">
+    <ul className="panel">
       {tests.map((x) => (
         <li
           key={x.id}
-          className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-3 py-1.5 last:border-0"
+          className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-5 py-1.5 last:border-0"
         >
           <TestDot state={x.state} />
           <span className="min-w-0 flex-1 basis-64">
@@ -344,9 +342,9 @@ function History({ base }: { base: string }) {
   if (!data.length) return <p className="text-body text-muted">{t('It never changed since it was added.')}</p>
   return (
     <>
-      <ul className="rounded-card border border-default bg-surface">
+      <ul className="panel">
         {data.map((r) => (
-          <li key={r.rev} className="flex min-h-11 items-center gap-3 border-b border-soft px-3 last:border-0">
+          <li key={r.rev} className="flex min-h-14 items-center gap-3 border-b border-soft px-5 last:border-0">
             <span className="w-10 text-meta text-muted tabular-nums">v{r.rev}</span>
             <span className="min-w-0 flex-1 truncate text-body">{t('Before: {reason}', { reason: r.reason })}</span>
             <span className="hidden text-meta sm:block">

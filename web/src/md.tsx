@@ -6,7 +6,10 @@ import { t } from './i18n'
 const INLINE =
   /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
 
-export function inline(text: string): ReactNode[] {
+const KEYS = /^(?:(?:g|G) )?(?:[A-Za-z0-9?/]|Esc|Enter|Tab|Space|(?:Ctrl|Cmd|Alt|Shift|Mod)(?:\+\S{1,6})+)$/
+
+/** One line of Markdown. With `keys`, a key in backticks looks like the key it is. */
+export function inline(text: string, keys = false): ReactNode[] {
   const out: ReactNode[] = []
   let rest = text
   for (let key = 0; rest; key++) {
@@ -16,9 +19,20 @@ export function inline(text: string): ReactNode[] {
       break
     }
     if (m.index) out.push(rest.slice(0, m.index))
-    if (m[2] !== undefined) out.push(<code key={key}>{m[2].trim()}</code>)
-    else if (m[3] !== undefined) out.push(<strong key={key}>{inline(m[3])}</strong>)
-    else if (m[4] !== undefined || m[5] !== undefined) out.push(<em key={key}>{inline(m[4] ?? m[5])}</em>)
+    if (m[2] !== undefined && keys && KEYS.test(m[2].trim()))
+      out.push(
+        ...m[2]
+          .trim()
+          .split(' ')
+          .map((k, n) => (
+            <kbd key={key + '.' + n} className="keycap">
+              {k.length === 1 ? k.toUpperCase() : k}
+            </kbd>
+          )),
+      )
+    else if (m[2] !== undefined) out.push(<code key={key}>{m[2].trim()}</code>)
+    else if (m[3] !== undefined) out.push(<strong key={key}>{inline(m[3], keys)}</strong>)
+    else if (m[4] !== undefined || m[5] !== undefined) out.push(<em key={key}>{inline(m[4] ?? m[5], keys)}</em>)
     else if (m[8] !== undefined) out.push(anchor(key, m[8], m[8].replace(/^https:\/\/(github\.com\/)?/, '')))
     else out.push(anchor(key, m[7], inline(m[6] || m[7])))
     rest = rest.slice(m.index + m[0].length)

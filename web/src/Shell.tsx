@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ask, forget, useData, type Counts } from './api'
+import { useTurns } from './Decide'
 import { t } from './i18n'
 import { Palette } from './Palette'
 import { Menu, run, useHere } from './parts'
@@ -40,12 +41,14 @@ export function Shell({ children }: { children: ReactNode }) {
     }[page] ?? page
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const c = data?.counts
-  const item = (id: string, icon: IconName, label: string, count?: number) => (
+  const turns = useTurns()?.length
+  const item = (id: string, icon: IconName, label: string, count?: number, loud?: boolean) => (
     <SidebarItem
       href={`/${project.slug}${id && '/' + id}`}
       icon={icon}
       label={label}
       count={count}
+      loud={loud}
       active={at === id}
     />
   )
@@ -59,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       {open && <div className="fixed inset-0 z-panel bg-scrim lg:hidden" onClick={() => setOpen(false)} />}
       <aside
-        className={`${open ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-panel w-64 flex-col bg-sidebar px-2 pt-2 pb-2 shadow-3 lg:static lg:flex lg:w-60 lg:shadow-none`}
+        className={`${open ? 'flex' : 'hidden'} fixed inset-y-0 left-0 z-panel w-64 flex-col bg-sidebar px-3 pt-4 pb-3 shadow-3 lg:static lg:flex lg:w-60 lg:shadow-none`}
       >
         <Menu
           label={t('Projects')}
@@ -76,7 +79,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={() => setSearching(true)}
-          className="my-2 flex min-h-8 items-center gap-2 rounded-control border border-default bg-surface px-2 text-body text-muted hover:text-default"
+          className="my-3 flex min-h-9 items-center gap-2.5 rounded-control border border-default bg-(--ot-sheet) px-2.5 text-body text-muted hover:text-default"
         >
           <Icon name="search" />
           <span className="flex-1 text-start">{t('Search')}</span>
@@ -84,14 +87,14 @@ export function Shell({ children }: { children: ReactNode }) {
         </button>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <nav aria-label={t('Factory')} className="space-y-0.5">
-            {item('', 'activity', t('Today'))}
+            {item('', 'sun', t('Today'), turns, true)}
             {item('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}
             {item('team', 'bot', t('Team'), c?.working)}
             {item('feedback', 'message-square', t('Feedback'), c?.feedback)}
             {item('features', 'layers', t('Product'))}
           </nav>
         </div>
-        <nav aria-label={t('Project')} className="space-y-0.5 border-t border-soft pt-2">
+        <nav aria-label={t('Project')} className="space-y-0.5 pt-2">
           {item('settings', 'settings', t('Settings'))}
           <Menu
             label={status.me!.name}
@@ -118,7 +121,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <main
         id="page"
-        className="flex min-w-0 flex-1 flex-col bg-surface lg:my-2 lg:me-2 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:shadow-2 lg:[--ot-canvas:var(--ot-sheet)]"
+        className="flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:[--ot-canvas:var(--ot-sheet)]"
       >
         <div className="flex min-h-12 items-center gap-2 border-b border-soft px-2 lg:hidden">
           <button

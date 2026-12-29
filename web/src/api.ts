@@ -176,6 +176,11 @@ export interface Change {
   summary: string
   /** The first words of why. */
   gist: string
+  /** While someone is on it, the tasks around where they are. */
+  steps?: { text: string; done: boolean }[]
+  /** Its pictures, 0 for none. */
+  before: number
+  after: number
 }
 export interface Option {
   label: string
