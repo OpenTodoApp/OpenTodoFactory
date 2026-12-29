@@ -32,7 +32,7 @@ export function words(): string[] {
     for (const m of code.matchAll(/\bname: '([^']+)'/g)) all.add(m[1])
   }
   const tables = {
-    'src/Rules.tsx': 'WHEN FROM ANSWERS STAYS',
+    'src/Rules.tsx': 'WHEN FROM ANSWERS EXCEPT STAYS',
     'src/Trace.tsx': 'VERB',
     'src/parts.tsx': 'STAGE_SAYS',
     'src/pages/ChangePage.tsx': 'AMISS',

@@ -57,6 +57,8 @@ type Decision struct {
 	Chosen string `json:"chosen"`
 	Ruled  bool   `json:"ruled"`
 	Undone int64  `json:"undone"`
+	// Reply is what whoever reported it said after the rule had answered, which brought it back.
+	Reply *Reply `json:"reply,omitempty"`
 }
 
 // Takes are a yes or no in a minute, a try on a phone, one at a computer, and something to look at in peace.
@@ -72,8 +74,8 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 	return list(ctx, s.rd, func(r scanner) (Decision, error) {
 		var d Decision
 		var num int64
-		var options, refs, accepts string
-		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes); err != nil {
+		var options, refs, accepts, reply string
+		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes, &reply); err != nil {
 			return d, err
 		}
 		d.Ref = p.ref(num)
@@ -85,8 +87,11 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 				return d, err
 			}
 		}
+		if reply != "" {
+			return d, json.Unmarshal([]byte(reply), &d.Reply)
+		}
 		return d, nil
-	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes FROM decisions
+	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes, reply FROM decisions
 	  WHERE project_id = ?1 AND (?2 = 'ruled' AND ruled = 1 OR ?2 <> 'ruled' AND (kind <> 'merge' OR ruled = 0 OR undone_at > 0)) AND (?2 IN ('','ruled') OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
 	  AND (?3 = '[]' OR EXISTS (SELECT 1 FROM json_each(refs) a JOIN json_each(?3) b ON a.value = b.value) OR EXISTS (SELECT 1 FROM json_each(accepts) a JOIN json_each(?3) b ON a.value = b.value))
 	  ORDER BY max(created_at, decided_at) DESC, id DESC LIMIT 500`, p.ID, state, string(about))
@@ -373,6 +378,11 @@ func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, o
 			num, err := ParseRef(p, r)
 			if err != nil {
 				continue
+			}
+			if d.Reply != nil && chosen != stay {
+				if err := t.waitsAgain(num); err != nil {
+					return err
+				}
 			}
 			var there bool
 			if err := t.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM inputs WHERE project_id = ?1 AND num = ?2 AND state = 'new') OR EXISTS (SELECT 1 FROM changes WHERE project_id = ?1 AND num = ?2 AND stage IN "+open+")", p.ID, num).Scan(&there); err != nil {

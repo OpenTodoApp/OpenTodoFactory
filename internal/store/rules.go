@@ -19,12 +19,16 @@ type Rule struct {
 	Answer string `json:"answer"` // one of the kind's
 	// From is whose reports it is about, anyone or trusted; empty for the other kinds.
 	From string `json:"from"`
-	On   bool   `json:"on"`
-	By   string `json:"by"`   // who switched it last
-	Made string `json:"made"` // the decision it was made from, empty for none
-	At   int64  `json:"at"`   // when it was switched last
+	// Except is what it leaves to a person all the same.
+	Except []string `json:"except"`
+	On     bool     `json:"on"`
+	By     string   `json:"by"`   // who switched it last
+	Made   string   `json:"made"` // the decision it was made from, empty for none
+	At     int64    `json:"at"`   // when it was switched last
 	// Decided is what it decided, the last first.
 	Decided []Decision `json:"decided"`
+	// Spared names, for each exception there is, those of its decisions that would have come to a person with it.
+	Spared map[string][]string `json:"spared"`
 }
 
 // The kinds of question that a rule can answer.
@@ -47,11 +51,27 @@ var RuleKinds = map[string]map[string]string{
 	KindMerge:  {"merge": "merge it without asking"},
 }
 
+// What a rule can leave to a person: a few things that the server finds out itself. In doubt it counts as one.
 const (
-	outAgain = "revert" // of a merge that was undone when the code was in already
-	streak   = 3        // so many equal answers make a proposal
-	recently = 7 * 24 * time.Hour
-	lately   = 30 * 24 * time.Hour
+	ExceptAgain = "again" // whoever wrote the report said once before, after a rule had answered, that it was not solved
+	ExceptData  = "data"  // the report speaks of something that is lost
+	ExceptOurs  = "ours"  // it is of somebody the project trusts
+)
+
+// Excepts are the exceptions, in words.
+var Excepts = map[string]string{
+	ExceptAgain: "whoever wrote it said once that it still happens", ExceptData: "it speaks of something that is lost", ExceptOurs: "it is from people the project trusts",
+}
+
+var lost = regexp.MustCompile(`(?i)\b(los[et]s?|losing|loss|gone|disappear\w*|vanish\w*|wiped?|delet\w*|overwr\w*|corrupt\w*|pers[oaie]|perd\w+|spari\w*|scompar\w*|cancellat\w*|verlor\w*|verlier\w*|verschw\w*|gelöscht\w*)\b`)
+
+const (
+	lookAgain = "again" // of a report whose writer replied after a rule had answered
+	stay      = "stay"
+	outAgain  = "revert" // of a merge that was undone when the code was in already
+	streak    = 3        // so many equal answers make a proposal
+	recently  = 7 * 24 * time.Hour
+	lately    = 30 * 24 * time.Hour
 )
 
 // grave finds what is never a rule's to decide. In doubt a person is asked.
@@ -62,6 +82,9 @@ func (r Rule) Says() string {
 	when := map[string]string{KindSolved: "a report is solved already", KindLook: "something people see changes", KindMerge: "the checks of a change pass"}[r.Kind]
 	if r.Kind == KindSolved {
 		when += map[string]string{FromAnyone: ", from anyone", FromTrusted: ", from people the project trusts"}[r.From]
+	}
+	for i, x := range r.Except {
+		when += map[bool]string{true: ", except when ", false: " or "}[i == 0] + Excepts[x]
 	}
 	return "When " + when + ": " + RuleKinds[r.Kind][r.Answer] + "."
 }
@@ -114,14 +137,20 @@ func (t *tx) ruling(d *Decision) (r *Rule, option int, why string, err error) {
 		return nil, 0, "", nil
 	}
 	var is Rule
+	var except string
 	is.Kind = d.Kind
-	err = t.QueryRowContext(t.ctx, "SELECT answer, source, switched_on, by FROM rules WHERE project_id = ? AND kind = ?", t.project.ID, d.Kind).Scan(&is.Answer, &is.From, &is.On, &is.By)
+	err = t.QueryRowContext(t.ctx, "SELECT answer, source, switched_on, by, excepts FROM rules WHERE project_id = ? AND kind = ?", t.project.ID, d.Kind).Scan(&is.Answer, &is.From, &is.On, &is.By, &except)
 	if err != nil && !noRows(err) {
 		return nil, 0, "", err
 	}
 	if d.Kind == KindMerge {
 		is.Answer = "merge"
 		if err := t.QueryRowContext(t.ctx, "SELECT agents_merge FROM projects WHERE id = ?", t.project.ID).Scan(&is.On); err != nil {
+			return nil, 0, "", err
+		}
+	}
+	if except != "" {
+		if err := json.Unmarshal([]byte(except), &is.Except); err != nil {
 			return nil, 0, "", err
 		}
 	}
@@ -172,6 +201,13 @@ func (t *tx) ruling(d *Decision) (r *Rule, option int, why string, err error) {
 			return nil, 0, "a person has not accepted " + ref + ", or wants to check its code", nil
 		}
 	}
+	for _, x := range is.Except {
+		if in, err := t.excepted(d.Refs, x); err != nil {
+			return nil, 0, "", err
+		} else if in {
+			return nil, 0, "the rule leaves it to a person when " + Excepts[x], nil
+		}
+	}
 	switch {
 	case d.Kind == KindSolved && inputs == 0:
 		return nil, 0, "“refs” names no report", nil
@@ -181,6 +217,38 @@ func (t *tx) ruling(d *Decision) (r *Rule, option int, why string, err error) {
 		return nil, 0, "the main branch is closed", nil
 	}
 	return &is, option, "", nil
+}
+
+// excepted says whether an exception covers one of the reports.
+func (t *tx) excepted(refs []string, x string) (bool, error) {
+	all, err := reports(t.ctx, t.Tx, t.project)
+	if err != nil {
+		return false, err
+	}
+	return covered(all, refs, x), nil
+}
+
+// report is an input with what the exceptions look at.
+type report struct {
+	ref, text string
+	trusted   bool
+	again     bool // its writer has replied to what a rule answered, here or on another
+}
+
+func reports(ctx context.Context, q querier, p *Project) ([]report, error) {
+	return list(ctx, q, func(r scanner) (o report, err error) {
+		var num int64
+		err = r.Scan(&num, &o.text, &o.trusted, &o.again)
+		o.ref = p.ref(num)
+		return
+	}, `WITH back AS (SELECT DISTINCT i.by FROM decisions d, json_each(d.refs) a JOIN inputs i ON i.project_id = d.project_id AND a.value = ?2 || '-' || i.num WHERE d.project_id = ?1 AND d.reply <> '')
+	  SELECT num, text, trust, by IN (SELECT by FROM back) FROM inputs WHERE project_id = ?1`, p.ID, p.Key)
+}
+
+func covered(all []report, refs []string, x string) bool {
+	return slices.ContainsFunc(all, func(r report) bool {
+		return slices.Contains(refs, r.ref) && (x == ExceptAgain && r.again || x == ExceptData && lost.MatchString(r.text) || x == ExceptOurs && r.trusted)
+	})
 }
 
 // Preview is a question of the last days, with what decides whether a rule would have answered it.
@@ -211,9 +279,12 @@ func (s *Store) Rules(ctx context.Context, p *Project) (*Rules, error) {
 		Rule
 		made bool
 	}, err error) {
-		err = r.Scan(&v.Kind, &v.Answer, &v.From, &v.On, &v.By, &v.Rule.Made, &v.At, &v.made)
+		var except string
+		if err = r.Scan(&v.Kind, &v.Answer, &v.From, &v.On, &v.By, &v.Rule.Made, &v.At, &v.made, &except); err == nil {
+			err = json.Unmarshal([]byte(except), &v.Except)
+		}
 		return
-	}, "SELECT kind, answer, source, switched_on, by, made_from, at, made FROM rules WHERE project_id = ?", p.ID)
+	}, "SELECT kind, answer, source, switched_on, by, made_from, at, made, excepts FROM rules WHERE project_id = ?", p.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +296,7 @@ func (s *Store) Rules(ctx context.Context, p *Project) (*Rules, error) {
 	if err != nil {
 		return nil, err
 	}
-	strangers, err := list(ctx, s.rd, func(r scanner) (n int64, err error) { err = r.Scan(&n); return }, "SELECT num FROM inputs WHERE project_id = ? AND trust = 0", p.ID)
+	said, err := reports(ctx, s.rd, p)
 	if err != nil {
 		return nil, err
 	}
@@ -239,16 +310,12 @@ func (s *Store) Rules(ctx context.Context, p *Project) (*Rules, error) {
 				v.Answers = append(v.Answers, o.Is)
 			}
 		}
-		for _, ref := range d.Refs {
-			if n, err := ParseRef(p, ref); err == nil && slices.Contains(strangers, n) {
-				v.Trusted = false
-			}
-		}
+		v.Trusted = !slices.ContainsFunc(said, func(r report) bool { return !r.trusted && slices.Contains(d.Refs, r.ref) })
 		return v
 	}
 	now := s.Now()
 	for _, kind := range []string{KindMerge, KindSolved, KindLook} {
-		rule, since := Rule{Kind: kind, Decided: []Decision{}}, int64(0)
+		rule, since := Rule{Kind: kind, Except: []string{}}, int64(0)
 		there := kind == KindMerge
 		for _, k := range kept {
 			if k.Kind == kind {
@@ -258,10 +325,15 @@ func (s *Store) Rules(ctx context.Context, p *Project) (*Rules, error) {
 		if kind == KindMerge {
 			rule.Answer, rule.On = "merge", p.AgentsMerge
 		}
-		rule.Decided = []Decision{}
+		rule.Decided, rule.Spared = []Decision{}, map[string][]string{}
 		for _, d := range ruled {
 			if d.Kind == kind && len(rule.Decided) < 50 {
 				rule.Decided = append(rule.Decided, d)
+				for x := range Excepts {
+					if kind == KindSolved && covered(said, d.Refs, x) {
+						rule.Spared[x] = append(rule.Spared[x], d.Ref)
+					}
+				}
 			}
 		}
 		out.Asked[kind] = []Preview{}
@@ -289,7 +361,7 @@ func (s *Store) Rules(ctx context.Context, p *Project) (*Rules, error) {
 			out.Rules = append(out.Rules, rule)
 		}
 		if _, ok := RuleKinds[kind][answer]; ok && !rule.On && len(alike) >= streak {
-			made := Rule{Kind: kind, Answer: answer, Made: alike[0].Ref, Decided: []Decision{}}
+			made := Rule{Kind: kind, Answer: answer, Except: rule.Except, Made: alike[0].Ref, Decided: []Decision{}}
 			if kind == KindSolved {
 				made.From = FromTrusted
 				if slices.ContainsFunc(alike, func(v Preview) bool { return !v.Trusted }) {
@@ -315,10 +387,21 @@ func (s *Store) SetRule(ctx context.Context, who Actor, p *Project, r Rule) erro
 	} else if r.Kind != KindSolved {
 		r.From = ""
 	}
+	except := []string{}
+	for _, x := range r.Except {
+		if r.Kind != KindSolved || Excepts[x] == "" || x == ExceptOurs && r.From == FromTrusted {
+			return problem("A rule cannot have this exception.")
+		}
+		if !slices.Contains(except, x) {
+			except = append(except, x)
+		}
+	}
+	r.Except = except
+	excepts, _ := json.Marshal(except)
 	return s.write(ctx, who, p, func(t *tx) error {
-		if err := t.exec(`INSERT INTO rules (project_id, kind, answer, source, switched_on, by, made_from, at, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+		if err := t.exec(`INSERT INTO rules (project_id, kind, answer, source, switched_on, by, made_from, at, excepts, made) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 		  ON CONFLICT (project_id, kind) DO UPDATE SET answer = excluded.answer, source = excluded.source, switched_on = excluded.switched_on, by = excluded.by,
-		  made_from = iif(excluded.made_from = '', made_from, excluded.made_from), at = excluded.at, made = 1`, p.ID, r.Kind, r.Answer, r.From, r.On, who.Name, r.Made, t.now); err != nil {
+		  made_from = iif(excluded.made_from = '', made_from, excluded.made_from), at = excluded.at, excepts = excluded.excepts, made = 1`, p.ID, r.Kind, r.Answer, r.From, r.On, who.Name, r.Made, t.now, string(excepts)); err != nil {
 			return err
 		}
 		if r.Kind == KindMerge {
@@ -420,6 +503,11 @@ func (s *Store) Undo(ctx context.Context, who Actor, p *Project, ref string) err
 			num, err := ParseRef(p, about)
 			if err != nil {
 				continue
+			}
+			if d.Kind == KindSolved {
+				if err := t.waitsAgain(num); err != nil {
+					return err
+				}
 			}
 			if err := t.say(num, says, "", ""); err != nil {
 				return err

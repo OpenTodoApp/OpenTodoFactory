@@ -13,7 +13,7 @@ import { Ago, OP, run, useHere, Who } from './parts'
 import { Peeking } from './Peek'
 import { plain } from './plain'
 import { Link } from './router'
-import { local, Offer } from './Rules'
+import { CameBack, local, Offer } from './Rules'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 
@@ -80,6 +80,7 @@ export function Question({ of }: { of: Decision }) {
             ))}
           </div>
         )}
+        <CameBack of={d} />
         <Moves of={d} />
         <About of={d} />
 

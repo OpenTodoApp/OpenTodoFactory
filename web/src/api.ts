@@ -342,19 +342,26 @@ export interface Decision {
   /** A rule answered it; `undone` is when a person took that back. */
   ruled: boolean
   undone: number
+  /** What whoever reported it wrote after a rule had answered, which brought it back. */
+  reply?: { by: string; at: number; text: string; url: string; did: string; then: number }
 }
 /** What is answered without asking, because a person said so. */
 export interface Rule {
   kind: 'solved' | 'look' | 'merge'
   answer: string
   from: '' | 'anyone' | 'trusted'
+  /** What it leaves to a person all the same. */
+  except: Exception[]
   on: boolean
   by: string
   /** The question whose answer it was made from. */
   made: string
   at: number
   decided: Decision[]
+  /** For each exception, those of its decisions that would have come to a person with it. */
+  spared: Partial<Record<Exception, string[]>>
 }
+export type Exception = 'again' | 'data' | 'ours'
 /** A question a rule would have answered: its number, what it was about, and the answers it had. */
 export interface Preview {
   ref: string
