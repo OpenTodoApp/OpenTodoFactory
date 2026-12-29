@@ -17,6 +17,8 @@ project can turn on.
   first” brings back ways to go. What you write under an entry goes to the agents too. No API key is needed: agents that are
   connected ask with `next` what waits, in order and with the rules. Each entry shows its place in the line, who is on it and
   when an agent last looked, and Home shows the whole line.
+- When a repository has nothing to read in, a window says what that means and how to go on: an agent writes down what the
+  product does, you begin with an idea, or you bring your own files, with an example.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its
   steps and what to expect; one answers with “It works”, what is wrong, or “I can’t try this”. What the agents still have to
   do is apart from it, and the way to the end stands under it: whose each step is, and what comes after.

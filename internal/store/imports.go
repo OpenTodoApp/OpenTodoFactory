@@ -23,6 +23,8 @@ type Imported struct {
 	Shipped  int      `json:"shipped"`  // found archived in the repository
 	Docs     int      `json:"docs"`
 	Notes    []string `json:"notes"`
+	// Empty says that there was nothing to read.
+	Empty bool `json:"empty,omitempty"`
 }
 
 func (i Imported) String() string {
@@ -126,6 +128,7 @@ func sortFiles(files map[string]string) (specs, docs map[string]string, changes 
 func (s *Store) Import(ctx context.Context, who Actor, p *Project, files map[string]string) (out Imported, err error) {
 	specs, docs, changes := sortFiles(files)
 	if len(specs)+len(changes)+len(docs) == 0 {
+		out.Empty = true
 		return out, problem("There is nothing of OpenSpec here: no openspec/specs, openspec/changes or docs with Markdown files.")
 	}
 	order := slices.SortedFunc(maps.Values(changes), func(a, b *theirs) int {

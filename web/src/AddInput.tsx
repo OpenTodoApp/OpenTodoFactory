@@ -46,7 +46,7 @@ export function AddInput({
   }
   return (
     <Dialog
-      title={feature || first ? t('Give feedback') : t('New idea')}
+      title={feature || first === 'feedback' ? t('Give feedback') : t('New idea')}
       onClose={onClose}
       footer={
         <Button variant="primary" disabled={!text.trim() || busy} onClick={save}>

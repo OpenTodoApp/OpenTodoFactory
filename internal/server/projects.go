@@ -99,6 +99,9 @@ func (s *Server) projectRoutes() {
 			return store.Problems{"The project names no GitHub repository."}
 		}
 		got, err := s.follow.Sync(r.Context(), v.actor(), p)
+		if got.Empty { // no mistake: the app says how to go on from there
+			return s.ok(w, got, nil)
+		}
 		return s.ok(w, got, err)
 	})
 }

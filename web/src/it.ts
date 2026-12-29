@@ -754,7 +754,7 @@ export const it: Record<string, string> = {
     'niente per te, agli agenti resta un’attività|niente per te, agli agenti restano {n} attività',
   'A message for one agent': 'Un messaggio per un agente',
   'A program of the repository reports it. An agent can find out what is wrong, and repair it.':
-    'Lo segnala un programma del repository. Un agente può scoprire che cosa non va e ripararlo.',
+    'Lo segnala un programma della repository. Un agente può scoprire che cosa non va e ripararlo.',
   'Agents begin what is accepted by themselves': 'Gli agenti iniziano da soli ciò che è accettato',
   'An agent finds out what is behind it and comes back with ways to go. Nothing is built.':
     'Un agente scopre che cosa c’è dietro e torna con le strade possibili. Non si costruisce niente.',
@@ -845,4 +845,29 @@ export const it: Record<string, string> = {
     '“Sviluppala” è il tuo sì, e la mette prima di ciò che era solo accettato. Gli agenti collegati la vedono la prossima volta che guardano.',
   '“Fix it”, “is this the same as OT-12?”, or whatever you want to say':
     '“Sistemalo”, “è la stessa cosa di OT-12?”, o quello che vuoi dire',
+  'Write down what the product already does': 'Mettere per iscritto che cosa fa già il prodotto',
+  'Read the code of {repo} and write down here what the product does today. If the main branch is almost empty, look at the open pull requests too. Make each thing it does a feature with propose: a plain title, what it is for, its area, and under “built” the requirements the code really has, each with a scenario. Begin with the most important ones, and send a few features at a time. Add no wishes and guess nothing: put what is unclear as a question under “findings”. When you are done, close this entry with a line on what you found.':
+    'Leggi il codice di {repo} e scrivi qui che cosa fa oggi il prodotto. Se il ramo principale è quasi vuoto, guarda anche le pull request aperte. Per ogni cosa che fa crea una funzionalità con propose: un titolo semplice, a che cosa serve, la sua area e, in “built”, i requisiti che il codice ha davvero, ognuno con uno scenario. Comincia dalle più importanti e mandane poche alla volta. Non aggiungere desideri e non tirare a indovinare: metti ciò che non è chiaro come domanda in “findings”. Quando hai finito, chiudi questa voce con una riga su ciò che hai trovato.',
+  'Nothing to read in yet': 'Non c’è ancora niente da leggere',
+  'Factory can read {repo}, and found no written features or changes on its main branch. That is normal for a project that never used OpenSpec: nothing is broken. Choose how to go on:':
+    'Factory riesce a leggere {repo}, ma sul ramo principale non ha trovato funzionalità o modifiche scritte. È normale per un progetto che non ha mai usato OpenSpec: non c’è niente di rotto. Scegli come andare avanti:',
+  'Have an agent write it down': 'Fallo scrivere a un agente',
+  'The easiest for a product that exists. An agent reads the code and writes the features and what they do here. You read them, and correct what is wrong.':
+    'La via più semplice per un prodotto che esiste già. Un agente legge il codice e scrive qui le funzionalità e che cosa fanno. Tu le leggi e correggi ciò che è sbagliato.',
+  'To begin right away, say this to Claude where it is connected to Factory:':
+    'Per iniziare subito, di’ questo a Claude dove è collegato a Factory:',
+  'Open it': 'Aprila',
+  'Begin with an idea': 'Comincia da un’idea',
+  'Best for something new. Features are added here as changes are built, with no files in the repository.':
+    'La via migliore per qualcosa di nuovo. Le funzionalità si aggiungono qui man mano che le modifiche vengono sviluppate, senza file nella repository.',
+  'Write an idea': 'Scrivi un’idea',
+  'Bring your own files': 'Porta i tuoi file',
+  'If you have them written already. Put them on the main branch in these folders, then read again.':
+    'Se li hai già scritti. Mettili sul ramo principale in queste cartelle, poi rileggi.',
+  'What a feature does today, one folder for each': 'Che cosa fa oggi una funzionalità, una cartella per ognuna',
+  'What is still to be built': 'Che cosa resta da sviluppare',
+  'Pages of documentation': 'Pagine di documentazione',
+  'An example of the first:': 'Un esempio del primo:',
+  'Copy the example': 'Copia l’esempio',
+  'Read again': 'Rileggi',
 }

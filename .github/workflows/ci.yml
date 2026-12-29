@@ -1,4 +1,4 @@
-# One short job on purpose: the repository is private, and its minutes are counted. Drafts do not run it;
+# One short job on purpose: GitHub has to cost nothing. Drafts do not run it;
 # `gh workflow run ci.yml --ref BRANCH` does when wanted.
 name: CI
 on:

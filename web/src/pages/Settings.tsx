@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { ask, refresh, useData, type Person, type Project, type Token } from '../api'
 import { LastCheck } from '../Hand'
 import { lang, setLang, t } from '../i18n'
+import { NothingRead } from '../NothingRead'
 import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, Waiting } from '../parts'
 import { theLine } from '../queue'
 import { go } from '../router'
@@ -54,6 +55,7 @@ function ProjectForm() {
   const [p, setP] = useState(project)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [nothing, setNothing] = useState(false)
   const base = `/projects/${project.slug}`
   const text = (k: 'name' | 'key' | 'repo' | 'purpose' | 'guide') => ({
     value: p[k],
@@ -62,17 +64,19 @@ function ProjectForm() {
   const sync = async () => {
     setBusy(true)
     const got = await run(() =>
-      ask<{ features: number; changes: number; shipped: number; docs: number; notes: string[] }>(
+      ask<{ features: number; changes: number; shipped: number; docs: number; notes: string[]; empty?: boolean }>(
         'POST',
         base + '/sync',
       ),
     )
-    if (got)
+    setNothing(!!got?.empty)
+    if (got && !got.empty)
       await run(
         async () => {},
         t('Read: {features} features new or altered, {changes} new changes, {shipped} shipped, {docs} pages.', {
           ...got,
           notes: '',
+          empty: '',
         }),
       )
     setBusy(false)
@@ -136,6 +140,7 @@ function ProjectForm() {
           {t('Delete “{name}”', { name: project.name })}
         </Button>
       </Section>
+      {nothing && <NothingRead onClose={() => setNothing(false)} again={() => void sync()} />}
       {deleting && (
         <Confirm
           title={t('Delete “{name}”?', { name: project.name })}
