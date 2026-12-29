@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Change, type Flow, type FullChange, type Project, type Status, type Trace } from './api'
 import { ChangeLine, HomeLine } from './Line'
@@ -66,7 +66,7 @@ test('Home counts what stands at each place, and apart what was left', async () 
   expect(screen.getByText('1 for later')).toBeTruthy()
 })
 
-test('a change says who asked, who said yes and how many tasks are done', async () => {
+test('a change says on one row how far it is, and on pointing who and when', async () => {
   const c = change({ stage: 'building', done: 3, tasks: 5, by: 'Claude (Ada)' }) as FullChange
   const event = { byKind: 'human', ref: 'FAC-1', title: '', note: '' }
   trace = {
@@ -82,11 +82,11 @@ test('a change says who asked, who said yes and how many tasks are done', async 
     ],
   } as unknown as Trace
   show(<ChangeLine c={c} />)
-  await screen.findByText('@jo')
+  await waitFor(() => expect(screen.getAllByRole('listitem')[0].dataset.tip).toContain('Came in, @jo, '))
   const places = screen.getAllByRole('listitem')
-  expect(places[0].textContent).toContain('Came in@jo')
-  expect(places[1].textContent).toContain('AcceptedAda')
-  expect(places[2].textContent).toBe('Being built3 of 5 tasks')
-  expect(places[2].querySelector('[aria-current=step]')).toBeTruthy()
-  expect(places[3].textContent).toBe('In review')
+  expect(places.map((p) => p.textContent)).toEqual(['Came in', 'Accepted', 'Being built3/5', 'In review', 'Released'])
+  expect(places[1].dataset.tip).toContain('Accepted, Ada, ')
+  expect(places[2].dataset.tip).toContain('Being built, Claude, ')
+  expect(places[2].getAttribute('aria-current')).toBe('step')
+  expect(places[3].dataset.tip).toBe('In review')
 })

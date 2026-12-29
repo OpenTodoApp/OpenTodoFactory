@@ -92,6 +92,14 @@ export function Sign({ of: w }: { of: Work }) {
   )
 }
 
+/** That an agent takes it in its turn, and which. */
+const Spot = ({ n }: { n: number }) => (
+  <span data-tip={t('Waits for an agent')}>
+    <Icon name="bot" size="xs" className="me-1 inline align-[-1px] text-info" />
+    {place(n)}
+  </span>
+)
+
 /** Where a change stands, in a few words. */
 export function Standing({ of: c }: { of: Change }) {
   const { project } = useHere()
@@ -104,7 +112,7 @@ export function Standing({ of: c }: { of: Change }) {
     )
   const n = need(c, project)
   const line = find(c.ref)
-  if (line && c.waiting) return t('waits for an agent, {place}', { place: place(line.place) })
+  if (line && c.waiting) return <Spot n={line.place} />
   if (n === 'try')
     return (
       <span className="text-warning">
@@ -114,7 +122,7 @@ export function Standing({ of: c }: { of: Change }) {
       </span>
     )
   if (line && project.starts && !line.waits.length && ['start', 'agents', 'unclear'].includes(n))
-    return t('queued for an agent, {place}', { place: place(line.place) })
+    return <Spot n={line.place} />
   if (n === 'merge') return t('built, the agents merge it')
   if (c.left) return t('begun, and nobody is on it')
   if (c.waits.length && c.stage !== 'shipped') return t('waits for {refs}', { refs: c.waits.join(', ') })
@@ -345,7 +353,7 @@ export function InputRow({
               <Label>{x}</Label>
             </Link>
           ))}
-          {line && !queued && <Label hue="blue">{t('Queued, {place}', { place: place(line.place) })}</Label>}
+          {line && !queued && <Label hue="blue">{place(line.place)}</Label>}
           {!closed && !line && i.notes.at(-1)?.byKind === 'agent' && <Label hue="orange">{t('Answered')}</Label>}
           {i.held && <Label hue="orange">{t('Held')}</Label>}
           {children}

@@ -2,8 +2,8 @@
 // on a change with how far it got, and in small in the list of what happened.
 import type { ReactNode } from 'react'
 import { useData, type Change, type Flow, type FullChange, type Stage, type Trace } from './api'
-import { many, t } from './i18n'
-import { Ago, STAGE, useHere } from './parts'
+import { ago, many, t } from './i18n'
+import { STAGE, useHere, useMinute } from './parts'
 import { plain } from './plain'
 import { Link } from './router'
 import type { Hue } from './ui/Chip'
@@ -131,6 +131,7 @@ const short = (name: string) => name.replace(/ \([^)]*\)$/, '')
 
 /** A change: how far it got, who took it through each place and when. */
 export function ChangeLine({ c }: { c: FullChange }) {
+  useMinute()
   const { project } = useHere()
   const { data } = useData<Trace>(`/projects/${project.slug}/trace/${encodeURIComponent(c.ref)}`)
   if (c.stage === 'dropped') return null
@@ -149,51 +150,48 @@ export function ChangeLine({ c }: { c: FullChange }) {
     last((v) => v === 'shipped') ?? (c.shipped ? { by: '', at: c.shipped } : undefined),
   ]
   return (
-    <ol aria-label={t('How far it is')} className="panel mt-4 mb-4 grid grid-cols-5 px-5 pt-4 pb-3.5 max-sm:px-4">
-      {PLACES.map((p, n) => {
-        const been = n <= now
-        const here = n === now
-        const tasks = here && c.stage === 'building' && c.tasks > 0
-        const by = been ? took[n] : undefined
-        return (
-          <Station
-            key={p.name}
-            n={n}
-            full={n < now ? 1 : here ? part(c) : 0}
-            look={
-              here
-                ? 'bg-hue-solid text-white dark:text-canvas'
-                : been
-                  ? 'bg-hue-soft text-hue-solid'
-                  : 'border border-dashed border-strong text-faint'
-            }
-          >
-            <div
+    <div className="@container mt-4 mb-3">
+      <ol aria-label={t('How far it is')} className="flex items-center gap-2 text-meta">
+        {PLACES.map((p, n) => {
+          const here = n === now
+          const by = n <= now ? took[n] : undefined
+          const tip = [t(p.name), by && short(by.by), by && ago(by.at)].filter(Boolean).join(', ')
+          return (
+            <li
+              key={p.name}
+              data-hue={p.hue}
+              data-tip={tip}
               aria-current={here ? 'step' : undefined}
-              className={`mt-2 ${here ? 'max-sm:whitespace-nowrap' : 'max-sm:sr-only'} ${here && n > 2 ? 'max-sm:-ms-24 max-sm:me-1 max-sm:text-end' : ''}`}
+              className={`flex items-center gap-2 whitespace-nowrap ${n < PLACES.length - 1 ? 'flex-1' : ''}`}
             >
-              <p
-                className={`text-body ${here ? 'font-semibold text-strong' : been ? 'font-medium text-default' : 'text-muted'}`}
-              >
-                {t(here && c.left ? 'Unfinished' : p.name)}
-              </p>
-              {tasks ? (
-                <p className="text-meta text-muted">{t('{done} of {all} tasks', { done: c.done, all: c.tasks })}</p>
-              ) : here && c.stage === 'release' ? (
-                <p className="text-meta text-muted">{t('Ready to go out')}</p>
-              ) : (
-                by && (
-                  <p className="text-meta text-muted">
-                    {by.by && <span className="block truncate">{short(by.by)}</span>}
-                    <Ago at={by.at} />
-                  </p>
-                )
+              <span className={`flex items-center gap-1.5 ${n <= now ? 'text-hue-solid' : 'text-faint'}`}>
+                <Icon name={p.icon} size="sm" />
+                <span
+                  className={
+                    here ? 'font-semibold text-strong' : `@max-lg:sr-only ${n < now ? 'text-default' : 'text-muted'}`
+                  }
+                >
+                  {t(here && c.left ? 'Unfinished' : here && c.stage === 'release' ? 'Ready to go out' : p.name)}
+                  {here && c.stage === 'building' && c.tasks > 0 && (
+                    <span className="ms-1.5 font-normal text-muted tabular-nums">
+                      {c.done}/{c.tasks}
+                    </span>
+                  )}
+                </span>
+              </span>
+              {n < PLACES.length - 1 && (
+                <span aria-hidden="true" className="h-0.5 min-w-2 flex-1 overflow-hidden rounded-full bg-stat-track">
+                  <span
+                    className="block h-full rounded-full bg-hue-solid"
+                    style={{ width: `${(n < now ? 1 : here ? part(c) : 0) * 100}%` }}
+                  />
+                </span>
               )}
-            </div>
-          </Station>
-        )
-      })}
-    </ol>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
