@@ -1026,6 +1026,7 @@ export const it: Record<string, string> = {
   'Nothing waits for you': 'Niente ti aspetta',
   'Open the first': 'Apri la prima',
   'Look at it': 'Guardala',
+  'Later, show me the next': 'Più tardi, mostrami la prossima',
   'Next: {title}': 'Prossima: {title}',
   'To Home': 'Alla Home',
   'one more waits for you|{n} more wait for you': 'un’altra ti aspetta|altre {n} ti aspettano',

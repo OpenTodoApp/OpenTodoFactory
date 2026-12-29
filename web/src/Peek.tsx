@@ -24,7 +24,15 @@ export function Peeking({ here, children }: { here: string; children: ReactNode 
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
     const link = (e.target as Element).closest('a')
     const [, slug, kind, ref, more] = link?.getAttribute('href')?.split(/[/?]/) ?? []
-    if (!link || link.dataset.whole || slug !== project.slug || (kind !== 'changes' && kind !== 'inbox')) return
+    // The bar goes where it says: what it leads to is answered there. Its clicks come up here through React.
+    if (
+      !link ||
+      link.dataset.whole ||
+      link.closest('[data-bar]') ||
+      slug !== project.slug ||
+      (kind !== 'changes' && kind !== 'inbox')
+    )
+      return
     if (!ref || more || ref === here) return
     e.preventDefault()
     e.stopPropagation()
