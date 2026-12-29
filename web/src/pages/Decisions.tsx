@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ask, useData, type Decision } from '../api'
+import { Bar, Stands } from '../Bar'
 import { Decided } from '../Decide'
-import { t } from '../i18n'
+import { many, t } from '../i18n'
 import { Dialog, Empty, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
 import { Question } from '../Question'
 import { Button } from '../ui/Button'
@@ -33,6 +34,7 @@ export default function DecisionsPage({ open }: { open?: string }) {
       </Page>
     )
   }
+  const waiting = data.filter((d) => d.state === 'open' || d.state === 'heard').length
   const words = filter.toLowerCase()
   const shown = data.filter(
     (d) => !words || [d.question, d.answer, d.decidedBy, ...d.refs].join(' ').toLowerCase().includes(words),
@@ -40,23 +42,15 @@ export default function DecisionsPage({ open }: { open?: string }) {
   return (
     <Page
       title={t('Features')}
-      actions={
-        <>
-          <input
-            type="search"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('Filter')}
-            aria-label={t('Filter')}
-            className="ui-input w-48"
-          />
-          {edit && (
-            <Button variant="primary" onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              {t('Record a decision')}
-            </Button>
-          )}
-        </>
+      tools={
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={t('Filter')}
+          aria-label={t('Filter')}
+          className="ui-input w-48 max-sm:w-full"
+        />
       }
     >
       <ProductTabs at="decisions" />
@@ -68,6 +62,20 @@ export default function DecisionsPage({ open }: { open?: string }) {
         <Empty icon="check" title={filter ? t('Nothing fits the filter') : t('No decision yet')}>
           {!filter && t('What you choose here is kept, and agents write down what you choose elsewhere.')}
         </Empty>
+      )}
+      {edit && (
+        <Bar
+          state={
+            <Stands icon="circle-help" hue={waiting ? 'orange' : 'slate'}>
+              {waiting ? many('One waits for your answer|{n} wait for your answer', waiting) : t('None waits for you')}
+            </Stands>
+          }
+        >
+          <Button size="lg" variant="primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" />
+            {t('Record a decision')}
+          </Button>
+        </Bar>
       )}
       {adding && <Add base={base} onClose={() => setAdding(false)} />}
     </Page>

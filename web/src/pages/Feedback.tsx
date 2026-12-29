@@ -1,6 +1,7 @@
 // What users say, put together by what they mean, with something to do about it.
 import { useState } from 'react'
 import { useData, type Decision, type Input } from '../api'
+import { Bar, Stands } from '../Bar'
 import { TurnCard, useMake } from '../Decide'
 import { InputList } from '../Hand'
 import { HandOff } from '../HandOff'
@@ -43,17 +44,7 @@ export default function FeedbackPage() {
       </li>
     ))
   return (
-    <Page
-      title={t('Feedback')}
-      actions={
-        edit && (
-          <Button variant="primary" onClick={() => go(`/${project.slug}/new?kind=feedback`)}>
-            <Icon name="plus" />
-            {t('Add feedback')}
-          </Button>
-        )
-      }
-    >
+    <Page title={t('Feedback')}>
       <Tabs
         at={done ? 'done' : ''}
         tabs={[
@@ -98,6 +89,23 @@ export default function FeedbackPage() {
             <InputList title={t('Automatic alerts')} inputs={alerts} hand={edit ? setHanding : undefined} />
           )}
         </div>
+      )}
+      {edit && (
+        <Bar
+          state={
+            !done &&
+            fresh.length > 0 && (
+              <Stands icon="message-square" hue="blue">
+                {t('{n} to hear', { n: fresh.length })}
+              </Stands>
+            )
+          }
+        >
+          <Button size="lg" variant="primary" onClick={() => go(`/${project.slug}/new?kind=feedback`)}>
+            <Icon name="plus" />
+            {t('Add feedback')}
+          </Button>
+        </Bar>
       )}
       {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>

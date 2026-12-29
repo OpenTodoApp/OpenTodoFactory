@@ -7,7 +7,7 @@ import { DropPictures } from '../Drop'
 import { useFacts, type About } from '../Facts'
 import { InputList, useInLine, useTell } from '../Hand'
 import { HandOff } from '../HandOff'
-import { t } from '../i18n'
+import { many, t } from '../i18n'
 import { Box, isPull, Label, OnlyTag, Row, Sheet, Title } from '../List'
 import { InputLine } from '../Line'
 import { Markdown } from '../md'
@@ -46,19 +46,7 @@ export default function InboxPage({ open }: { open?: string }) {
     .toSorted((a, b) => b.created - a.created)
   const asks = new Set(decisions?.flatMap((d) => d.refs))
   return (
-    <Page
-      title={t('Ideas')}
-      actions={
-        edit && (
-          <>
-            <Button variant="primary" onClick={() => go(`/${project.slug}/new`)}>
-              <Icon name="plus" />
-              {t('New idea')}
-            </Button>
-          </>
-        )
-      }
-    >
+    <Page title={t('Ideas')}>
       <IdeasTabs at={state} />
       {tag && <OnlyTag tag={tag} href={`/${project.slug}/inbox`} />}
       <JobPanel job={job} />
@@ -84,6 +72,23 @@ export default function InboxPage({ open }: { open?: string }) {
           hand={edit && state === 'new' ? setHanding : undefined}
           label={(i) => asks.has(i.ref) && <Label hue="orange">{t('Waits for you')}</Label>}
         />
+      )}
+      {edit && (
+        <Bar
+          state={
+            state === 'new' &&
+            !!ideas?.length && (
+              <Stands icon="lightbulb" hue="yellow">
+                {many('One idea to shape|{n} ideas to shape', ideas.length)}
+              </Stands>
+            )
+          }
+        >
+          <Button size="lg" variant="primary" onClick={() => go(`/${project.slug}/new`)}>
+            <Icon name="plus" />
+            {t('New idea')}
+          </Button>
+        </Bar>
       )}
       {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>
@@ -266,7 +271,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       {name}
     </Link>
   )
-  const { state, acts }: { state: ReactNode; acts?: ReactNode } = i.held
+  const { state, acts, undo }: { state: ReactNode; acts?: ReactNode; undo?: ReactNode } = i.held
     ? {
         state: (
           <Stands icon="inbox" hue="yellow">
@@ -397,6 +402,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       </div>
       <Chat chat={chat} />
       <Bar
+        here={i.ref}
+        undo={undo}
         state={state}
         chat={chat}
         menu={[

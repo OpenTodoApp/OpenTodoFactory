@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Input, type Project, type Status } from '../api'
+import { Frame } from '../Bar'
 import { HereContext, Messages } from '../parts'
 import FeedbackPage from './Feedback'
 import InboxPage from './Inbox'
@@ -140,4 +141,15 @@ test('an entry says which others link to it', async () => {
   show(<InboxPage open="FAC-10" />)
   await screen.findByText('Linked from')
   expect(screen.getByRole('link', { name: /The decision page/ }).getAttribute('href')).toBe('/factory/inbox/FAC-6')
+})
+
+test('the buttons to add and to leave are in the bar, not under the text', () => {
+  show(
+    <Frame>
+      <NewInputPage />
+    </Frame>,
+  )
+  const bar = screen.getByRole('region', { name: 'What to do now' })
+  for (const name of ['Add idea', 'Cancel']) expect(bar.contains(screen.getByRole('button', { name }))).toBe(true)
+  expect(document.querySelector('[data-scroll]')!.contains(bar)).toBe(false)
 })

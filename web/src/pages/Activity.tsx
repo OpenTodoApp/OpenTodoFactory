@@ -125,7 +125,7 @@ export default function ActivityPage() {
   return (
     <Page
       title={t('Activity')}
-      actions={
+      tools={
         <SegmentedControl
           label={t('What to show')}
           value={every ? 'every' : 'once'}

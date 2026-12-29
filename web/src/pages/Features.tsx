@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ask, useData, type Feature } from '../api'
+import { Bar, Stands } from '../Bar'
 import { many, t } from '../i18n'
 import { Box, Label } from '../List'
 import { inline } from '../md'
@@ -58,31 +59,15 @@ export default function FeaturesPage() {
     <Page
       title={area === null ? t('Features') : name(area)}
       crumbs={area === null ? undefined : [{ name: t('Features'), href: base }]}
-      actions={
-        <>
-          <input
-            type="search"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-            placeholder={t('Find a feature')}
-            aria-label={t('Find a feature')}
-            className="ui-input w-52"
-          />
-          {edit && (
-            <Button onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              {t('New feature')}
-            </Button>
-          )}
-          {edit && area && (
-            <Menu
-              label={t('More')}
-              items={[{ name: t('Rename the area'), icon: 'pencil', do: () => setRenaming(area) }]}
-            >
-              <Icon name="ellipsis" />
-            </Menu>
-          )}
-        </>
+      tools={
+        <input
+          type="search"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+          placeholder={t('Find a feature')}
+          aria-label={t('Find a feature')}
+          className="ui-input w-52 max-sm:w-full"
+        />
       }
     >
       {area === null && <ProductTabs at="features" />}
@@ -178,6 +163,23 @@ export default function FeaturesPage() {
             </li>
           ))}
         </Box>
+      )}
+      {edit && (
+        <Bar
+          state={
+            !!shown?.length && (
+              <Stands icon="layers" hue="green">
+                {many('One feature|{n} features', shown.length)}
+              </Stands>
+            )
+          }
+          menu={[!!area && { name: t('Rename the area'), icon: 'pencil', do: () => setRenaming(area) }]}
+        >
+          <Button size="lg" variant="primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" />
+            {t('New feature')}
+          </Button>
+        </Bar>
       )}
       {adding && <NewFeature areas={all} at={area ?? ''} onClose={() => setAdding(false)} />}
       {renaming !== undefined && (

@@ -9,8 +9,11 @@ project can turn on.
 
 - The panel has its menu at the side, everything in it is a list, and `/` searches. What a sign means shows when one points
   at it.
-- Home says what needs an answer, then shows the line: five places from what came in today to what was released today, with
-  how much stands at each and the newest of it. Under it are what is being built and what comes next.
+- Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
+  them is the line: five places from what came in today to what was released today, with how much stands at each and the
+  newest of it. The bar at the bottom says how much waits for you and opens the first.
+- Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
+  N. It never opens by itself, so you can still see your answer or take it back.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,
   feedback and change once, with how far it is; the record of every step is one press away.
 - Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how
@@ -29,11 +32,16 @@ project can turn on.
 - When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
   page on its way shows its outline.
 - The page of a decision is wider on a computer, so the pictures of its answers are larger; lines of text stay short.
+  Pick an answer and take it in the bar; the recommended one is picked already.
+- Every other page has its buttons in the same bar: features, decisions, documents, agents and the lists, and where you write
+  an idea, edit a change or set up a project, so Save stays in sight however long the text is.
 - An agent that asks about several entries gets those that are there, and reads which numbers are none and what they are
   instead. What begins or moves work still does all or nothing, and names every wrong number.
 - After each report an agent reads how many tasks are done and which are open, and what does not fit: a note that says
   finished while a task is open, work that is all done and goes nowhere, a pull request whose task is not ticked. What still
   does not fit is a small sign on the change.
+- What was begun and nobody works on is in sight wherever what is being built is: counted on Home, in the menu, in the list
+  and on the board, always last and marked “nobody is on it”. Agents who ask how things stand read it too.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its

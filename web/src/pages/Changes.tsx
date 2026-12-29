@@ -2,7 +2,8 @@
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { ask, useData, type Change, type Counts, type Input, type Priority, type Ready, type Stage } from '../api'
 import { HandOff } from '../HandOff'
-import { t } from '../i18n'
+import { Bar, Stands } from '../Bar'
+import { many, t } from '../i18n'
 import { held as onHold } from '../need'
 import { Label, Row, StageIcon, Standing, Tally, useAreas } from '../List'
 import {
@@ -173,12 +174,6 @@ export default function ChangesPage() {
               { id: 'board', label: t('Board') },
             ]}
           />
-          {edit && (
-            <Button variant="primary" onClick={() => go(`/${project.slug}/edit/new`)}>
-              <Icon name="plus" />
-              <span className="max-sm:sr-only">{t('New change')}</span>
-            </Button>
-          )}
         </div>
       </div>
       {waiting ? (
@@ -187,7 +182,7 @@ export default function ChangesPage() {
         <Board all={open.data!.filter(fits)} out={(shipped ?? []).filter(fits)} move={move} />
       ) : (
         <div className="panel">
-          <div className={`panel-head rounded-t-card ${picked.length ? 'sticky top-0 z-sticky' : ''}`}>
+          <div className="panel-head rounded-t-card">
             {edit && !past && (
               <input
                 type="checkbox"
@@ -197,49 +192,17 @@ export default function ChangesPage() {
                 onChange={(e) => setPicked(e.target.checked ? rows.map((c) => c.ref) : [])}
               />
             )}
-            {picked.length ? (
-              <>
-                <span className="me-auto font-semibold text-strong">{t('{n} chosen', { n: picked.length })}</span>
-                <Button size="sm" onClick={() => setHanding(picked)}>
-                  <Icon name="bot" />
-                  {t('Hand to an agent')}
-                </Button>
-                <Menu
-                  label={t('Move to')}
-                  className="ui-btn ui-btn--secondary ui-btn--sm"
-                  items={targets.map((s) => ({
-                    name: t(STAGE[s].name),
-                    icon: STAGE[s].icon,
-                    do: () => void move(picked, s),
-                  }))}
-                >
-                  {t('Move to')}
-                  <Icon name="chevron-down" size="xs" />
-                </Menu>
-                <Menu
-                  label={t('Priority')}
-                  className="ui-btn ui-btn--secondary ui-btn--sm"
-                  items={PRIORITIES.map((p) => ({ name: t(PRIORITY[p].name), do: () => void rank(picked, p) }))}
-                >
-                  {t('Priority')}
-                  <Icon name="chevron-down" size="xs" />
-                </Menu>
-              </>
-            ) : (
-              <>
-                <nav
-                  aria-label={t('Which changes')}
-                  className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
-                >
-                  {show('', t('Open'), open.data!.length)}
-                  {(waits > 0 || set === 'waiting') && show('waiting', t('Built, waiting'), waits)}
-                  {show('left', t('Unfinished'), open.data!.filter((c) => c.left).length)}
-                  {show('shipped', t('Released'), counts?.counts.stages.shipped)}
-                  {show('dropped', t('Dropped'), dropped?.length)}
-                </nav>
-                <div className="ms-auto flex items-center gap-4">{filters}</div>
-              </>
-            )}
+            <nav
+              aria-label={t('Which changes')}
+              className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
+            >
+              {show('', t('Open'), open.data!.length)}
+              {(waits > 0 || set === 'waiting') && show('waiting', t('Built, waiting'), waits)}
+              {show('left', t('Unfinished'), open.data!.filter((c) => c.left).length)}
+              {show('shipped', t('Released'), counts?.counts.stages.shipped)}
+              {show('dropped', t('Dropped'), dropped?.length)}
+            </nav>
+            <div className="ms-auto flex items-center gap-4">{filters}</div>
           </div>
           {set === 'left' && rows.length > 0 && (
             <p className="border-b border-soft px-4 py-2 text-body text-muted">
@@ -302,6 +265,53 @@ export default function ChangesPage() {
             </button>
           )}
         </div>
+      )}
+      {edit && !waiting && (
+        <Bar
+          state={
+            picked.length ? (
+              <Stands icon="list-checks" hue="blue">
+                {t('{n} chosen', { n: picked.length })}
+              </Stands>
+            ) : (
+              <Stands icon="git-pull-request" hue="green">
+                {many('One open change|{n} open changes', open.data!.length)}
+              </Stands>
+            )
+          }
+        >
+          {picked.length ? (
+            <>
+              <Menu
+                label={t('Priority')}
+                className="ui-btn ui-btn--secondary ui-btn--lg"
+                items={PRIORITIES.map((p) => ({ name: t(PRIORITY[p].name), do: () => void rank(picked, p) }))}
+              >
+                {t('Priority')}
+              </Menu>
+              <Menu
+                label={t('Move to')}
+                className="ui-btn ui-btn--secondary ui-btn--lg"
+                items={targets.map((s) => ({
+                  name: t(STAGE[s].name),
+                  icon: STAGE[s].icon,
+                  do: () => void move(picked, s),
+                }))}
+              >
+                {t('Move to')}
+              </Menu>
+              <Button size="lg" variant="primary" onClick={() => setHanding(picked)}>
+                <Icon name="bot" />
+                {t('Hand to an agent')}
+              </Button>
+            </>
+          ) : (
+            <Button size="lg" variant="primary" onClick={() => go(`/${project.slug}/edit/new`)}>
+              <Icon name="plus" />
+              {t('New change')}
+            </Button>
+          )}
+        </Bar>
       )}
       {handing && (
         <HandOff

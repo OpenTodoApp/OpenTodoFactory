@@ -1,6 +1,7 @@
 // The agents: who is on what since when and how far, and in a line each what waits.
 import { useState, type ReactNode } from 'react'
 import { ask, useData, type Change, type Decision, type Flow, type Ready, type Run } from '../api'
+import { Bar, Stands } from '../Bar'
 import { useMake } from '../Decide'
 import { HandOff } from '../HandOff'
 import { many, t } from '../i18n'
@@ -82,24 +83,10 @@ export default function AgentsPage() {
         )}
       </details>
     )
+  const atWork = open.filter((c) => c.work && !c.work.hold).length
   const release = open.filter((c) => c.stage === 'release')
   return (
-    <Page
-      title={t('Agents')}
-      actions={
-        <>
-          <Link href={`/${project.slug}/settings/connect`} className="ui-btn ui-btn--secondary ui-btn--md">
-            {t('Connect an agent')}
-          </Link>
-          {edit && together.length > 0 && (
-            <Button variant="primary" onClick={() => setHanding(together.map((c) => c.ref))}>
-              <Icon name="play" />
-              {t('Give out the next work')}
-            </Button>
-          )}
-        </>
-      }
-    >
+    <Page title={t('Agents')}>
       <div className="grid grid-cols-1 gap-4">
         {asked.map((d) => (
           <Link
@@ -161,6 +148,25 @@ export default function AgentsPage() {
           )}
         </div>
       </div>
+      <Bar
+        state={
+          <Stands icon="bot" hue={atWork ? 'violet' : 'slate'}>
+            {atWork
+              ? many('One change is being worked on|{n} changes are being worked on', atWork)
+              : t('Nobody is at work')}
+          </Stands>
+        }
+      >
+        <Link href={`/${project.slug}/settings/connect`} className="ui-btn ui-btn--secondary ui-btn--lg">
+          {t('Connect an agent')}
+        </Link>
+        {edit && together.length > 0 && (
+          <Button size="lg" variant="primary" onClick={() => setHanding(together.map((c) => c.ref))}>
+            <Icon name="play" />
+            {t('Give out the next work')}
+          </Button>
+        )}
+      </Bar>
       {handing && <HandOff refs={handing} onClose={() => setHanding(undefined)} />}
     </Page>
   )

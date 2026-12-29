@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ask, useData, type Doc, type Feature } from '../api'
-import { t } from '../i18n'
+import { Bar, Stands } from '../Bar'
+import { many, t } from '../i18n'
 import { Markdown } from '../md'
-import { Ago, Confirm, copy, Dialog, Empty, Fold, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
+import { Ago, Confirm, copy, Dialog, Empty, Fold, Page, run, TextArea, useHere, Waiting } from '../parts'
 import { go, Link } from '../router'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -26,43 +27,6 @@ export default function DocsPage({ slug }: { slug?: string }) {
     <Page
       title={d?.title ?? t('Docs')}
       crumbs={slug ? [{ name: t('Docs'), href: `/${project.slug}/docs` }] : undefined}
-      actions={
-        <>
-          <Menu
-            label={t('Export')}
-            className="ui-btn ui-btn--secondary ui-btn--md"
-            items={[
-              { name: t('The documentation'), icon: 'book-open', do: () => exported('docs') },
-              { name: t('OpenSpec folders'), icon: 'folder', do: () => exported('openspec') },
-              { name: t('Everything, as Markdown'), icon: 'download', do: () => exported('all') },
-            ]}
-          >
-            <Icon name="download" />
-            {t('Export')}
-          </Menu>
-          {edit && d && <Button onClick={() => setEditing(d)}>{t('Edit')}</Button>}
-          {edit && !slug && (
-            <Button
-              variant="primary"
-              onClick={() => setEditing({ slug: '', title: '', section: '', body: '', features: [], updated: 0 })}
-            >
-              <Icon name="plus" />
-              {t('New page')}
-            </Button>
-          )}
-          {d && (
-            <Menu
-              label={t('More')}
-              items={[
-                { name: t('Copy as Markdown'), icon: 'copy', do: () => void copy(`# ${d.title}\n\n${d.body}`) },
-                edit && { name: t('Delete'), icon: 'trash-2', danger: true, do: () => setDeleting(true) },
-              ]}
-            >
-              <Icon name="ellipsis" />
-            </Menu>
-          )}
-        </>
-      }
     >
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <nav
@@ -106,8 +70,7 @@ export default function DocsPage({ slug }: { slug?: string }) {
         {slug ? (
           d ? (
             <article className="max-w-3xl min-w-0 text-prose">
-              <p className="mb-4 flex flex-wrap gap-x-3 text-meta text-muted">
-                {t('Updated')} <Ago at={d.updated} />
+              <p className="mb-4 flex flex-wrap gap-x-3 text-meta text-muted empty:hidden">
                 {d.origin && <span className="font-mono text-hint">{d.origin}</span>}
                 {d.features.map((f) => (
                   <Link key={f} href={`/${project.slug}/features/${f}`} className="text-accent hover:underline">
@@ -156,6 +119,46 @@ export default function DocsPage({ slug }: { slug?: string }) {
           </div>
         )}
       </div>
+      <Bar
+        state={
+          d ? (
+            <Stands icon="book-open" hue="blue">
+              {t('Updated')} <Ago at={d.updated} />
+            </Stands>
+          ) : (
+            !!data?.length &&
+            !slug && (
+              <Stands icon="book-open" hue="blue">
+                {many('One page|{n} pages', data.length)}
+              </Stands>
+            )
+          )
+        }
+        menu={[
+          !!d && { name: t('Copy as Markdown'), icon: 'copy', do: () => void copy(`# ${d.title}\n\n${d.body}`) },
+          { name: t('Export the documentation'), icon: 'book-open', do: () => exported('docs') },
+          { name: t('Export as OpenSpec folders'), icon: 'folder', do: () => exported('openspec') },
+          { name: t('Export everything, as Markdown'), icon: 'download', do: () => exported('all') },
+          edit && !!d && { name: t('Delete'), icon: 'trash-2', danger: true, do: () => setDeleting(true) },
+        ]}
+      >
+        {edit && d && (
+          <Button size="lg" variant="primary" onClick={() => setEditing(d)}>
+            <Icon name="notebook-pen" />
+            {t('Edit')}
+          </Button>
+        )}
+        {edit && !slug && (
+          <Button
+            size="lg"
+            variant="primary"
+            onClick={() => setEditing({ slug: '', title: '', section: '', body: '', features: [], updated: 0 })}
+          >
+            <Icon name="plus" />
+            {t('New page')}
+          </Button>
+        )}
+      </Bar>
       {editing && <EditDoc doc={editing} onClose={() => setEditing(undefined)} />}
       {deleting && d && (
         <Confirm

@@ -1,14 +1,15 @@
 // The page of one question: what is asked, what the answers would change, and the answers, one under the other.
 import { useState, type ReactNode } from 'react'
 import { useData, type Decision, type Feature, type FeatureDelta, type FullChange, type Input } from './api'
+import { Bar, Stands } from './Bar'
 import { Marked, parse, sentences } from './Behaviour'
-import { useMake, type Turn, pictured } from './Decide'
+import { useMake, pictured } from './Decide'
 import { Enlarge, type Picture } from './Large'
 import { t } from './i18n'
 import { Label, State } from './List'
 import { inline } from './md'
 import { pieces } from './outline'
-import { Ago, OP, TextArea, useHere, Who } from './parts'
+import { Ago, OP, useHere, Who } from './parts'
 import { Peeking } from './Peek'
 import { plain } from './plain'
 import { Link } from './router'
@@ -27,6 +28,9 @@ export function Question({ of: d }: { of: Decision }) {
   const { project, edit } = useHere()
   const turn = useMake().decision(d)
   const [busy, setBusy] = useState(false)
+  // The recommended one is picked already: to agree is one press.
+  const [picked, setPicked] = useState(() => turn.choices.findIndex((c) => c.best))
+  const [own, setOwn] = useState(false)
   const waits = d.state === 'open' || d.state === 'heard'
   const answer = async (what: () => Promise<unknown>) => {
     setBusy(true)
@@ -103,25 +107,64 @@ export function Question({ of: d }: { of: Decision }) {
                     }
                   : undefined
               }
-              button={
-                waits && edit ? (
-                  <Button
-                    variant={(o as Turn['choices'][0]).best ? 'primary' : 'secondary'}
-                    disabled={busy}
-                    aria-label={t('Choose “{answer}”', { answer: o.label })}
-                    onClick={() => answer((o as Turn['choices'][0]).do)}
-                  >
-                    {t('Choose this')}
-                  </Button>
-                ) : undefined
-              }
+              pick={waits && edit ? { on: picked === n, set: () => setPicked(n) } : undefined}
             >
               {chosen === n && d.answer !== o.label ? d.answer.slice(o.label.length + 2) : o.effect}
             </Answer>
           ))}
-          {waits && edit && turn.words && <Own busy={busy} send={(text) => answer(() => turn.words!.do(text))} />}
         </div>
       </article>
+      <Bar
+        here={d.ref}
+        state={
+          waits ? (
+            <Stands icon="circle-help" hue="orange">
+              {t('Waits for your answer')}
+            </Stands>
+          ) : d.state === 'decided' ? (
+            <Stands icon="circle-check" hue="green">
+              {t('Decided')}
+            </Stands>
+          ) : (
+            <Stands icon="circle-slash" hue="slate">
+              {t('Taken back')}
+            </Stands>
+          )
+        }
+        field={
+          own ? { label: t('Answer in your own words'), send: turn.words!.do, close: () => setOwn(false) } : undefined
+        }
+      >
+        {waits && edit && (
+          <>
+            {turn.words && (
+              <Button
+                size="lg"
+                variant={turn.choices.length ? 'secondary' : 'primary'}
+                className="shrink-0"
+                onClick={() => setOwn(true)}
+              >
+                {turn.choices.length ? t('Something else') : t('Answer')}
+              </Button>
+            )}
+            {turn.choices.length > 0 && (
+              <Button
+                size="lg"
+                variant="primary"
+                className="min-w-0"
+                disabled={busy || !turn.choices[picked]}
+                onClick={() => void answer(turn.choices[picked].do)}
+              >
+                <span className="max-w-96 truncate">
+                  {turn.choices[picked]
+                    ? t('Choose “{answer}”', { answer: turn.choices[picked].label })
+                    : t('Choose an answer')}
+                </span>
+              </Button>
+            )}
+          </>
+        )}
+      </Bar>
     </Peeking>
   )
 }
@@ -134,7 +177,7 @@ function Answer({
   images = [],
   why,
   mark,
-  button,
+  pick,
 }: {
   label: string
   children?: ReactNode
@@ -143,19 +186,31 @@ function Answer({
   images?: Picture[]
   why?: { lead: string; said: string }
   mark?: ReactNode
-  button?: ReactNode
+  /** It can be picked, for the bar to take it. */
+  pick?: { on: boolean; set: () => void }
 }) {
   const { project } = useHere()
   const src = `/api/v1/projects/${project.slug}/images/${image}`
   return (
-    <section className={`${BOX} px-5 py-4 ${mark ? 'border-success' : 'border-default'}`}>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="min-w-0 flex-1 basis-72 wrap-anywhere">
-          <h3 className="text-title text-strong">{label}</h3>
-          {children && <p className="mt-1 max-w-[48rem] text-prose text-muted">{children}</p>}
-        </div>
-        {button}
-      </div>
+    <section className={`${BOX} px-5 py-4 ${mark ? 'border-success' : pick?.on ? 'border-accent' : 'border-default'}`}>
+      <label className={`flex items-start gap-3.5 ${pick ? 'cursor-pointer' : ''}`}>
+        {pick && (
+          <input
+            type="radio"
+            name="answer"
+            className="mt-1 size-4 shrink-0 accent-(--ot-accent)"
+            aria-label={label}
+            checked={pick.on}
+            onChange={pick.set}
+          />
+        )}
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <span role="heading" aria-level={3} className="block text-title text-strong">
+            {label}
+          </span>
+          {children && <span className="mt-1 block max-w-[48rem] text-prose text-muted">{children}</span>}
+        </span>
+      </label>
       {!!image && (
         <Enlarge all={images} at={images.findIndex((p) => p.id === image)} className="mt-4 block w-full">
           <img
@@ -194,31 +249,6 @@ function Chosen({ of: d }: { of: Decision }) {
         d.place && <span>{d.place}</span>
       )}
     </div>
-  )
-}
-
-function Own({ busy, send }: { busy: boolean; send: (text: string) => Promise<unknown> }) {
-  const [text, setText] = useState('')
-  return (
-    <form
-      className={`${BOX} grid gap-3 border-default px-5 py-4`}
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (text.trim()) void send(text)
-      }}
-    >
-      <TextArea
-        label={t('Or answer in your own words')}
-        rows={2}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <div>
-        <Button type="submit" disabled={busy || !text.trim()}>
-          {t('Send this answer')}
-        </Button>
-      </div>
-    </form>
   )
 }
 

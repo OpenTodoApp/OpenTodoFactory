@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Decision, type Project, type Status } from './api'
 import { HereContext } from './parts'
@@ -46,6 +46,7 @@ beforeEach(() => {
   calls.length = 0
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? 'GET'} ${url} ${init?.body ?? ''}`.trim())
+    if (init?.method === 'PUT') return new Response(null, { status: 204 })
     const body = url.endsWith('/changes/FAC-3')
       ? change
       : url.endsWith('/features')
@@ -75,18 +76,25 @@ test('what an answer accepts opens on the same page, with what is new marked', a
   expect(screen.getAllByText(/recommends this/)).toHaveLength(1)
 })
 
-test('one press answers, and so do one’s own words', async () => {
+test('the bar takes the answer that is picked, the recommended one to begin with', async () => {
   show(asked)
-  fireEvent.click(screen.getByRole('button', { name: 'Choose “Not quite”' }))
+  const bar = within(screen.getByRole('region', { name: 'What to do now' }))
+  expect(bar.getByRole('button', { name: 'Choose “Yes, keep it”' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('radio', { name: 'Not quite' }))
+  expect(calls.some((c) => c.startsWith('PUT'))).toBe(false)
+  fireEvent.click(bar.getByRole('button', { name: 'Choose “Not quite”' }))
   await vi.waitFor(() => expect(calls).toContain('PUT /api/v1/projects/factory/decisions/FAC-5 {"option":1,"text":""}'))
-  fireEvent.change(screen.getByLabelText('Or answer in your own words'), { target: { value: 'Half of it' } })
-  await vi.waitFor(() =>
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send this answer' }).disabled).toBe(false),
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Send this answer' }))
+})
+
+test('one’s own words are written in the bar', async () => {
+  show(asked)
+  fireEvent.click(screen.getByRole('button', { name: 'Something else' }))
+  fireEvent.change(screen.getByLabelText('Answer in your own words'), { target: { value: 'Half of it' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   await vi.waitFor(() =>
     expect(calls).toContain('PUT /api/v1/projects/factory/decisions/FAC-5 {"option":-1,"text":"Half of it"}'),
   )
+  await vi.waitFor(() => expect(screen.queryByLabelText('Answer in your own words')).toBeNull())
 })
 
 test('once answered, it says what was chosen and by whom, and asks nothing', () => {

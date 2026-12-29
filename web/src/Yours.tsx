@@ -1,6 +1,6 @@
 // What a change needs of the person: the bar with the buttons to answer, and on the page the steps of what to try.
 import { useState, type ReactNode } from 'react'
-import { ask, type Ask, type Change, type FullChange } from './api'
+import { ask, type Ask, type Change, type FullChange, type Work } from './api'
 import { Bar, Stands, type Field } from './Bar'
 import { useMake } from './Decide'
 import { useInLine } from './Hand'
@@ -21,11 +21,14 @@ const Clock = ({ since }: { since: number }) => (
   </span>
 )
 
+/** Whether nothing was heard of them for longer than agents are given. */
+export const isQuiet = (w: Work) => w.quiet || Date.now() / 1000 - w.beat > QUIET
+
 /** Who is at work, and for how long only while they give a sign. */
-function Working({ c }: { c: Change }) {
+export function Working({ c }: { c: Change }) {
   useMinute()
   const w = c.work!
-  const quiet = w.quiet || Date.now() / 1000 - w.beat > QUIET
+  const quiet = isQuiet(w)
   return (
     <>
       <Pulse on={!quiet} />
@@ -112,7 +115,7 @@ export function ChangeBar({
   )
   const change = second(t('Change something'), chat.open)
 
-  type Say = { state: ReactNode; acts?: ReactNode }
+  type Say = { state: ReactNode; acts?: ReactNode; undo?: ReactNode }
   const says: Record<Need, () => Say> = {
     decide: () => {
       const [yes] = make.proposed(c, true).choices
@@ -279,7 +282,7 @@ export function ChangeBar({
             acts: over && !c.wordsOnly && second(t('Say how it turned out'), () => setSaying('turned')),
           },
   }
-  const { state, acts }: Say = asked
+  const { state, acts, undo }: Say = asked
     ? {
         state: (
           <Stands icon="circle-help" hue="orange">
@@ -332,6 +335,8 @@ export function ChangeBar({
   }
   return (
     <Bar
+      here={c.ref}
+      undo={undo}
       state={state}
       chat={chat}
       field={saying && fields[saying]}
@@ -467,14 +472,12 @@ export function Todo({ c, at, choose }: { c: FullChange; at?: Ask; choose: (line
 }
 
 /** Where a pull request waits for a person only because agents may not merge: the button that lets them. */
-export function LetMerge({ plain }: { plain?: boolean }) {
+export function LetMerge() {
   const { project } = useHere()
   const set = useSet()
   if (project.agentsMerge || project.role !== 'admin') return null
   return (
-    <div
-      className={`flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 text-body ${plain ? 'bg-raised' : 'panel'}`}
-    >
+    <div className="panel flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3 text-body">
       <Icon name="bot" className="text-muted" />
       <p className="min-w-0 flex-1 basis-60 text-default">
         {t('You do not have to merge pull requests yourself. Agents can, for what you accepted, once the checks pass.')}
