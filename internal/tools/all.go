@@ -187,7 +187,7 @@ var All = []Tool{
 		Schema{"project": project, "question": str("One line, up to 160 characters."), "context": str("What a person needs to know to answer, up to 500 characters."),
 			"options": array(object([]string{"label", "effect"}, Schema{"label": str("What the button says, up to 60 characters."), "effect": str("What happens then, and what it costs, in a sentence."), "image": Schema{"type": "integer", "description": "The number of a picture from add_image that shows it."},
 				"accepts": array(text, "Proposed changes that choosing it accepts."), "drops": array(text, "Proposed changes that choosing it gives up.")}), "Two to four that differ in more than size. A person can also answer in their own words."),
-			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features.")},
+			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "takes": oneOf("What answering takes of the person: a minute, a phone in the hand, a computer, or calm to look and compare. Without it, one with pictures counts as calm and any other as a minute.", store.Takes...), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features.")},
 		func(ctx context.Context, c *call, in struct {
 			Project     string         `json:"project"`
 			Question    string         `json:"question"`
@@ -195,9 +195,10 @@ var All = []Tool{
 			Options     []store.Option `json:"options"`
 			Recommended int            `json:"recommended"`
 			Reason      string         `json:"reason"`
+			Takes       string         `json:"takes"`
 			Refs        []string       `json:"refs"`
 		}) (string, error) {
-			ref, err := c.Store.Ask(ctx, c.Actor, c.project, store.Decision{Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Refs: in.Refs})
+			ref, err := c.Store.Ask(ctx, c.Actor, c.project, store.Decision{Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Takes: in.Takes, Refs: in.Refs})
 			return ref + " waits for an answer: " + c.Address + "/" + c.project.Slug + "/decisions/" + ref, err
 		}),
 	tool("decisions", "Decisions", "What people chose, who and where, and what still waits for an answer. Look here before you ask or choose again.", false, nil,

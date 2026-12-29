@@ -24,6 +24,7 @@ const asked: Decision = {
   by: 'Claude (Ada)',
   byKind: 'agent',
   created: 1,
+  takes: '',
 }
 const change = {
   ref: 'FAC-3',

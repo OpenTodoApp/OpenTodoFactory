@@ -18,6 +18,9 @@ project can turn on.
 - “Are you working?” and “What do you need from me?” stand above the field of every chat. Factory answers them at once from
   what it knows, and no agent is asked. A message that waits says about when agents usually look, once their looks show a
   rhythm, or else when one last did, with the sentence to copy that makes one look now.
+- When more than six things wait for you, Home groups them by what they take: a minute, the phone in your hand, a computer or
+  some calm. Begin a group and answer one after the other: the next comes by itself, the bar shows how far you are, the last
+  answer can be taken back, and you can leave at any moment.
 - Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
   N. It never opens by itself, so you can still see your answer or take it back.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,

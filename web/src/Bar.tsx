@@ -2,9 +2,10 @@
 // the chat. The page that is open fills them.
 import { createContext, use, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useTurns } from './Decide'
+import { useTurns, type Turn } from './Decide'
 import { many, t } from './i18n'
 import { Menu, TextArea, useHere, type MenuItem } from './parts'
+import { leave, useRound } from './Round'
 import { go, Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
@@ -74,8 +75,7 @@ function Words({ of: f }: { of: Field }) {
 }
 
 /** Once what waited for the person here has their answer: the next that waits for them, or none. */
-function useNext(here?: string) {
-  const turns = useTurns()
+function useNext(here?: string, turns?: Turn[]) {
   const [waited, setWaited] = useState<string>()
   const waits = !!here && !!turns?.some((d) => d.key.replace(/\?$/, '') === here)
   if (waits && waited !== here) setWaited(here)
@@ -132,10 +132,16 @@ export function Bar({
   children?: ReactNode
 }) {
   const { project } = useHere()
-  const next = useNext(here)
+  const turns = useTurns()
+  const next = useNext(here, turns)
+  const round = useRound(here, turns)
+  const goesOn = !!next && !!round && !round.answered
+  useEffect(() => {
+    if (goesOn) round.on()
+  })
   const acts = next ? (
     <>
-      {undo}
+      {round ? null : undo}
       <Next name={next.turn?.question} href={next.turn?.href ?? `/${project.slug}`} />
     </>
   ) : (
@@ -147,14 +153,45 @@ export function Bar({
         aria-label={t('What to do now')}
         className="border-t border-default bg-raised px-6 pb-[env(safe-area-inset-bottom)] max-sm:px-4"
       >
+        {round && (
+          <div aria-hidden="true" className="-mx-6 flex gap-1 max-sm:-mx-4">
+            {Array.from({ length: round.all }, (_, n) => (
+              <span key={n} className={`h-1 flex-1 ${n < round.done ? 'bg-accent' : 'bg-stat-track'}`} />
+            ))}
+          </div>
+        )}
         {field ? (
           <Words key={field.label} of={field} />
         ) : (
           <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
+            {round && (
+              <div className="flex shrink-0 items-center gap-x-1 max-sm:basis-full">
+                <Link
+                  href={`/${project.slug}`}
+                  onClick={leave}
+                  className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--md -ms-2"
+                  aria-label={t('Leave, what you answered stays')}
+                  data-tip={t('Leave, what you answered stays')}
+                >
+                  <Icon name="x" />
+                </Link>
+                <span className="text-body font-medium whitespace-nowrap text-strong tabular-nums">
+                  {round.done < round.all
+                    ? t('{n} of {all}', { n: round.done + 1, all: round.all })
+                    : t('All answered')}
+                </span>
+                {round.back && (
+                  <Button size="lg" variant="ghost" onClick={() => void round.back!()}>
+                    <Icon name="rotate-cw" className="-scale-x-100" />
+                    {t('Take the last answer back')}
+                  </Button>
+                )}
+              </div>
+            )}
             {/* The way on has a long name: its row goes under this one before the words here are squeezed. */}
             <div
               role="status"
-              className={`flex flex-1 flex-wrap items-center gap-x-2.5 text-body text-muted ${next ? 'min-w-56' : 'min-w-0 sm:flex-nowrap'}`}
+              className={`flex flex-1 flex-wrap items-center gap-x-2.5 text-body text-muted ${round ? 'max-sm:hidden' : ''} ${next ? 'min-w-56' : 'min-w-0 sm:flex-nowrap'}`}
             >
               {state}
               {next && (

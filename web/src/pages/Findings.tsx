@@ -123,6 +123,7 @@ export default function FindingsPage() {
       )}
       {edit && (
         <Bar
+          here={at ?? undefined}
           state={
             !closed &&
             all.length > 0 && (

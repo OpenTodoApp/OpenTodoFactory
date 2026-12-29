@@ -47,7 +47,12 @@ type Decision struct {
 	By          string   `json:"by"`
 	ByKind      string   `json:"byKind"`
 	Created     int64    `json:"created"`
+	// Takes is what answering takes of the person, one of Takes, or empty when the agent did not say.
+	Takes string `json:"takes"`
 }
+
+// Takes are a yes or no in a minute, a try on a phone, one at a computer, and something to look at in peace.
+var Takes = []string{"minute", "phone", "computer", "calm"}
 
 // Decisions are a project's in a state, the last first: those about one of refs when there are any.
 func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ...string) ([]Decision, error) {
@@ -59,7 +64,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 		var d Decision
 		var num int64
 		var options, refs, accepts string
-		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created); err != nil {
+		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Takes); err != nil {
 			return d, err
 		}
 		d.Ref = p.ref(num)
@@ -72,7 +77,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 			}
 		}
 		return d, nil
-	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at FROM decisions
+	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, takes FROM decisions
 	  WHERE project_id = ?1 AND (?2 = '' OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
 	  AND (?3 = '[]' OR EXISTS (SELECT 1 FROM json_each(refs) a JOIN json_each(?3) b ON a.value = b.value) OR EXISTS (SELECT 1 FROM json_each(accepts) a JOIN json_each(?3) b ON a.value = b.value))
 	  ORDER BY max(created_at, decided_at) DESC, id DESC LIMIT 500`, p.ID, state, string(about))
@@ -153,6 +158,9 @@ func (s *Store) Ask(ctx context.Context, who Actor, p *Project, d Decision) (ref
 		if d.Recommended < 0 || d.Recommended >= len(d.Options) {
 			bad = append(bad, "“recommended” is the number of the option you would take, counted from 0.")
 		}
+		if d.Takes != "" && !slices.Contains(Takes, d.Takes) {
+			bad = append(bad, "“takes” is one of "+strings.Join(Takes, ", ")+".")
+		}
 		for i := range d.Options {
 			o := &d.Options[i]
 			if n := len([]rune(o.Label)); n == 0 || n > maxLabel {
@@ -211,9 +219,9 @@ func (t *tx) addDecision(d Decision) (string, error) {
 	options, _ := json.Marshal(d.Options)
 	refs, _ := json.Marshal(d.Refs)
 	accepts, _ := json.Marshal(d.Accepts)
-	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at)
-	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
-		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now)
+	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, takes)
+	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
+		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now, d.Takes)
 }
 
 // Record keeps a choice that was made elsewhere: what was asked, what was chosen, by whom and where. When an agent says
