@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, refresh, type Project, type Status } from './api'
 import { Bar, Frame } from './Bar'
 import { HereContext } from './parts'
+import { Peeking } from './Peek'
 
 let waiting: string[]
 beforeEach(() => {
@@ -80,4 +81,32 @@ test('Nothing was answered: no next one is offered', async () => {
   await waitFor(() => expect(screen.getByText('Choose')).toBeTruthy())
   await answer(['FAC-2'])
   expect(screen.queryByRole('link', { name: /Next/ })).toBeNull()
+})
+
+test('The next one opens its page, also from inside a page whose links open beside it', async () => {
+  waiting = ['FAC-1', 'FAC-2']
+  render(
+    <HereContext value={{ status: {} as Status, project: { slug: 'factory', key: 'FAC' } as Project, edit: true }}>
+      <Frame>
+        <Peeking here="FAC-1">
+          <a href="/factory/inbox/FAC-9">Another idea</a>
+          <Bar here="FAC-1" state="Decided">
+            <a href="/factory/inbox/FAC-9">Lead</a>
+          </Bar>
+        </Peeking>
+      </Frame>
+    </HereContext>,
+  )
+  await screen.findByText('Lead')
+  expect(fireEvent.click(screen.getByText('Lead'))).toBe(true)
+  expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
+  expect(fireEvent.click(screen.getByText('Another idea'))).toBe(false)
+  expect(screen.getByRole('dialog', { hidden: true })).toBeTruthy()
+})
+
+test('Later: the one after it opens, and nothing is answered', async () => {
+  waiting = ['FAC-1', 'FAC-2', 'FAC-3']
+  render(page('FAC-1'))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Later, show me the next/, hidden: true }))
+  expect(location.pathname).toBe('/factory/decisions/FAC-2')
 })

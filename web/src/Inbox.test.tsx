@@ -1,0 +1,74 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { forget, type Project, type Status } from './api'
+import { Frame } from './Bar'
+import InboxPage from './pages/Inbox'
+import { HereContext } from './parts'
+
+const idea = (ref: string, text: string) => ({
+  ref,
+  text,
+  kind: 'idea',
+  state: 'new',
+  outcome: '',
+  feature: '',
+  tags: [],
+  refs: [],
+  links: [],
+  changes: [],
+  source: '',
+  by: 'Ada',
+  byKind: 'human',
+  created: 1,
+  held: false,
+  notes: [{ id: 1, by: 'Claude', byKind: 'agent', at: 2, text: 'It takes two days.' }],
+})
+let ideas: ReturnType<typeof idea>[]
+beforeEach(() => {
+  history.replaceState(null, '', '/factory/inbox/FAC-1')
+  Element.prototype.scrollTo = () => {} // jsdom has neither
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  ideas = [idea('FAC-1', 'Print a list'), idea('FAC-2', 'Share a list')]
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PUT') {
+      Object.assign(ideas[0], JSON.parse(String(init.body)))
+      return new Response(null, { status: 204 })
+    }
+    const data = url.includes('/inputs')
+      ? ideas.filter((i) => !url.includes('state=new') || i.state === 'new')
+      : url.includes('/queue')
+        ? { items: [], checked: 0, checkedBy: '' }
+        : []
+    return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
+  })
+})
+afterEach(() => {
+  cleanup()
+  forget()
+  vi.unstubAllGlobals()
+})
+
+test('An idea is dismissed: its page stays, says so, and offers the next one', async () => {
+  render(
+    <HereContext
+      value={{
+        status: { me: { name: 'Ada' } } as Status,
+        project: { slug: 'factory', key: 'FAC', role: 'admin' } as Project,
+        edit: true,
+      }}
+    >
+      <Frame>
+        <InboxPage open="FAC-1" />
+      </Frame>
+    </HereContext>,
+  )
+  fireEvent.click(await screen.findByRole('button', { name: 'Dismiss' }))
+  const all = screen.getAllByRole('button', { name: 'Dismiss', hidden: true })
+  fireEvent.click(all.find((b) => b.closest('dialog'))!)
+  await waitFor(() => expect(screen.getByRole('link', { name: /Next: Share a list/ })).toBeTruthy())
+  expect(screen.getByText('Dismissed')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Open it again' })).toBeTruthy()
+  expect(location.pathname).toBe('/factory/inbox/FAC-1')
+})
