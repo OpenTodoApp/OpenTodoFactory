@@ -1,6 +1,7 @@
 // The page of one question: what is asked, what the answers would change, and the answers, one under the other.
 import { useState, type ReactNode } from 'react'
 import { useData, type Decision, type Feature, type FeatureDelta, type FullChange, type Input } from './api'
+import { Bar, Stands } from './Bar'
 import { Marked, parse, sentences } from './Behaviour'
 import { useMake, type Turn, pictured } from './Decide'
 import { Enlarge, type Picture } from './Large'
@@ -122,6 +123,24 @@ export function Question({ of: d }: { of: Decision }) {
           {waits && edit && turn.words && <Own busy={busy} send={(text) => answer(() => turn.words!.do(text))} />}
         </div>
       </article>
+      <Bar
+        here={d.ref}
+        state={
+          waits ? (
+            <Stands icon="circle-help" hue="orange">
+              {t('Waits for your answer')}
+            </Stands>
+          ) : d.state === 'decided' ? (
+            <Stands icon="circle-check" hue="green">
+              {t('Decided')}
+            </Stands>
+          ) : (
+            <Stands icon="circle-slash" hue="slate">
+              {t('Taken back')}
+            </Stands>
+          )
+        }
+      />
     </Peeking>
   )
 }

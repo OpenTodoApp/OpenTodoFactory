@@ -1,119 +1,143 @@
-// Where a person begins: what waits for them, what is being built, what comes next.
-import { useState } from 'react'
+// Where a person begins: what waits for them, the line of the factory, who is at work and what is next. The bar opens the first.
+import { useState, type ReactNode } from 'react'
 import { ask, useData, type Change, type Counts, type Input } from '../api'
+import { Bar, Stands } from '../Bar'
 import { useTurns } from '../Decide'
 import { LastCheck } from '../Hand'
-import { ago, t } from '../i18n'
+import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
-import { Box, InputRow, Row } from '../List'
-import { Empty, Page, run, useHere, Waiting } from '../parts'
 import { inline } from '../md'
+import { Empty, Num, Page, run, useHere, Waiting } from '../parts'
+import { plain } from '../plain'
 import { useQueue } from '../queue'
 import { Link } from '../router'
+import { Steps } from '../Timeline'
+import { isQuiet, Working } from '../Yours'
 import { Icon } from '../ui/Icon'
 
 const FEW = 6
 
-export function Open({ href }: { href: string }) {
+/** A list without a box: its name, and one line for each. */
+function List({
+  name,
+  all,
+  aside,
+  children,
+}: {
+  name: string
+  all: ReactNode[]
+  aside?: ReactNode
+  children?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  if (!all.length) return null
   return (
-    <Link href={href} className="text-meta text-accent hover:underline">
-      {t('See all')}
-    </Link>
+    <section>
+      <header className="mb-1 flex min-h-7 flex-wrap items-center gap-x-2 px-3 text-meta text-muted">
+        <h2 className="font-semibold whitespace-nowrap">{name}</h2>
+        <Num n={all.length} />
+        {aside && <span className="ms-auto">{aside}</span>}
+      </header>
+      {children}
+      <ul>{all.slice(0, open ? undefined : FEW)}</ul>
+      {all.length > FEW && !open && (
+        <button
+          type="button"
+          className="min-h-9 px-3 text-body text-muted hover:text-strong"
+          onClick={() => setOpen(true)}
+        >
+          {t('Show all {n}', { n: all.length })}
+        </button>
+      )}
+    </section>
   )
 }
 
+const One = ({ children }: { children: ReactNode }) => (
+  <li className="relative flex min-h-11 items-start gap-3 rounded-card px-3 py-2.5 text-body hover:bg-hover">
+    {children}
+  </li>
+)
+const To = ({ href, children }: { href: string; children: ReactNode }) => (
+  <Link href={href} className="font-medium text-strong wrap-anywhere after:absolute after:inset-0">
+    {children}
+  </Link>
+)
+
 /** What waits for the agents, in the order they take it. What is accepted can be moved up and down. */
-function InLineBox({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
+function InLine({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
   const { project, edit } = useHere()
   const { queue } = useQueue()
-  const [all, setAll] = useState(false)
   if (!queue) return null
   const built = queue.items.filter((i) => i.why === 'build')
   const move = (ref: string, before: string) =>
     run(() => ask('POST', `/projects/${project.slug}/move`, { refs: [ref], stage: 'next', before }))
   const button = 'ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm'
   return (
-    <Box
-      icon="hourglass"
-      hue="violet"
-      title={t('Queued for the agents')}
-      count={queue.items.length}
-      action={
-        <span className="text-meta text-muted">
-          <LastCheck wait={queue.items.length > 0} />
-        </span>
-      }
-      none={
-        queue.items.length ? undefined : t('Nothing waits for an agent. “Hand to an agent” on anything puts it here.')
-      }
-    >
-      {!project.starts && built.length > 0 && (
-        <li className="border-b border-soft px-4 py-2 text-meta text-muted">
-          {t('In this project agents begin what is accepted only when you hand it over.')}
-        </li>
-      )}
-      {queue.items.slice(0, all ? undefined : FEW).map((q, n) => {
+    <List
+      name={t('In line for the agents')}
+      aside={<LastCheck wait />}
+      all={queue.items.flatMap((q, n) => {
         const at = built.indexOf(q)
         const c = changes.find((x) => x.ref === q.ref)
         const i = inputs.find((x) => x.ref === q.ref)
-        const lead = <span className="mt-px w-4 shrink-0 text-end text-body text-muted tabular-nums">{n + 1}</span>
-        return (
-          <li key={q.ref} className="border-t border-soft first:border-0">
-            {c ? (
-              <Row change={c} lead={lead}>
-                {edit && (
-                  <span className="z-raised -my-1 flex max-md:hidden">
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={at < 1}
-                      aria-label={t('Earlier')}
-                      onClick={() => move(q.ref, built[at - 1].ref)}
-                    >
-                      <Icon name="arrow-up" />
-                    </button>
-                    <button
-                      type="button"
-                      className={button}
-                      disabled={at < 0 || at === built.length - 1}
-                      aria-label={t('Later')}
-                      onClick={() => move(q.ref, built[at + 2]?.ref ?? 'end')}
-                    >
-                      <Icon name="arrow-down" />
-                    </button>
-                  </span>
-                )}
-              </Row>
-            ) : (
-              i && <InputRow input={i} lead={lead} queued />
+        if (!c && !i) return []
+        return [
+          <One key={q.ref}>
+            <span className="w-4 shrink-0 text-center text-muted tabular-nums">{n + 1}</span>
+            <span className="min-w-0 flex-1">
+              <To href={`/${project.slug}/${c ? 'changes' : 'inbox'}/${q.ref}`}>
+                {c ? c.title : plain(i!.text).title}
+              </To>
+              {q.waits.length > 0 && (
+                <span className="block text-meta text-muted">
+                  {t('Waits for {refs}', { refs: q.waits.join(', ') })}
+                </span>
+              )}
+            </span>
+            {edit && at >= 0 && built.length > 1 && (
+              <span className="z-raised -my-1 flex max-md:hidden">
+                <button
+                  type="button"
+                  className={button}
+                  disabled={at < 1}
+                  aria-label={t('Earlier')}
+                  onClick={() => move(q.ref, built[at - 1].ref)}
+                >
+                  <Icon name="arrow-up" />
+                </button>
+                <button
+                  type="button"
+                  className={button}
+                  disabled={at === built.length - 1}
+                  aria-label={t('Later')}
+                  onClick={() => move(q.ref, built[at + 2]?.ref ?? 'end')}
+                >
+                  <Icon name="arrow-down" />
+                </button>
+              </span>
             )}
-          </li>
-        )
+          </One>,
+        ]
       })}
-      {queue.items.length > FEW && !all && (
-        <li className="border-t border-soft">
-          <button
-            type="button"
-            className="min-h-9 w-full px-4 text-start text-meta text-accent hover:underline"
-            onClick={() => setAll(true)}
-          >
-            {t('Show all {n}', { n: queue.items.length })}
-          </button>
-        </li>
+    >
+      {!project.starts && built.length > 0 && (
+        <p className="px-3 pb-1.5 text-meta text-muted">
+          {t('In this project agents begin what is accepted only when you hand it over.')}
+        </p>
       )}
-    </Box>
+    </List>
   )
 }
 
 export default function HomePage() {
-  const { project } = useHere()
+  const { project, edit } = useHere()
   const base = `/projects/${project.slug}`
   const at = (to: string) => `/${project.slug}${to}`
   const turns = useTurns()
   const open = useData<Change[]>(base + '/changes')
   const { data: inputs } = useData<Input[]>(base + '/inputs?state=new')
   const { data: whole } = useData<{ counts: Counts }>(base)
-  const [all, setAll] = useState(false)
   if (!turns || !open.data || !inputs || !whole)
     return (
       <Page title={t('Home')} head={<></>}>
@@ -121,84 +145,82 @@ export default function HomePage() {
       </Page>
     )
   const live = open.data.filter((c) => c.work)
-  if (!open.data.length && !turns.length && !whole.counts.features && !inputs.length)
-    return (
-      <Page title={t('Home')} head={<></>}>
+  const empty = !open.data.length && !turns.length && !whole.counts.features && !inputs.length
+  return (
+    <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
+      {empty ? (
         <Empty icon="lightbulb" title={t('Nothing here yet')}>
           <p>{t('Write an idea, or read in what a repository already has.')}</p>
           <Link href={at('/settings/project')} className="ui-btn ui-btn--secondary ui-btn--md">
             {t('Connect a repository')}
           </Link>
         </Empty>
-      </Page>
-    )
-  return (
-    <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
-      <div className="grid min-w-0 grid-cols-1 gap-6">
-        <Box
-          icon="bell"
-          hue="orange"
-          title={t('Needs your answer')}
-          count={turns.length}
-          none={turns.length ? undefined : t('Nothing waits for you.')}
-        >
-          {turns.slice(0, all ? undefined : FEW).map((d) => (
-            <li
-              key={d.key}
-              className="relative flex items-start gap-3 border-t border-soft px-4 py-2.5 first:border-0 hover:bg-hover"
-            >
-              <span data-hue={d.hue} data-tip={d.kind} className="z-raised mt-[3px] text-hue-solid">
-                <Icon name={d.icon} label={d.kind} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={d.href}
-                  className="text-body font-semibold text-strong wrap-anywhere after:absolute after:inset-0 hover:text-accent"
-                >
-                  {d.question}
-                </Link>
-                <p className="mt-px text-meta text-muted">
-                  <span data-hue={d.hue} className="font-medium text-hue">
+      ) : (
+        <div className="mx-auto grid max-w-4xl min-w-0 grid-cols-1 gap-8">
+          <List
+            name={t('Waits for you')}
+            all={turns.map((d) => (
+              <One key={d.key}>
+                <span data-hue={d.hue} className="mt-[3px] text-hue-solid">
+                  <Icon name={d.icon} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <To href={d.href}>{d.question}</To>
+                  <span className="line-clamp-1 text-meta text-muted">
                     {d.kind}
+                    {!!d.asks?.length && <>: {inline(d.asks.map((a) => a.replace(/\.$/, '')).join(' · '))}</>}
                   </span>
-                  {d.by && !d.asks?.length && `, ${t('by {who}, {time}', { who: d.by.name, time: ago(d.by.at) })}`}
-                  {d.asks?.length ? (
-                    <span className="line-clamp-2">{inline(d.asks.map((a) => a.replace(/\.$/, '')).join(' · '))}</span>
-                  ) : null}
-                </p>
-              </div>
-              <Icon name="chevron-right" className="mt-[3px] text-faint" />
-            </li>
-          ))}
-          {turns.length > FEW && !all && (
-            <li className="border-t border-soft">
-              <button
-                type="button"
-                className="min-h-9 w-full px-4 text-start text-meta text-accent hover:underline"
-                onClick={() => setAll(true)}
-              >
-                {t('Show all {n}', { n: turns.length })}
-              </button>
-            </li>
-          )}
-        </Box>
-        <HomeLine open={open.data} />
-        <Box
-          icon="circle-half"
-          hue="blue"
-          title={t('Being built')}
-          count={live.length}
-          action={<Open href={at('/team')} />}
-          none={live.length ? undefined : t('Nobody is at work.')}
-        >
-          {live.slice(0, FEW).map((c) => (
-            <li key={c.ref} className="border-t border-soft first:border-0">
-              <Row change={c} />
-            </li>
-          ))}
-        </Box>
-        <InLineBox changes={open.data} inputs={inputs} />
-      </div>
+                </span>
+              </One>
+            ))}
+          />
+          <HomeLine open={open.data} />
+          <List
+            name={t('At work now')}
+            all={live.map((c) => (
+              <One key={c.ref}>
+                <span className="grid min-w-0 flex-1 gap-1.5" data-hue="violet">
+                  <To href={at('/changes/' + c.ref)}>{c.title}</To>
+                  <span className="flex min-w-0 items-center gap-2.5 text-meta text-muted">
+                    <Working c={c} />
+                  </span>
+                  <Steps done={c.done} all={c.tasks} live={!isQuiet(c.work!)} />
+                </span>
+              </One>
+            ))}
+          />
+          <InLine changes={open.data} inputs={inputs} />
+        </div>
+      )}
+      <Bar
+        state={
+          turns.length ? (
+            <Stands icon="bell" hue="orange">
+              {many('One thing waits for you|{n} things wait for you', turns.length)}
+            </Stands>
+          ) : (
+            <Stands icon="circle-check" hue="green">
+              {t('Nothing waits for you')}
+            </Stands>
+          )
+        }
+      >
+        {(edit || turns.length > 0) && (
+          <>
+            {edit && (
+              <Link href={at('/new')} className="ui-btn ui-btn--secondary ui-btn--lg">
+                <Icon name="plus" />
+                {t('New idea')}
+              </Link>
+            )}
+            {turns.length > 0 && (
+              <Link href={turns[0].href} className="ui-btn ui-btn--primary ui-btn--lg">
+                {turns.length > 1 ? t('Open the first') : t('Look at it')}
+              </Link>
+            )}
+          </>
+        )}
+      </Bar>
     </Page>
   )
 }

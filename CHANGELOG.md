@@ -9,8 +9,11 @@ project can turn on.
 
 - The panel has its menu at the side, everything in it is a list, and `/` searches. What a sign means shows when one points
   at it.
-- Home says what needs an answer, then shows the line: five places from what came in today to what was released today, with
-  how much stands at each and the newest of it. Under it are what is being built and what comes next.
+- Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
+  them is the line: five places from what came in today to what was released today, with how much stands at each and the
+  newest of it. The bar at the bottom says how much waits for you and opens the first.
+- Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
+  N. It never opens by itself, so you can still see your answer or take it back.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,
   feedback and change once, with how far it is; the record of every step is one press away.
 - Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how

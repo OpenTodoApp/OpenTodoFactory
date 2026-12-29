@@ -1,6 +1,6 @@
 // What a change needs of the person: the bar with the buttons to answer, and on the page the steps of what to try.
 import { useState, type ReactNode } from 'react'
-import { ask, type Ask, type Change, type FullChange } from './api'
+import { ask, type Ask, type Change, type FullChange, type Work } from './api'
 import { Bar, Stands, type Field } from './Bar'
 import { useMake } from './Decide'
 import { useInLine } from './Hand'
@@ -21,11 +21,14 @@ const Clock = ({ since }: { since: number }) => (
   </span>
 )
 
+/** Whether nothing was heard of them for longer than agents are given. */
+export const isQuiet = (w: Work) => w.quiet || Date.now() / 1000 - w.beat > QUIET
+
 /** Who is at work, and for how long only while they give a sign. */
-function Working({ c }: { c: Change }) {
+export function Working({ c }: { c: Change }) {
   useMinute()
   const w = c.work!
-  const quiet = w.quiet || Date.now() / 1000 - w.beat > QUIET
+  const quiet = isQuiet(w)
   return (
     <>
       <Pulse on={!quiet} />
@@ -109,7 +112,7 @@ export function ChangeBar({
   )
   const change = second(t('Change something'), chat.open)
 
-  type Say = { state: ReactNode; acts?: ReactNode }
+  type Say = { state: ReactNode; acts?: ReactNode; undo?: ReactNode }
   const says: Record<Need, () => Say> = {
     decide: () => {
       const [yes] = make.proposed(c, true).choices
@@ -248,7 +251,7 @@ export function ChangeBar({
             acts: over && !c.wordsOnly && second(t('Say how it turned out'), () => setSaying('turned')),
           },
   }
-  const { state, acts }: Say = asked
+  const { state, acts, undo }: Say = asked
     ? {
         state: (
           <Stands icon="circle-help" hue="orange">
@@ -301,6 +304,8 @@ export function ChangeBar({
   }
   return (
     <Bar
+      here={c.ref}
+      undo={undo}
       state={state}
       chat={chat}
       field={saying && fields[saying]}

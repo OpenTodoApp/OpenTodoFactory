@@ -266,7 +266,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       {name}
     </Link>
   )
-  const { state, acts }: { state: ReactNode; acts?: ReactNode } = i.held
+  const { state, acts, undo }: { state: ReactNode; acts?: ReactNode; undo?: ReactNode } = i.held
     ? {
         state: (
           <Stands icon="inbox" hue="yellow">
@@ -397,6 +397,8 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       </div>
       <Chat chat={chat} />
       <Bar
+        here={i.ref}
+        undo={undo}
         state={state}
         chat={chat}
         menu={[

@@ -397,8 +397,6 @@ export const it: Record<string, string> = {
     'Nel progetto “{project}” di OpenTodo Factory, leggi project_map e dividi le funzionalità in 6-12 aree che un utente riconoscerebbe, con arrange.',
   'No idea is waiting': 'Nessuna idea in attesa',
   'Nothing here yet': 'Ancora niente qui',
-  'Nothing is ready to build.': 'Niente è pronto da sviluppare.',
-  'Nothing waits for you.': 'Niente aspetta te.',
   'Rename the area': 'Rinomina l’area',
   'Show all {n}': 'Mostra tutte ({n})',
   'Show the open ones': 'Mostra quelle aperte',
@@ -425,8 +423,6 @@ export const it: Record<string, string> = {
   'Dismissed: {why}': 'Scartata: {why}',
   Done: 'Fatto',
   'Give out the next work': 'Assegna il prossimo lavoro',
-  'Give the next changes to an agent. They touch different features, so several can work at once.':
-    'Dai le prossime modifiche a un agente. Toccano funzionalità diverse, quindi più agenti possono lavorare insieme.',
   'Goes away': 'Sparisce',
   'Good. It is finished.': 'Bene. È finita.',
   'Have it tried': 'Falla provare',
@@ -456,7 +452,6 @@ export const it: Record<string, string> = {
   now: 'ora',
   '{n} min': '{n} min',
   '{n} h': '{n} h',
-  'Nobody is at work.': 'Nessuno è al lavoro.',
   'Nobody waits to be heard': 'Nessuno aspetta di essere ascoltato',
   'Not looked at yet': 'Ancora da guardare',
   'Nothing changes, and it is not asked again.': 'Non cambia nulla, e non viene più chiesto.',
@@ -549,7 +544,6 @@ export const it: Record<string, string> = {
   '{name} suggests “{answer}”.': '{name} consiglia “{answer}”.',
   '{name} wishes it.': '{name} la vorrebbe.',
   '{passing} of {all} checks pass.': '{passing} controlli su {all} passano.',
-  'See all': 'Vedi tutto',
   'A choice for you': 'Una scelta per te',
   'A choice to confirm': 'Una scelta da confermare',
   'A pull request is open': 'Una pull request è aperta',
@@ -566,11 +560,9 @@ export const it: Record<string, string> = {
   Docs: 'Documenti',
   Home: 'Home',
   'It changes no requirement': 'Non cambia nessun requisito',
-  'It is kept.': 'Salvato.',
   'It is out|All {n} are out': 'È uscita|Sono uscite tutte e {n}',
   'Its pull request is merged': 'La sua pull request è unita',
   List: 'Lista',
-  'Needs your answer': 'Aspettano una tua risposta',
   'New idea': 'Nuova idea',
   'No pull request is known': 'Nessuna pull request conosciuta',
   'No task is written down': 'Nessuna attività scritta',
@@ -667,7 +659,6 @@ export const it: Record<string, string> = {
   'Unfinished: begun, and nobody is on it': 'Incompiuta: iniziata, e non ci lavora nessuno',
   'What comes in': 'Quello che arriva',
   'What did you see?': 'Che cosa hai visto?',
-  'What happened last': 'Ultimi avvenimenti',
   'What you should see:': 'Che cosa dovresti vedere:',
   'built, its pull request waits for you': 'costruita, la sua pull request aspetta te',
   'built, nothing left to do': 'costruita, non resta niente da fare',
@@ -783,7 +774,6 @@ export const it: Record<string, string> = {
   Earlier: 'Prima',
   'Every new idea and feedback becomes a change with requirements and tasks, which waits for your yes.':
     'Ogni nuova idea e ogni feedback diventa una modifica con requisiti e attività, che aspetta il tuo sì.',
-  'Handed it over: {what}': 'L’ha affidata: {what}',
   'How many changes agents build at the same time': 'Quante modifiche costruiscono gli agenti nello stesso momento',
   'In this project agents begin what is accepted only when you hand it over.':
     'In questo progetto gli agenti iniziano ciò che è accettato solo quando lo affidi.',
@@ -795,16 +785,12 @@ export const it: Record<string, string> = {
   'It waits until you hand it over or write under it.': 'Aspetta finché non la affidi o ci scrivi sotto.',
   'Just a note': 'Solo una nota',
   'Just a note, no agent needed': 'Solo una nota, non serve un agente',
-  'Last word:': 'Ultime parole:',
   'Look into it first': 'Prima indaga',
   'Not now': 'Non ora',
-  'Nothing waits for an agent. “Hand to an agent” on anything puts it here.':
-    'Niente aspetta un agente. “Affida a un agente”, ovunque, lo mette qui.',
   'Off: they only take what you hand over with “Build it”, and what you ask them for.':
     'Spento: prendono solo ciò che affidi con “Sviluppala” e ciò che chiedi loro.',
   'Other ways to hand it over': 'Altri modi per affidarla',
   'Put it to work': 'Mettilo al lavoro',
-  'Queued for the agents': 'In fila per gli agenti',
   'Say this to an agent that is connected, or give it to a scheduled task. It finds in Factory what waits, in order, and the rules for it. Nothing else has to be set up.':
     'Di’ questo a un agente collegato, o dallo a un’attività programmata. In Factory trova che cosa aspetta, in ordine, e le regole. Non c’è altro da preparare.',
   'No agent has looked yet': 'Nessun agente ha ancora guardato',
@@ -818,7 +804,6 @@ export const it: Record<string, string> = {
   'See the whole line': 'Vedi tutta la fila',
   'Take it back': 'Ritirala',
   'Taken back.': 'Ritirata.',
-  'Talk with the agents': 'Parla con gli agenti',
   'The AI of the server answers here. If you tell it to go ahead, that is your yes.':
     'L’IA del server risponde qui. Se le dici di procedere, quello è il tuo sì.',
   'The AI of the server: at most 24 runs a day, of up to 10 ideas each, and only on what trusted people wrote.':
@@ -840,8 +825,6 @@ export const it: Record<string, string> = {
   '{name} read it {time}, and has not answered yet.': '{name} l’ha letto {time} e non ha ancora risposto.',
   '“Build it” is your yes, and puts it before what was only accepted. Agents that are connected see it when they next look.':
     '“Sviluppala” è il tuo sì, e la mette prima di ciò che era solo accettato. Gli agenti collegati la vedono la prossima volta che guardano.',
-  '“Fix it”, “is this the same as OT-12?”, or whatever you want to say':
-    '“Sistemalo”, “è la stessa cosa di OT-12?”, o quello che vuoi dire',
   'Write down what the product already does': 'Mettere per iscritto che cosa fa già il prodotto',
   'Read the code of {repo} and write down here what the product does today. If the main branch is almost empty, look at the open pull requests too. Make each thing it does a feature with propose: a plain title, what it is for, its area, and under “built” the requirements the code really has, each with a scenario. Few and true: about 6 to 8 areas, 20 features and one to three requirements each, the most important first. What is “built” is written at once, and you can correct it afterwards only with a change, so check every sentence against the code before you send it, and send one small feature first. Say in the doc of a feature what you found in the code but nobody has seen working. Link the tests that exist with report_tests. Add no wishes and guess nothing: put what is unclear as a question under “findings”. When you are done, ask once whether this describes the product as it is, and close this entry with a line on what you found.':
     'Leggi il codice di {repo} e scrivi qui che cosa fa oggi il prodotto. Se il ramo principale è quasi vuoto, guarda anche le pull request aperte. Per ogni cosa che fa crea una funzionalità con propose: un titolo semplice, a che cosa serve, la sua area e, in “built”, i requisiti che il codice ha davvero, ognuno con uno scenario. Poche e vere: circa 6-8 aree, 20 funzionalità e da uno a tre requisiti ciascuna, prima le più importanti. Ciò che è in “built” viene scritto subito e dopo puoi correggerlo solo con una modifica, quindi verifica ogni frase nel codice prima di mandarla, e manda prima una sola funzionalità piccola. Nella descrizione di una funzionalità di’ che cosa hai trovato nel codice ma nessuno ha ancora visto funzionare. Collega i test che esistono con report_tests. Non aggiungere desideri e non tirare a indovinare: metti ciò che non è chiaro come domanda in “findings”. Quando hai finito, chiedi una volta sola se questo descrive il prodotto com’è, e chiudi questa voce con una riga su ciò che hai trovato.',
@@ -948,4 +931,14 @@ export const it: Record<string, string> = {
   'What to do now': 'Che cosa fare adesso',
   'step {n} of {all}': 'passo {n} di {all}',
   '{n} task still open|{n} tasks still open': '{n} attività ancora aperta|{n} attività ancora aperte',
+  'In line for the agents': 'In fila per gli agenti',
+  'At work now': 'Al lavoro adesso',
+  'One thing waits for you|{n} things wait for you': 'Una cosa ti aspetta|{n} cose ti aspettano',
+  'Nothing waits for you': 'Niente ti aspetta',
+  'Open the first': 'Apri la prima',
+  'Look at it': 'Guardala',
+  'Next: {title}': 'Prossima: {title}',
+  'To Home': 'Alla Home',
+  'one more waits for you|{n} more wait for you': 'un’altra ti aspetta|altre {n} ti aspettano',
+  'nothing else waits for you': 'nient’altro ti aspetta',
 }

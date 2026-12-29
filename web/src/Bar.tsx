@@ -1,12 +1,15 @@
 // The two places of the frame beside the page: the bar under it, with how things stand and what to do, and the side, with
 // the chat. The page that is open fills them.
-import { createContext, use, useState, type FormEvent, type ReactNode } from 'react'
+import { createContext, use, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { t } from './i18n'
-import { Menu, TextArea, type MenuItem } from './parts'
+import { useTurns } from './Decide'
+import { many, t } from './i18n'
+import { Menu, TextArea, useHere, type MenuItem } from './parts'
+import { go, Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
 import { Icon, type IconName } from './ui/Icon'
+import { Kbd } from './ui/Kbd'
 
 const Places = createContext<Record<'bar' | 'side', HTMLElement | null> | undefined>(undefined)
 
@@ -70,15 +73,57 @@ function Words({ of: f }: { of: Field }) {
   )
 }
 
+/** Once what waited for the person here has their answer: the next that waits for them, or none. */
+function useNext(here?: string) {
+  const turns = useTurns()
+  const [waited, setWaited] = useState<string>()
+  const waits = !!here && !!turns?.some((d) => d.key.replace(/\?$/, '') === here)
+  if (waits && waited !== here) setWaited(here)
+  return turns && here && waited === here && !waits ? { turn: turns[0], left: turns.length } : undefined
+}
+
+/** The way on, also with the key N. */
+function Next({ name, href }: { name?: string; href: string }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as Element).closest?.('input, textarea, select, dialog, [popover], [contenteditable]')) return
+      e.preventDefault()
+      go(href)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [href])
+  return (
+    <Link
+      href={href}
+      aria-keyshortcuts="n"
+      className={`ui-btn ui-btn--lg min-w-0 ${name ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
+    >
+      <span className="max-w-72 truncate">{name ? t('Next: {title}', { title: name }) : t('To Home')}</span>
+      {name && <Icon name="arrow-right" />}
+      <span className="pointer-coarse:hidden">
+        <Kbd>N</Kbd>
+      </span>
+    </Link>
+  )
+}
+
 /** The one bar: at the left how it stands, at the right what to do, the advised last. */
 export function Bar({
   state,
+  here,
+  undo,
   menu = [],
   chat,
   field,
   children,
 }: {
   state: ReactNode
+  /** The entry this is the page of: once it is answered, the bar leads to the next that waits. */
+  here?: string
+  /** What takes the answer back; it stays beside the way to the next. */
+  undo?: ReactNode
   /** What is done seldom. */
   menu?: (MenuItem | null | false)[]
   /** Where the chat has no room beside the page, a button opens it. */
@@ -86,6 +131,16 @@ export function Bar({
   field?: Field
   children?: ReactNode
 }) {
+  const { project } = useHere()
+  const next = useNext(here)
+  const acts = next ? (
+    <>
+      {undo}
+      <Next name={next.turn?.question} href={next.turn?.href ?? `/${project.slug}`} />
+    </>
+  ) : (
+    children
+  )
   return (
     <In place="bar">
       <section
@@ -96,8 +151,19 @@ export function Bar({
           <Words key={field.label} of={field} />
         ) : (
           <div className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 py-2.5">
-            <div role="status" className="flex min-w-0 flex-1 items-center gap-2.5 text-body text-muted">
+            {/* The way on has a long name: its row goes under this one before the words here are squeezed. */}
+            <div
+              role="status"
+              className={`flex flex-1 flex-wrap items-center gap-x-2.5 text-body text-muted ${next ? 'min-w-56' : 'min-w-0 sm:flex-nowrap'}`}
+            >
               {state}
+              {next && (
+                <span className="shrink-0">
+                  {next.left
+                    ? many('one more waits for you|{n} more wait for you', next.left)
+                    : t('nothing else waits for you')}
+                </span>
+              )}
             </div>
             <div className="flex items-center">
               {menu.some(Boolean) && (
@@ -118,9 +184,9 @@ export function Bar({
                 </Button>
               )}
             </div>
-            {children && (
-              <div className="flex items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2">
-                {children}
+            {acts && (
+              <div className="ms-auto flex items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2">
+                {acts}
               </div>
             )}
           </div>
