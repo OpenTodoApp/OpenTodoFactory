@@ -20,6 +20,8 @@ type Queued struct {
 
 	// Handed says that a person pressed “Build it” for it.
 	Handed bool `json:"handed"`
+	// Pictures is how many it has.
+	Pictures int `json:"-"`
 
 	Talk   *Talk   `json:"-"`
 	Change *Change `json:"-"`
@@ -130,7 +132,19 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 			add(c, "build", blocked[at].On)
 		}
 	}
-	return q, nil
+	_, err = list(ctx, s.rd, func(r scanner) (_ struct{}, err error) {
+		var ref string
+		var n int
+		if err = r.Scan(&ref, &n); err == nil {
+			for i := range q.Items {
+				if q.Items[i].Ref == ref {
+					q.Items[i].Pictures = n
+				}
+			}
+		}
+		return
+	}, "SELECT ref, count(*) FROM images WHERE project_id = ? AND ref <> '' GROUP BY ref", p.ID)
+	return q, err
 }
 
 // openPull says whether a pull request of it waits to be merged.

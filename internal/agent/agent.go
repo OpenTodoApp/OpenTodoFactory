@@ -354,7 +354,7 @@ func (a *Agent) run(ctx context.Context, j *Job, key string, who tools.Caller, t
 					continue
 				}
 				a.step(j, b.Name, brief(raw))
-				out, err := a.Tools.Call(ctx, who, b.Name, raw)
+				out, _, err := a.Tools.Call(ctx, who, b.Name, raw)
 				var no tools.Refusal
 				if errors.As(err, &no) {
 					results = append(results, anthropic.NewBetaToolResultBlock(b.ID, string(no), true))

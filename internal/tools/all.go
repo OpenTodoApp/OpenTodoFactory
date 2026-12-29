@@ -54,8 +54,8 @@ var All = []Tool{
 			w, err := c.whole(ctx)
 			return dossier.Map(w), err
 		}),
-	tool("read", "Read", "Features, changes, inputs, findings and pages, several at once. A ref is a feature's slug, “feature#Requirement name” for one requirement, a number such as OT-12, “docs/slug” for a page, or “docs” for the list of pages.", false, []string{"refs"},
-		Schema{"project": project, "refs": array(text, "What to read."), "view": oneOf("outline has the names of a feature's requirements and not their text: right for a large feature. Default full.", "full", "outline")},
+	tool("read", "Read", "Features, changes, inputs, findings and pages, several at once. A ref is a feature's slug, “feature#Requirement name” for one requirement, a number such as OT-12, “docs/slug” for a page, or “docs” for the list of pages. The pictures of an idea, feedback or a change come with it.", false, []string{"refs"},
+		Schema{"project": project, "refs": array(text, "What to read."), "view": oneOf("outline has the names of a feature's requirements and not their text: right for a large feature. No pictures come with it. Default full.", "full", "outline")},
 		func(ctx context.Context, c *call, in struct {
 			someRefs
 			View string `json:"view"`
@@ -248,7 +248,7 @@ var All = []Tool{
 			url, err := c.Upload(c.Actor, c.project, i)
 			return "Send a PNG, JPEG, WebP or GIF of up to 8 MB within 15 minutes:\n\n    curl --fail-with-body --data-binary @picture.png '" + url + "'\n\nThe address works once.", err
 		}),
-	tool("see_image", "See a picture", "Gives an address that shows one picture, by its number: “image 12”, or “image:12” in the text of an idea. Fetch it at once and look at it, before you work on something that has pictures.", false, []string{"image"},
+	tool("see_image", "See a picture", "Shows one picture by its number: “image 12”, or “image:12” in the text of an idea. read and brief bring the pictures of an entry by themselves; this is for one that did not fit. The answer also has an address to fetch it as a file.", false, []string{"image"},
 		Schema{"project": project, "image": Schema{"type": "integer", "description": "Its number."}},
 		func(ctx context.Context, c *call, in struct {
 			Project string `json:"project"`
@@ -261,8 +261,9 @@ var All = []Tool{
 			if c.Show == nil {
 				return "", refuse("This server shows no pictures here.")
 			}
+			c.shots = []shot{{in.Image, fmt.Sprintf("image %d", in.Image)}}
 			url, err := c.Show(c.Actor, c.project, in.Image)
-			return "Fetch it within 15 minutes, then open the file (" + kind + "):\n\n    curl --fail -o image-" + strconv.FormatInt(in.Image, 10) + " '" + url + "'\n\nThe address works once.", err
+			return "As a file (" + kind + "), to fetch within 15 minutes and then open:\n\n    curl --fail -o image-" + strconv.FormatInt(in.Image, 10) + " '" + url + "'\n\nThe address works once.", err
 		}),
 	tool("pipeline", "Pipeline", "The open changes by stage and in order, with who is on each. With stage shipped or dropped, the last of those.", false, nil,
 		Schema{"project": project, "stage": oneOf("", store.Stages...)},
@@ -568,6 +569,9 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 	if n, err := store.ParseRef(c.project, ref); err == nil {
 		x, err := c.Store.Change(ctx, c.project, ref)
 		if err == nil {
+			if !outline {
+				c.speaks(x.Ref, x.Images, x.FullInputs...)
+			}
 			return dossier.Change(x), nil
 		} else if !errors.Is(err, store.ErrNotFound) {
 			return "", err
@@ -578,6 +582,9 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 			return "", err
 		}
 		if len(said) > 0 {
+			if !outline {
+				c.speaks(full, nil, said[0])
+			}
 			return dossier.Input(said[0]), nil
 		}
 		all, err := c.Store.Findings(ctx, c.project.ID, "")
@@ -601,6 +608,9 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 		x, err := c.Store.Change(ctx, c.project, ref) // by its slug
 		if err != nil {
 			return "", err
+		}
+		if !outline {
+			c.speaks(x.Ref, x.Images, x.FullInputs...)
 		}
 		return dossier.Change(x), nil
 	} else if err != nil {
@@ -704,6 +714,9 @@ func (c *call) brief(ctx context.Context, refs []string) (string, error) {
 			}
 			features = append(features, f)
 		}
+	}
+	for _, x := range all {
+		c.speaks(x.Ref, x.Images, x.FullInputs...)
 	}
 	return dossier.Brief(c.project, all, features), nil
 }

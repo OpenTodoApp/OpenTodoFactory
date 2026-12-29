@@ -6,6 +6,9 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -368,7 +371,7 @@ func TestAnAgentSeesAPictureOnce(t *testing.T) {
 	}
 	_ = res.Body.Close()
 	out, _ = s.tool(token, "read", map[string]any{"refs": []string{ref}})
-	for _, want := range []string{"Tags: look", "Links: https://example.com", "see_image: 1"} {
+	for _, want := range []string{"Tags: look", "Links: https://example.com", "see_image): 1"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q is not in\n%s", want, out)
 		}
@@ -386,5 +389,91 @@ func TestAnAgentSeesAPictureOnce(t *testing.T) {
 	}
 	if out, ok := s.tool(token, "see_image", map[string]int{"image": 99}); ok {
 		t.Fatal(out)
+	}
+}
+
+// drawn is a picture of a size, with so many bytes after it.
+func drawn(w, h, more int) []byte {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, w, h)))
+	return append(b.Bytes(), make([]byte, more)...)
+}
+
+func TestPicturesComeWithTheEntry(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	said, _ := s.tool(token, "add_input", map[string]any{"text": "the badge is wrong", "kind": "feedback"})
+	ref, _, _ := strings.Cut(said, " ")
+	put := func(body []byte) {
+		t.Helper()
+		out, _ := s.tool(token, "add_image", map[string]string{"ref": ref, "label": "the badge"})
+		_, path, _ := strings.Cut(out, "'")
+		path, _, _ = strings.Cut(path, "'")
+		res, err := http.Post(s.URL+path, "", bytes.NewReader(body))
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(err, res)
+		}
+		_ = res.Body.Close()
+	}
+	// ask gives the words of an answer, and the pictures in it.
+	ask := func(tool string, args map[string]any) (words string, pictures [][]byte) {
+		t.Helper()
+		var got struct {
+			Result struct {
+				Content []struct {
+					Type, Text, MimeType string
+					Data                 []byte
+				}
+			}
+		}
+		s.must(token, "POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}}, &got)
+		for _, c := range got.Result.Content {
+			words += c.Text + "\n"
+			if c.Type == "image" {
+				if c.MimeType != "image/png" {
+					t.Fatal(c.MimeType)
+				}
+				pictures = append(pictures, c.Data)
+			}
+		}
+		return words, pictures
+	}
+	small := drawn(3, 2, 0)
+	put(small)
+	words, got := ask("read", map[string]any{"refs": []string{ref}})
+	if len(got) != 1 || !bytes.Equal(got[0], small) || !strings.Contains(words, "the badge is wrong") || !strings.Contains(words, "image 1, of "+ref+":") {
+		t.Fatal(words, len(got))
+	}
+	if words, got = ask("read", map[string]any{"refs": []string{ref}, "view": "outline"}); len(got) != 0 || !strings.Contains(words, "see_image): 1") {
+		t.Fatal(words, len(got))
+	}
+	// One too heavy, one too wide and one that is broken stay out, and so does what comes after four.
+	put(drawn(3, 2, 3<<20))
+	put(drawn(8001, 1, 0))
+	put([]byte("\x89PNG\r\n\x1a\n"))
+	for range 4 {
+		put(small)
+	}
+	words, got = ask("read", map[string]any{"refs": []string{ref}})
+	_, missing, _ := strings.Cut(words, "Not in this answer: ")
+	if missing, _, _ = strings.Cut(missing, ". Get each"); len(got) != 4 || missing != fmt.Sprintf("image 2, of %[1]s; image 3, of %[1]s; image 4, of %[1]s; image 8, of %[1]s", ref) {
+		t.Fatal(missing, len(got))
+	}
+	if words, got = ask("see_image", map[string]any{"image": 8}); len(got) != 1 || !strings.Contains(words, "curl") {
+		t.Fatal(words, len(got))
+	}
+	if words, got = ask("see_image", map[string]any{"image": 2}); len(got) != 0 || !strings.Contains(words, "curl") {
+		t.Fatal(words, len(got))
+	}
+	// Whoever builds the change that came of it sees them too.
+	ask("propose", map[string]any{"features": []any{map[string]any{"slug": "badge", "title": "Badge", "purpose": "A badge"}}, "changes": []any{map[string]any{"slug": "fix", "title": "Right badge", "summary": "The badge is right.", "inputs": []string{ref},
+		"requirements": []any{map[string]any{"feature": "badge", "op": "add", "name": "Count", "text": "It SHALL count.\n\n#### Scenario: One\n- **WHEN** one\n- **THEN** one"}}}}})
+	if words, got = ask("brief", map[string]any{"refs": []string{"fix"}}); len(got) != 4 {
+		t.Fatal(words, len(got))
+	}
+	// Not from another project.
+	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Other", "key": "OT"}, nil)
+	if words, got = ask("see_image", map[string]any{"project": "other", "image": 1}); len(got) != 0 || strings.Contains(words, "curl") {
+		t.Fatal(words, len(got))
 	}
 }

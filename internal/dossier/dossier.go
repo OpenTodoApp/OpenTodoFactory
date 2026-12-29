@@ -269,6 +269,11 @@ func Next(p *store.Project, q *store.Queue) string {
 			if len(i.Waits) > 0 {
 				line += ". Not yet: it waits for " + strings.Join(i.Waits, ", ")
 			}
+			if i.Pictures == 1 {
+				line += ". It has a picture: read it, and look"
+			} else if i.Pictures > 1 {
+				line += fmt.Sprintf(". It has %d pictures: read it, and look", i.Pictures)
+			}
 			b.line("%s", line)
 			if i.Talk != nil {
 				b.line("%s", Talk(i.Talk.Notes))
@@ -437,7 +442,7 @@ func Change(c *store.FullChange) string {
 	}
 	b.line("%s", Talk(c.Talk))
 	if len(c.Images) > 0 {
-		b.line("\n## Pictures\n\nLook at them with see_image.\n")
+		b.line("\n## Pictures\n\nOne that does not come with this answer: see_image.\n")
 		for _, i := range c.Images {
 			b.line("- image %d%s%s", i.ID, suffix(", ", i.Kind, ""), suffix(": ", i.Label, ""))
 		}
@@ -665,7 +670,7 @@ func Input(i store.Input) string {
 		b.line("\nLinks: %s", strings.Join(i.Links, " "))
 	}
 	if len(i.Images) > 0 {
-		b.line("\nPictures, to look at with see_image: %s", strings.Trim(strings.ReplaceAll(fmt.Sprint(i.Images), " ", ", "), "[]"))
+		b.line("\nPictures (one that does not come with this answer: see_image): %s", strings.Trim(strings.ReplaceAll(fmt.Sprint(i.Images), " ", ", "), "[]"))
 	}
 	b.line("%s", Talk(i.Notes))
 	if i.Outcome != "" || len(i.Changes) > 0 {

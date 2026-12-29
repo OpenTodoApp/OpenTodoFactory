@@ -25,6 +25,8 @@ project can turn on.
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its
   cases under it.
+- An agent that opens an idea, feedback or a change sees its pictures at once, together with the words. Whoever builds a
+  change also sees those of the ideas and feedback it came from.
 - What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
