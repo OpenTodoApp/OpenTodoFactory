@@ -15,6 +15,8 @@ project can turn on.
 - What came out is shown in pictures, the newest first, under Released in Changes. Open one, and a line that you drag, or move
   with the arrow keys, shows how it was and how it is, beside what you had said. “Next” leads to the one before. If something is
   still missing, say it there: it becomes an idea in line for the agents, linked to the change.
+- On what is released, one press says that it works. The page then says who tried it and that nothing is left for you, and it
+  leads on to the next thing that waits, as every finished entry does. What is wrong with it is behind the dots.
 - Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
   them is the line: five places from what came in today to what was released today, with how much stands at each and the
   newest of it. The bar at the bottom says how much waits for you and opens the first.

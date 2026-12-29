@@ -318,7 +318,7 @@ export default function ChangesPage() {
             </>
           ) : set === 'shipped' ? (
             first && (
-              <Link href={`/${project.slug}/changes/${first.ref}`} className="ui-btn ui-btn--primary ui-btn--lg">
+              <Link href={`/${project.slug}/changes/${first.ref}?look`} className="ui-btn ui-btn--primary ui-btn--lg">
                 {t('Look at them one by one')}
                 <Icon name="arrow-right" />
               </Link>
@@ -438,7 +438,7 @@ function Results({ all }: { all: Change[] }) {
             )}
             <div className="flex flex-1 flex-col gap-1 p-4">
               <Link
-                href={`/${project.slug}/changes/${c.ref}`}
+                href={`/${project.slug}/changes/${c.ref}?look`}
                 className="line-clamp-2 text-title text-strong wrap-anywhere after:absolute after:inset-0"
               >
                 {c.title}

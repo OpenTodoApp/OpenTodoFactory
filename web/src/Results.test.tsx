@@ -48,16 +48,20 @@ const out = (ref: string, title: string, shipped: number, more = {}) => ({
 })
 
 let images: Image[]
+let waits: object[]
+let more: object
 let inputs: object[]
 const sent: string[] = []
 beforeEach(() => {
   sent.length = 0
   images = [shot(7, 'before'), shot(8, 'after')]
   inputs = []
+  waits = []
+  more = {}
   Element.prototype.scrollBy = () => {} // jsdom has none
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method && init.method !== 'GET') sent.push(`${init.method} ${url} ${init.body ?? ''}`)
-    const one = { images, said: [said('FAC-1', 'Ada', 'human', 'I want them large.')] }
+    const one = { images, said: [said('FAC-1', 'Ada', 'human', 'I want them large.')], ...more }
     const data = url.endsWith('/changes/FAC-3')
       ? out('FAC-3', 'Pictures open large', 30, one)
       : url.includes('/changes?stage=shipped')
@@ -66,17 +70,19 @@ beforeEach(() => {
             out('FAC-3', 'Pictures open large', 30, { before: 7, after: 8 }),
             out('FAC-4', 'In words', 20, { summary: 'Nothing to see.' }),
           ]
-        : url.includes('/trace/')
-          ? { inputs: [], changes: [] }
-          : url.includes('/inputs')
-            ? inputs
-            : url.endsWith('/queue')
-              ? { items: [{ ref: 'FAC-9' }], checked: 0, checkedBy: '' }
-              : url.endsWith('/ready')
-                ? { ready: [], blocked: [] }
-                : url.endsWith('/factory')
-                  ? { counts: { stages: { shipped: 3 } } }
-                  : []
+        : url.endsWith('/changes')
+          ? waits
+          : url.includes('/trace/')
+            ? { inputs: [], changes: [] }
+            : url.includes('/inputs')
+              ? inputs
+              : url.endsWith('/queue')
+                ? { items: [{ ref: 'FAC-9' }], checked: 0, checkedBy: '' }
+                : url.endsWith('/ready')
+                  ? { ready: [], blocked: [] }
+                  : url.endsWith('/factory')
+                    ? { counts: { stages: { shipped: 3 } } }
+                    : []
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
   })
 })
@@ -152,7 +158,7 @@ test('Something is missing: it is an idea in line, linked to the change, which s
 test('From one result to the one before it that can be looked at', async () => {
   const bar = await show(undefined, false)
   const next = await within(bar).findByRole('link', { name: /^Next/ })
-  expect(next.getAttribute('href')).toBe('/factory/changes/FAC-2')
+  expect(next.getAttribute('href')).toBe('/factory/changes/FAC-2?look')
   expect(within(bar).queryByRole('button', { name: 'Something is missing' })).toBeNull()
 })
 
@@ -171,4 +177,33 @@ test('What came out is listed with its pictures, the newest first', async () => 
     '/api/v1/projects/factory/images/5',
   ])
   expect(cards[1].textContent).toContain('Nothing to see.')
+})
+
+test('Nobody tried it: one press says that it works, and the way on is what waits for the person', async () => {
+  waits = [out('FAC-8', 'A new idea', 0, { stage: 'proposed' })]
+  const bar = await show()
+  const next = await within(bar).findByRole('link', { name: /Next: A new idea/ })
+  expect(next.getAttribute('href')).toBe('/factory/changes/FAC-8')
+  more = { tried: { by: 'Ada', at: 1, works: true } }
+  fireEvent.click(within(bar).getByRole('button', { name: 'It works' }))
+  await within(bar).findByText('You tried it, and it works')
+  expect(sent).toEqual(['POST /api/v1/projects/factory/changes/FAC-3/tried {"works":true}'])
+  expect(within(bar).queryByRole('button', { name: 'It works' })).toBeNull()
+  expect(within(bar).getByRole('link', { name: /Next: A new idea/ })).toBeTruthy()
+})
+
+test('Tried before: it says so, and asks for no words', async () => {
+  more = { tried: { by: 'Grace', at: 1, works: true } }
+  const bar = await show()
+  expect(bar.textContent).toContain('Grace tried it, and it works')
+  expect(bar.textContent).toContain('Nothing is left for you here.')
+  expect(within(bar).queryByRole('textbox')).toBeNull()
+})
+
+test('Looking through what came out, Next leads to the one before, whatever waits', async () => {
+  history.replaceState(null, '', '/factory/changes/FAC-3?look')
+  waits = [out('FAC-8', 'A new idea', 0, { stage: 'proposed' })]
+  const bar = await show()
+  const next = await within(bar).findByRole('link', { name: /^Next/ })
+  expect(next.getAttribute('href')).toBe('/factory/changes/FAC-2?look')
 })

@@ -122,6 +122,7 @@ export function Question({ of }: { of: Decision }) {
       </article>
       <Bar
         here={d.ref}
+        over={!waits}
         state={
           waits ? (
             <Stands icon="circle-help" hue="orange">

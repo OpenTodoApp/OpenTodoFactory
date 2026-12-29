@@ -10,7 +10,7 @@ import { Elsewhere, inline } from './md'
 import { held, need, openPull, theirs, type Need } from './need'
 import { place, useQueue } from './queue'
 import { Ago, copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
-import { Link } from './router'
+import { Link, usePlace } from './router'
 import { toClear, understood } from './Understood'
 import { clock, Pulse, QUIET, useNow } from './Timeline'
 import { Button } from './ui/Button'
@@ -102,10 +102,12 @@ export function ChangeBar({
   hand: () => void
   release: () => void
 }) {
-  const { project, edit } = useHere()
+  const { status, project, edit } = useHere()
   const base = `/projects/${project.slug}`
   const make = useMake()
-  const [saying, setSaying] = useState<'wrong' | 'cant' | 'turned' | 'missing'>()
+  // Somebody looks through what came out, one by one.
+  const look = usePlace().query.has('look')
+  const [saying, setSaying] = useState<'wrong' | 'cant' | 'missing'>()
   const [busy, setBusy] = useState(false)
   const line = useQueue().find(c.ref)
   const inLine = useInLine(line, c.talk)
@@ -158,6 +160,14 @@ export function ChangeBar({
     </Button>
   )
   const change = second(t('Change something'), chat.open)
+
+  // Of what is released: what is missing, and that it works, once.
+  const said = edit && over && !c.wordsOnly && (
+    <>
+      {second(t('Something is missing'), () => setSaying('missing'))}
+      {!c.tried?.works && second(t('It works'), () => press(() => answer({ works: true }, t('Good. It is finished.'))))}
+    </>
+  )
 
   type Say = { state: ReactNode; acts?: ReactNode; undo?: ReactNode }
   const says: Record<Need, () => Say> = {
@@ -323,19 +333,36 @@ export function ChangeBar({
             ),
           }
         : {
-            state: (
-              <Stands icon="circle-check" hue="green">
-                {c.wordsOnly
-                  ? t('The new words are in place')
-                  : c.shipped
-                    ? t('Released on {date}', { date: when(c.shipped) })
-                    : t('Released')}
-              </Stands>
-            ),
-            acts: over && !c.wordsOnly && (
+            state:
+              c.tried && !c.wordsOnly ? (
+                <>
+                  {c.tried.works ? (
+                    <Stands icon="circle-check" hue="green">
+                      {c.tried.by === status.me?.name
+                        ? t('You tried it, and it works')
+                        : t('{name} tried it, and it works', { name: c.tried.by })}
+                    </Stands>
+                  ) : (
+                    <Stands icon="bot" hue="cyan">
+                      {t('Something was wrong, and the agents know')}
+                    </Stands>
+                  )}
+                  <span>{t('Nothing is left for you here.')}</span>
+                </>
+              ) : (
+                <Stands icon="circle-check" hue="green">
+                  {c.wordsOnly
+                    ? t('The new words are in place')
+                    : c.shipped
+                      ? t('Released on {date}', { date: when(c.shipped) })
+                      : t('Released')}
+                </Stands>
+              ),
+            undo: said,
+            acts: (
               <>
-                {edit && second(t('Something is missing'), () => setSaying('missing'))}
-                {older && <Next brief name={older.title} href={`/${project.slug}/changes/${older.ref}`} />}
+                {said}
+                {older && <Next brief name={older.title} href={`/${project.slug}/changes/${older.ref}?look`} />}
               </>
             ),
           },
@@ -368,7 +395,7 @@ export function ChangeBar({
         : ''
 
   const close = () => setSaying(undefined)
-  const fields: Record<'wrong' | 'cant' | 'turned' | 'missing', Field> = {
+  const fields: Record<'wrong' | 'cant' | 'missing', Field> = {
     wrong: {
       label: t('What did you see?'),
       close,
@@ -402,24 +429,11 @@ export function ChangeBar({
           t('It is an idea now, in line for the agents.'),
         ),
     },
-    turned: {
-      label: t('Say how it turned out'),
-      close,
-      send: (text) =>
-        run(
-          () =>
-            ask('POST', base + '/inputs', {
-              kind: 'feedback',
-              feature: c.features[0] ?? '',
-              text: `${text}\n\n(${c.ref})`,
-            }),
-          t('It is in the feedback, for an agent to take up.'),
-        ),
-    },
   }
   return (
     <Bar
       here={c.ref}
+      over={now === 'nothing' && !look}
       undo={undo}
       state={state}
       chat={chat}
@@ -446,11 +460,12 @@ export function ChangeBar({
           : []),
         edit &&
           over &&
+          now === 'nothing' &&
           !c.wordsOnly && {
-            name: t('Say how it turned out'),
+            name: t('Something is wrong'),
             hint: t('It goes to the feedback'),
             icon: 'message-square',
-            do: () => setSaying('turned'),
+            do: () => setSaying('wrong'),
           },
         ...menu,
       ]}

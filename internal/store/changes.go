@@ -124,10 +124,19 @@ type FullChange struct {
 	Decisions    []Decision     `json:"decisions"`
 	Images       []Image        `json:"images"`
 	Talk         []Note         `json:"talk"`
+	// Tried is the last a person said of a try.
+	Tried *TriedBy `json:"tried,omitempty"`
 	// Repo is what the repository says of its tasks, when it is something else.
 	Repo *RepoTasks `json:"repo,omitempty"`
 	// Amiss is what does not fit between the last note of whoever is on it, the tasks and the links.
 	Amiss []Amiss `json:"amiss,omitempty"`
+}
+
+// TriedBy is who tried a change, and how it went.
+type TriedBy struct {
+	By    string `json:"by"`
+	At    int64  `json:"at"`
+	Works bool   `json:"works"`
 }
 
 // RepoTasks is the checklist of a change in its repository, beside the one here.
@@ -344,6 +353,14 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 		return nil, err
 	}
 	if c.Decisions, err = s.Decisions(ctx, p, "", append([]string{c.Ref}, c.Inputs...)...); err != nil {
+		return nil, err
+	}
+	var tried TriedBy
+	err = s.rd.QueryRowContext(ctx, `SELECT by, at, verb = 'tried' FROM events WHERE project_id = ? AND ref = ? AND by_kind = 'human' AND verb IN ('tried','found wrong')
+	  ORDER BY id DESC LIMIT 1`, p.ID, c.Ref).Scan(&tried.By, &tried.At, &tried.Works)
+	if err == nil {
+		c.Tried = &tried
+	} else if !noRows(err) {
 		return nil, err
 	}
 	if c.Stage != Shipped && c.Stage != Dropped {
