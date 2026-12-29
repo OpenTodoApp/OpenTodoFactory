@@ -1,0 +1,405 @@
+// Package dossier writes what Factory knows as Markdown: for agents, who read nothing else, and for whoever wants a
+// project as files.
+package dossier
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+)
+
+type page struct{ strings.Builder }
+
+func (p *page) line(format string, a ...any) { fmt.Fprintf(p, format+"\n", a...) }
+
+func cut(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return strings.TrimSpace(string(r[:n-1])) + "…"
+	}
+	return s
+}
+
+func day(at int64) string { return time.Unix(at, 0).UTC().Format(time.DateOnly) }
+
+func tests(n map[string]int) string {
+	var all []string
+	for _, state := range []string{"passing", "failing", "written", "planned"} {
+		if n[state] > 0 {
+			all = append(all, fmt.Sprintf("%d %s", n[state], state))
+		}
+	}
+	if all == nil {
+		return "no tests known"
+	}
+	return "tests: " + strings.Join(all, ", ")
+}
+
+// Whole is a project as the map shows it.
+type Whole struct {
+	Project  *store.Project
+	Counts   store.Counts
+	Features []store.Feature
+	Changes  []store.Change
+	Docs     int
+}
+
+// Map is the project on one page: every feature in a line, and the pipeline.
+func Map(w Whole) string {
+	var b page
+	b.line("# %s (%s)\n", w.Project.Name, w.Project.Slug)
+	if w.Project.Purpose != "" {
+		b.line("%s\n", w.Project.Purpose)
+	}
+	b.line("%d features with %d built requirements. %d open changes, %d shipped. %d inputs wait to be turned into work, %d findings are open. %d documentation pages.",
+		w.Counts.Features, w.Counts.Requirements, len(w.Changes), w.Counts.Stages[store.Shipped], w.Counts.Inputs, w.Counts.Findings, w.Docs)
+	if w.Project.Repo != "" {
+		b.line("Code: https://github.com/%s", w.Project.Repo)
+	}
+	if w.Project.Guide != "" {
+		b.line("\n## How to work here\n\n%s", w.Project.Guide)
+	}
+	b.line("\n## Features\n\nslug (state, built requirements; open changes): what it is for")
+	area := "\x00"
+	for _, f := range w.Features {
+		if f.Area != area {
+			area = f.Area
+			if area == "" {
+				b.line("\n### No area\n")
+			} else {
+				b.line("\n### %s\n", area)
+			}
+		}
+		more := ""
+		if len(f.Changes) > 0 {
+			more = "; " + strings.Join(f.Changes, " ")
+		}
+		purpose := cut(f.Purpose, 140)
+		if purpose == "" {
+			purpose = f.Title
+		}
+		b.line("- %s (%s, %d%s): %s", f.Slug, f.State, f.Built, more, purpose)
+	}
+	b.line("\n## Pipeline\n")
+	pipeline(&b, w.Changes)
+	return b.String()
+}
+
+func pipeline(b *page, all []store.Change) {
+	if len(all) == 0 {
+		b.line("Nothing is planned.")
+	}
+	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review"}
+	for _, stage := range []string{store.Building, store.Review, store.Next, store.Backlog, store.Proposed} {
+		first := true
+		for _, c := range all {
+			if c.Stage != stage {
+				continue
+			}
+			if first {
+				b.line("### %s\n", names[stage])
+				first = false
+			}
+			b.line("- %s", ChangeLine(c))
+		}
+		if !first {
+			b.line("")
+		}
+	}
+}
+
+// ChangeLine is a change in a line.
+func ChangeLine(c store.Change) string {
+	s := c.Ref + " " + c.Title
+	var more []string
+	if c.Priority != "none" {
+		more = append(more, c.Priority)
+	}
+	if len(c.Features) > 0 {
+		more = append(more, "in "+strings.Join(c.Features, ", "))
+	}
+	if c.Tasks > 0 {
+		more = append(more, fmt.Sprintf("%d of %d tasks", c.Done, c.Tasks))
+	}
+	if len(c.Waits) > 0 {
+		more = append(more, "waits for "+strings.Join(c.Waits, ", "))
+	}
+	if c.Work != nil {
+		by := "with " + c.Work.Who
+		if c.Work.Quiet {
+			by += " (quiet since " + time.Unix(c.Work.Beat, 0).UTC().Format("2006-01-02 15:04") + " UTC)"
+		}
+		more = append(more, by)
+	}
+	if len(more) > 0 {
+		s += " (" + strings.Join(more, "; ") + ")"
+	}
+	for _, l := range c.Links {
+		s += " " + l.URL
+	}
+	return s
+}
+
+// Pipeline is the open changes in their order.
+func Pipeline(p *store.Project, all []store.Change) string {
+	var b page
+	b.line("# %s: pipeline\n", p.Name)
+	pipeline(&b, all)
+	return b.String()
+}
+
+// Feature is one feature. An outline has the names of its requirements and not their text.
+func Feature(f *store.FullFeature, outline bool) string {
+	var b page
+	b.line("# %s (%s)\n", f.Title, f.Slug)
+	if f.Purpose != "" {
+		b.line("%s\n", f.Purpose)
+	}
+	b.line("State: %s, revision %d. %d requirements built, %d coming. %s.", f.State, f.Rev, f.Built, f.Coming, tests(f.Tests))
+	if f.Area != "" {
+		b.line("Area: %s", f.Area)
+	}
+	if f.Doc != "" && !outline {
+		b.line("\n## How it works\n\n%s", f.Doc)
+	}
+	if len(f.Requirements) > 0 {
+		b.line("\n## Built requirements\n")
+	}
+	for _, r := range f.Requirements {
+		if outline {
+			b.line("- %s (%s)%s", r.Name, coverage(r.Scenarios), next(r.Next))
+			continue
+		}
+		b.line("### Requirement: %s\n%s\n", r.Name, r.Text)
+		var facts []string
+		if r.Evidence != "" {
+			facts = append(facts, "built by "+r.Evidence)
+		}
+		facts = append(facts, coverage(r.Scenarios))
+		b.line("_%s%s_\n", strings.Join(facts, "; "), next(r.Next))
+	}
+	if len(f.New) > 0 {
+		b.line("\n## Coming, not built yet\n")
+		for _, c := range f.New {
+			b.line("- %s in %s (%s)", c.Name, c.Change, c.Stage)
+		}
+	}
+	if len(f.TestList) > 0 && !outline {
+		b.line("\n## Tests\n")
+		for _, t := range f.TestList {
+			b.line("- %s", testLine(t))
+		}
+	}
+	if len(f.Docs) > 0 {
+		b.line("\n## Documentation\n")
+		for _, d := range f.Docs {
+			b.line("- docs/%s: %s", d.Slug, d.Title)
+		}
+	}
+	first := true
+	for _, i := range f.Said {
+		if i.State == "new" {
+			if first {
+				b.line("\n## What people say, unanswered\n")
+				first = false
+			}
+			b.line("- %s (%s, %s): %s", i.Ref, i.By, day(i.Created), cut(i.Text, 300))
+		}
+	}
+	return b.String()
+}
+
+func testLine(t store.Test) string {
+	at := t.Requirement
+	if t.Scenario != "" {
+		at += " › " + t.Scenario
+	}
+	s := t.State + ": " + t.Title + " (" + at + ")"
+	if t.Ref != "" {
+		s += " `" + t.Ref + "`"
+	}
+	return s
+}
+
+func coverage(all []store.Scenario) string {
+	n := 0
+	for _, s := range all {
+		if s.State == "passing" || s.State == "written" {
+			n++
+		}
+	}
+	return fmt.Sprintf("%d of %d scenarios have a test", n, len(all))
+}
+
+func next(all []store.Coming) string {
+	var s string
+	for _, c := range all {
+		s += fmt.Sprintf("; %s will %s it", c.Change, c.Op)
+	}
+	return s
+}
+
+// Change is one change, whole.
+func Change(c *store.FullChange) string {
+	var b page
+	b.line("# %s %s\n", c.Ref, c.Title)
+	b.line("Stage: %s. Priority: %s. Slug: %s. Written by %s on %s.", c.Stage, c.Priority, c.Slug, c.By, day(c.Created))
+	if c.Shipped > 0 {
+		b.line("Shipped on %s.", day(c.Shipped))
+	}
+	if len(c.Waits) > 0 {
+		b.line("Waits for %s: build those first.", strings.Join(c.Waits, ", "))
+	}
+	if c.Work != nil {
+		b.line("%s is on it since %s: %s", c.Work.Who, time.Unix(c.Work.Started, 0).UTC().Format("2006-01-02 15:04 UTC"), c.Work.Note)
+	}
+	for _, l := range c.Links {
+		b.line("- %s: %s%s", l.Kind, l.URL, suffix(" (", l.State, ")"))
+	}
+	if c.Why != "" {
+		b.line("\n## Why\n\n%s", c.Why)
+	}
+	b.line("\n## Requirements")
+	for _, op := range []struct{ op, title string }{{spec.Add, "New"}, {spec.Modify, "Changed: this is the whole new text"}, {spec.Rename, "Renamed"}, {spec.Remove, "Removed"}} {
+		first := true
+		for _, d := range c.Requirements {
+			if d.Op != op.op {
+				continue
+			}
+			if first {
+				b.line("\n### %s", op.title)
+				first = false
+			}
+			switch d.Op {
+			case spec.Rename:
+				b.line("\n- %s: “%s” becomes “%s”", d.Feature, d.Name, d.NewName)
+				continue
+			case spec.Remove:
+				b.line("\n- %s: “%s”. %s", d.Feature, d.Name, cut(d.Text, 400))
+				continue
+			}
+			b.line("\n#### %s › %s\n\n%s", d.Feature, d.Name, strings.ReplaceAll(d.Text, "#### Scenario:", "##### Scenario:"))
+			if d.Before != "" && d.Before != d.Text && c.Stage != store.Shipped {
+				b.line("\n<details><summary>As it is built now</summary>\n\n%s\n\n</details>", strings.ReplaceAll(d.Before, "#### Scenario:", "##### Scenario:"))
+			}
+		}
+	}
+	if c.Design != "" {
+		b.line("\n## Design\n\n%s", c.Design)
+	}
+	if c.TaskList != "" {
+		b.line("\n## Tasks\n\n%s", c.TaskList)
+	}
+	if len(c.Inputs) > 0 {
+		b.line("\n## What people asked for\n")
+		for _, i := range c.Inputs {
+			b.line("- %s (%s): %s", i.Ref, i.By, cut(i.Text, 600))
+		}
+	}
+	return b.String()
+}
+
+func suffix(before, s, after string) string {
+	if s == "" {
+		return ""
+	}
+	return before + s + after
+}
+
+// Brief is everything needed to build changes: the changes, and the features they are in.
+func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeature) string {
+	var b page
+	var refs []string
+	for _, c := range all {
+		refs = append(refs, c.Ref)
+	}
+	b.line("# To build in %s: %s\n", p.Name, strings.Join(refs, ", "))
+	if p.Repo != "" {
+		b.line("Repository: https://github.com/%s\n", p.Repo)
+	}
+	if p.Guide != "" {
+		b.line("## How to work here\n\n%s\n", p.Guide)
+	}
+	b.line(`## While you work
+
+- Say that you begin with start_work, then report_work at every step worth knowing: a note, the tasks you ticked, the pull request.
+- Put the ref (such as %s) in the pull request's title. That links it by itself.
+- Every scenario below is a test to write. Report it with its place in the code ("path::name") and its state.
+- Report the stage "review" when the pull request is open. When it is merged, "shipped" makes these requirements part of the features.
+- What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
+`, refs[0])
+	for _, c := range all {
+		b.line("---\n\n%s", Change(c))
+	}
+	if len(features) > 0 {
+		b.line("---\n\n# The features they are in, as built\n")
+	}
+	for _, f := range features {
+		b.line("## %s (%s)\n\n%s", f.Title, f.Slug, f.Purpose)
+		if f.Doc != "" {
+			b.line("\n%s", f.Doc)
+		}
+		if len(f.Requirements) > 0 {
+			b.line("\nBuilt requirements (read %s for their text):\n", f.Slug)
+			for _, r := range f.Requirements {
+				b.line("- %s", r.Name)
+			}
+		}
+		for _, d := range f.Docs {
+			b.line("\nPage: docs/%s, %s", d.Slug, d.Title)
+		}
+		var others []string
+		for _, ref := range f.Changes {
+			if !slices.Contains(refs, ref) {
+				others = append(others, ref)
+			}
+		}
+		if len(others) > 0 {
+			b.line("\nOther open changes here: %s", strings.Join(others, ", "))
+		}
+		b.line("")
+	}
+	return b.String()
+}
+
+// Findings are what is wrong, missing or possible.
+func Findings(all []store.Finding) string {
+	var b page
+	b.line("# Findings\n")
+	if len(all) == 0 {
+		b.line("None.")
+	}
+	for _, f := range all {
+		b.line("- **%s** %s, %s: %s [%s]\n  %s", f.Ref, f.Kind, f.Severity, f.Title, strings.Join(f.Refs, ", "), strings.ReplaceAll(strings.TrimSpace(f.Detail), "\n", "\n  "))
+	}
+	return b.String()
+}
+
+// Input is something someone said.
+func Input(i store.Input) string {
+	var b page
+	b.line("## %s: %s from %s, %s (%s)", i.Ref, i.Kind, i.By, day(i.Created), i.State)
+	if i.Feature != "" {
+		b.line("\nAbout the feature %s.", i.Feature)
+	}
+	b.line("\n> %s", strings.ReplaceAll(strings.TrimSpace(i.Text), "\n", "\n> "))
+	if i.Outcome != "" || len(i.Changes) > 0 {
+		b.line("\nBecame: %s", strings.TrimSpace(strings.Join(i.Changes, ", ")+" "+i.Outcome))
+	}
+	return b.String()
+}
+
+// Doc is a page of documentation.
+func Doc(d store.Doc) string {
+	var b page
+	b.line("# %s\n", d.Title)
+	if len(d.Features) > 0 {
+		b.line("_Features: %s_\n", strings.Join(d.Features, ", "))
+	}
+	b.line("%s", d.Body)
+	return b.String()
+}

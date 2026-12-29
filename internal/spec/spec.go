@@ -1,0 +1,259 @@
+// Package spec reads and writes the OpenSpec format: capability specs, change deltas and task lists. It knows Markdown
+// and nothing of the store, so that a change in OpenSpec's format is a change here alone.
+package spec
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Requirement is one rule of a feature: its name and everything under it, scenarios included.
+type Requirement struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// Spec is a capability as it is built.
+type Spec struct {
+	Title, Purpose string
+	Requirements   []Requirement
+}
+
+// What a delta does to a requirement.
+const (
+	Add    = "add"
+	Modify = "modify"
+	Remove = "remove"
+	Rename = "rename"
+)
+
+// Delta is one difference a change makes to a feature.
+type Delta struct {
+	Op      string `json:"op"`
+	Name    string `json:"name"`
+	NewName string `json:"newName,omitempty"` // only for Rename
+	Text    string `json:"text,omitempty"`
+}
+
+var (
+	reqHeading      = regexp.MustCompile(`^###\s+Requirement:\s*(.+?)\s*$`)
+	scenarioHeading = regexp.MustCompile(`^####\s+Scenario:\s*(.+?)\s*$`)
+	renameLine      = regexp.MustCompile("^\\s*-?\\s*(FROM|TO):\\s*`?(?:###\\s+)?(?:Requirement:\\s*)?(.+?)`?\\s*$")
+	taskLine        = regexp.MustCompile(`^\s*[-*]\s+\[([ xX])\]\s+(.+)$`)
+	normative       = regexp.MustCompile(`\b(SHALL|MUST)\b`)
+)
+
+// section is a "## " part of a document; lines inside a code fence are never headings.
+type section struct {
+	title string
+	lines []string
+}
+
+func sections(md string) []section {
+	all := []section{{}}
+	fenced := false
+	for _, line := range strings.Split(strings.ReplaceAll(md, "\r\n", "\n"), "\n") {
+		if fence(line) {
+			fenced = !fenced
+		}
+		if title, ok := strings.CutPrefix(line, "## "); ok && !fenced {
+			all = append(all, section{title: strings.TrimSpace(title)})
+			continue
+		}
+		last := &all[len(all)-1]
+		last.lines = append(last.lines, line)
+	}
+	return all
+}
+
+func fence(line string) bool { return strings.HasPrefix(strings.TrimSpace(line), "```") }
+
+func requirements(lines []string) []Requirement {
+	var all []Requirement
+	var body []string
+	fenced := false
+	flush := func() {
+		if len(all) > 0 {
+			all[len(all)-1].Text = strings.TrimSpace(strings.Join(body, "\n"))
+		}
+		body = nil
+	}
+	for _, line := range lines {
+		if fence(line) {
+			fenced = !fenced
+		}
+		if m := reqHeading.FindStringSubmatch(line); m != nil && !fenced {
+			flush()
+			all = append(all, Requirement{Name: m[1]})
+			continue
+		}
+		body = append(body, line)
+	}
+	flush()
+	return all
+}
+
+// ParseSpec reads openspec/specs/<capability>/spec.md.
+func ParseSpec(md string) Spec {
+	var s Spec
+	for i, part := range sections(md) {
+		switch {
+		case i == 0:
+			for _, line := range part.lines {
+				if t, ok := strings.CutPrefix(line, "# "); ok {
+					s.Title = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(t), "Specification"))
+				}
+			}
+		case strings.EqualFold(part.title, "Purpose"):
+			s.Purpose = strings.TrimSpace(strings.Join(part.lines, "\n"))
+		case strings.EqualFold(part.title, "Requirements"):
+			s.Requirements = append(s.Requirements, requirements(part.lines)...)
+		}
+	}
+	return s
+}
+
+// ParseDelta reads openspec/changes/<change>/specs/<capability>/spec.md.
+func ParseDelta(md string) []Delta {
+	var all []Delta
+	for _, part := range sections(md) {
+		verb, _, _ := strings.Cut(strings.ToUpper(part.title), " ")
+		op := map[string]string{"ADDED": Add, "MODIFIED": Modify, "REMOVED": Remove}[verb]
+		if op != "" {
+			for _, r := range requirements(part.lines) {
+				all = append(all, Delta{Op: op, Name: r.Name, Text: r.Text})
+			}
+			continue
+		}
+		if verb != "RENAMED" {
+			continue
+		}
+		from := ""
+		for _, line := range part.lines {
+			m := renameLine.FindStringSubmatch(line)
+			switch {
+			case m == nil:
+			case m[1] == "FROM":
+				from = m[2]
+			case from != "":
+				all = append(all, Delta{Op: Rename, Name: from, NewName: m[2]})
+				from = ""
+			}
+		}
+	}
+	return all
+}
+
+// Scenarios are the names of the scenarios in a requirement's text.
+func Scenarios(text string) []string {
+	var names []string
+	fenced := false
+	for _, line := range strings.Split(text, "\n") {
+		if fence(line) {
+			fenced = !fenced
+		}
+		if m := scenarioHeading.FindStringSubmatch(line); m != nil && !fenced {
+			names = append(names, m[1])
+		}
+	}
+	return names
+}
+
+// Lead is a requirement's text before its first scenario.
+func Lead(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		if scenarioHeading.MatchString(line) {
+			return strings.TrimSpace(strings.Join(lines[:i], "\n"))
+		}
+	}
+	return strings.TrimSpace(text)
+}
+
+// Problems says what OpenSpec's strict validation would refuse in a requirement.
+func Problems(text string) []string {
+	var all []string
+	if !normative.MatchString(Lead(text)) {
+		all = append(all, "says no SHALL or MUST before its first scenario")
+	}
+	if len(Scenarios(text)) == 0 {
+		all = append(all, `has no scenario ("#### Scenario: name", then - **WHEN** … and - **THEN** …)`)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### ") {
+			all = append(all, "has a heading above #### in its text, which would break the document")
+			break
+		}
+	}
+	return all
+}
+
+// Tasks counts the ticked and all the tasks of a checklist.
+func Tasks(md string) (done, all int) {
+	for _, line := range strings.Split(md, "\n") {
+		if m := taskLine.FindStringSubmatch(line); m != nil {
+			all++
+			if m[1] != " " {
+				done++
+			}
+		}
+	}
+	return done, all
+}
+
+// Section is the text of one "## " part of a document, or "".
+func Section(md string, titles ...string) string {
+	for _, part := range sections(md) {
+		for _, t := range titles {
+			if part.title != "" && strings.EqualFold(part.title, t) {
+				return strings.TrimSpace(strings.Join(part.lines, "\n"))
+			}
+		}
+	}
+	return ""
+}
+
+// WriteRequirements writes requirements under a heading already written.
+func WriteRequirements(b *strings.Builder, all []Requirement) {
+	for _, r := range all {
+		fmt.Fprintf(b, "### Requirement: %s\n%s\n\n", r.Name, strings.TrimSpace(r.Text))
+	}
+}
+
+// WriteSpec writes a capability's spec.md.
+func WriteSpec(slug string, s Spec) string {
+	var b strings.Builder
+	purpose := s.Purpose
+	if purpose == "" {
+		purpose = "To be written."
+	}
+	fmt.Fprintf(&b, "# %s Specification\n\n## Purpose\n%s\n\n## Requirements\n\n", slug, purpose)
+	WriteRequirements(&b, s.Requirements)
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}
+
+// WriteDelta writes a change's spec.md for one capability, in the order OpenSpec applies the parts.
+func WriteDelta(all []Delta) string {
+	var b strings.Builder
+	for _, part := range []struct{ op, title string }{{Rename, "RENAMED"}, {Remove, "REMOVED"}, {Modify, "MODIFIED"}, {Add, "ADDED"}} {
+		var in []Delta
+		for _, d := range all {
+			if d.Op == part.op {
+				in = append(in, d)
+			}
+		}
+		if len(in) == 0 {
+			continue
+		}
+		fmt.Fprintf(&b, "## %s Requirements\n\n", part.title)
+		for _, d := range in {
+			if d.Op == Rename {
+				fmt.Fprintf(&b, "- FROM: `### Requirement: %s`\n- TO: `### Requirement: %s`\n\n", d.Name, d.NewName)
+				continue
+			}
+			WriteRequirements(&b, []Requirement{{d.Name, d.Text}})
+		}
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}

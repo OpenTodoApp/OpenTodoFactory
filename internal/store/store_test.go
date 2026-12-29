@@ -1,0 +1,347 @@
+package store
+
+import (
+	"context"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+)
+
+func opened(t *testing.T) (*Store, *Project, Actor, Actor) {
+	t.Helper()
+	ctx := context.Background()
+	s, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	u, err := s.AddOwner(ctx, "a@example.org", "Ada", "correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ada := Actor{u.ID, "Ada", Human}
+	p, err := s.AddProject(ctx, ada, Project{Name: "Open To Do", Key: "ot"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, p, ada, Actor{u.ID, "Claude", Agent}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+const rem = "The app SHALL remind the person.\n\n#### Scenario: At the time\n- **WHEN** it is nine\n- **THEN** a notice shows"
+
+func reminders() Proposal {
+	return Proposal{
+		Features: []ProposedFeature{{Slug: "reminders", FeatureEdit: FeatureEdit{Title: ptr("Reminders"), Purpose: ptr("Nothing is forgotten.")}}},
+		Changes: []ProposedChange{{Slug: "first-reminders", ChangeEdit: ChangeEdit{Title: ptr("Remind people"), Priority: ptr("high"),
+			Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: "Remind", Text: rem}}}},
+			Tests: []TestReport{{Feature: "reminders", Requirement: "Remind", Scenario: "At the time"}}}},
+	}
+}
+
+func TestAnIdeaBecomesWorkAndShips(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	idea, err := s.AddInput(ctx, ada, p, "idea", "", "remind me of things")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := reminders()
+	in.Changes[0].Inputs = []string{idea}
+	got, err := s.Propose(ctx, claude, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Changes[0]
+	if got.Stage != Proposed {
+		t.Fatalf("an agent's change went to %s", got.Stage)
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Claude", false); err == nil {
+		t.Fatal("an agent started what no person accepted")
+	}
+	if err := s.Move(ctx, ada, p, []string{ref}, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, []string{ref}, "Codex", false); err == nil {
+		t.Fatal("two agents are on one change")
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Stage: Shipped}); err == nil {
+		t.Fatal("an agent shipped without a proof")
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Note: "done", Links: []Link{{URL: "https://github.com/a/b/pull/1", State: "merged"}},
+		Tests: []TestReport{{Feature: "reminders", Requirement: "Remind", Scenario: "At the time", Ref: "a_test.go::TestRemind", State: "passing"}}, Stage: Shipped}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.Feature(ctx, p.ID, "reminders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.State != "built" || len(f.Requirements) != 1 || f.Requirements[0].Evidence != "https://github.com/a/b/pull/1" || f.Requirements[0].Scenarios[0].State != "passing" || len(f.TestList) != 1 {
+		t.Fatalf("not built as said: %+v", f)
+	}
+	c, err := s.Change(ctx, p, ref)
+	if err != nil || c.Work != nil || len(c.Inputs) != 1 || c.Inputs[0].State != "done" {
+		t.Fatalf("%+v, %v", c, err)
+	}
+	if err := s.Move(ctx, ada, p, []string{ref}, Backlog, ""); err == nil {
+		t.Fatal("history was undone")
+	}
+}
+
+func TestAProposalSaysEverythingWrongAtOnceAndWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	s, p, _, claude := opened(t)
+	in := reminders()
+	in.Changes = append(in.Changes, ProposedChange{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Requirements: &[]FeatureDelta{
+		{Feature: "nowhere", Delta: spec.Delta{Op: spec.Add, Name: "A", Text: rem}},
+		{Feature: "reminders", Delta: spec.Delta{Op: spec.Modify, Name: "Gone", Text: "It works."}}}}})
+	_, err := s.Propose(ctx, claude, p, in)
+	bad, ok := err.(Problems)
+	if !ok || len(bad) != 4 {
+		t.Fatalf("%v", err)
+	}
+	if all, _ := s.Features(ctx, p.ID); len(all) != 0 {
+		t.Fatal("something was written")
+	}
+}
+
+func TestTheOrderOfThePipeline(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	in := Proposal{Features: reminders().Features}
+	for _, x := range []string{"a", "b", "c"} {
+		in.Changes = append(in.Changes, ProposedChange{Slug: x, ChangeEdit: ChangeEdit{Title: ptr(x), Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: x, Text: rem}}}}})
+	}
+	in.Changes[0].Waits = &[]string{"c"}
+	got, err := s.Propose(ctx, ada, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(ctx, ada, p, []string{got.Changes[2]}, "", got.Changes[0]); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := s.Changes(ctx, p, "", 0)
+	var order string
+	for _, c := range all {
+		order += c.Slug
+	}
+	if order != "cab" || len(all[1].Waits) != 1 {
+		t.Fatalf("%s %+v", order, all[1])
+	}
+	if err := s.EditChange(ctx, ada, p, got.Changes[2], ChangeEdit{Waits: &[]string{got.Changes[0]}}); err == nil {
+		t.Fatal("two changes wait for each other")
+	}
+}
+
+func TestRestoreAndRename(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	if _, err := s.Propose(ctx, ada, p, Proposal{Features: []ProposedFeature{{Slug: "r", FeatureEdit: FeatureEdit{Title: ptr("R"), Purpose: ptr("P")}, Built: []spec.Requirement{{Name: "One", Text: rem}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportTests(ctx, ada, p, []TestReport{{Feature: "r", Requirement: "One", State: "passing", Ref: "x"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Propose(ctx, ada, p, Proposal{Changes: []ProposedChange{{Slug: "ren", ChangeEdit: ChangeEdit{Title: ptr("Ren"), Requirements: &[]FeatureDelta{
+		{Feature: "r", Delta: spec.Delta{Op: spec.Rename, Name: "One", NewName: "Two"}}, {Feature: "r", Delta: spec.Delta{Op: spec.Modify, Name: "One", Text: rem + "\n- **AND** more"}}}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(ctx, ada, p, got.Changes, Shipped, ""); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := s.Feature(ctx, p.ID, "r")
+	if len(f.Requirements) != 1 || f.Requirements[0].Name != "Two" || !strings.Contains(f.Requirements[0].Text, "more") || f.TestList[0].Requirement != "Two" {
+		t.Fatalf("%+v", f)
+	}
+	revs, _ := s.Revisions(ctx, p.ID, "r")
+	if err := s.Restore(ctx, ada, p, "r", revs[0].Rev); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ = s.Feature(ctx, p.ID, "r"); f.Requirements[0].Name != "One" {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestImportFollowsTheRepository(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	files := map[string]string{
+		"openspec/specs/reminders/spec.md":                                "# reminders Specification\n\n## Purpose\nNothing is forgotten.\n\n## Requirements\n### Requirement: Remind\n" + rem + "\n",
+		"openspec/changes/later/proposal.md":                              "# Proposal\n\n## Why\nPeople snooze.\n",
+		"openspec/changes/later/tasks.md":                                 "- [x] 1.1 One\n- [ ] 1.2 Two\n",
+		"openspec/changes/later/specs/reminders/spec.md":                  "## ADDED Requirements\n### Requirement: Snooze\n" + rem + "\n",
+		"openspec/changes/archive/2026-01-02-old/proposal.md":             "## Why\nx",
+		"openspec/changes/archive/2026-01-02-old/specs/reminders/spec.md": "## ADDED Requirements\n### Requirement: Remind\n" + rem + "\n",
+		"docs/guide.md": "---\ntitle: Guide\nsection: Guides\nspecs: [reminders]\n---\n# Guide\n\nHello",
+	}
+	got, err := s.Import(ctx, ada, p, files)
+	if err != nil || got.Features != 1 || got.Changes != 1 || got.Shipped != 1 || got.Docs != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	c, err := s.Change(ctx, p, "later")
+	if err != nil || c.Stage != Building || c.Done != 1 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	f, _ := s.Feature(ctx, p.ID, "reminders")
+	if f.State != "changing" || f.Requirements[0].Evidence != "OT-1" || len(f.Docs) != 1 {
+		t.Fatalf("%+v", f)
+	}
+	if again, err := s.Import(ctx, ada, p, files); err != nil || again.Features+again.Shipped+again.Changes+again.Docs != 0 {
+		t.Fatalf("an import of the same did something: %+v %v", again, err)
+	}
+	// It is archived: the spec has it, and the change is shipped without being applied twice.
+	for name := range files {
+		if strings.Contains(name, "/later/") {
+			delete(files, name)
+		}
+	}
+	files["openspec/changes/archive/2026-02-02-later/proposal.md"] = "## Why\nPeople snooze."
+	files["openspec/specs/reminders/spec.md"] += "\n### Requirement: Snooze\n" + rem + "\n"
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = s.Change(ctx, p, "later"); c.Stage != Shipped {
+		t.Fatalf("%+v", c)
+	}
+	if f, _ = s.Feature(ctx, p.ID, "reminders"); len(f.Requirements) != 2 || f.Requirements[1].Evidence != c.Ref {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func TestWhatShippedHereSurvivesARepositoryThatDoesNotKnowIt(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	one := "## Purpose\nX.\n\n## Requirements\n### Requirement: One\n" + rem + "\n"
+	files := map[string]string{"openspec/specs/r/spec.md": one}
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Propose(ctx, ada, p, Proposal{Changes: []ProposedChange{{Slug: "two", ChangeEdit: ChangeEdit{Title: ptr("Two"), Requirements: &[]FeatureDelta{
+		{Feature: "r", Delta: spec.Delta{Op: spec.Add, Name: "Two", Text: rem}}, {Feature: "r", Delta: spec.Delta{Op: spec.Modify, Name: "One", Text: rem + " ours"}}}}}}})
+	if err == nil {
+		err = s.Move(ctx, ada, p, got.Changes, Shipped, "")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := s.Feature(ctx, p.ID, "r"); len(f.Requirements) != 2 || !strings.HasSuffix(f.Requirements[0].Text, "ours") {
+		t.Fatalf("%+v", f.Requirements)
+	}
+	files["openspec/changes/archive/2026-01-01-two/proposal.md"] = "## Why\nx"
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	if f, _ := s.Feature(ctx, p.ID, "r"); len(f.Requirements) != 1 || strings.HasSuffix(f.Requirements[0].Text, "ours") {
+		t.Fatalf("the repository knows the change and does not win: %+v", f.Requirements)
+	}
+}
+
+func TestCheckFindsAndForgets(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	long := func(end string) string {
+		return "The app SHALL send a push notification to every phone the person signed in with when the reminder of a task comes due " + end + rem[len("The app SHALL remind the person."):]
+	}
+	_, err := s.Propose(ctx, ada, p, Proposal{Features: []ProposedFeature{
+		{Slug: "a", FeatureEdit: FeatureEdit{Purpose: ptr("A")}, Built: []spec.Requirement{{Name: "Push a due reminder", Text: long("today")}, {Name: "Other", Text: rem}}},
+		{Slug: "b", FeatureEdit: FeatureEdit{Purpose: ptr("B")}, Built: []spec.Requirement{{Name: "Push the due reminder", Text: long("now")}, {Name: "Colours", Text: strings.Replace(rem, "remind the person", "paint labels in twelve colours chosen by hand", 1)}}}},
+		Changes: []ProposedChange{
+			{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Requirements: &[]FeatureDelta{{Feature: "a", Delta: spec.Delta{Op: spec.Modify, Name: "Other", Text: rem}}}}},
+			{Slug: "y", ChangeEdit: ChangeEdit{Title: ptr("Y"), Requirements: &[]FeatureDelta{{Feature: "a", Delta: spec.Delta{Op: spec.Remove, Name: "Other"}}}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Check(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := s.Findings(ctx, p.ID, "open")
+	var kinds []string
+	for _, f := range all {
+		kinds = append(kinds, f.Kind)
+	}
+	if !slices.Equal(kinds, []string{"inconsistency", "duplicate"}) {
+		t.Fatalf("%+v", all)
+	}
+	if o, r, _ := s.Check(ctx, p); o+r != 0 {
+		t.Fatal("a second look found something else")
+	}
+	if err := s.Move(ctx, ada, p, []string{"y"}, Dropped, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ := s.Check(ctx, p); r != 1 {
+		t.Fatal("the clash is over and still there")
+	}
+}
+
+// TestRealRepositories reads the checkouts FACTORY_REPOS names, separated by colons, and says how it went.
+func TestRealRepositories(t *testing.T) {
+	for _, dir := range filepath.SplitList(os.Getenv("FACTORY_REPOS")) {
+		t.Run(filepath.Base(dir), func(t *testing.T) {
+			ctx := context.Background()
+			s, p, ada, _ := opened(t)
+			files := map[string]string{}
+			for _, top := range []string{"openspec", "docs"} {
+				_ = filepath.WalkDir(filepath.Join(dir, top), func(name string, d fs.DirEntry, err error) error {
+					rel, _ := filepath.Rel(dir, name)
+					if err == nil && !d.IsDir() && ImportName(rel) != "" {
+						raw, _ := os.ReadFile(name)
+						files[rel] = string(raw)
+					}
+					return err
+				})
+			}
+			took := func(what string, from time.Time) { t.Logf("%s: %s", what, time.Since(from).Round(time.Millisecond)) }
+			at := time.Now()
+			got, err := s.Import(ctx, ada, p, files)
+			if err != nil {
+				t.Fatal(err)
+			}
+			took("import of "+got.String(), at)
+			at = time.Now()
+			again, err := s.Import(ctx, ada, p, files)
+			took("again "+again.String(), at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at = time.Now()
+			if _, _, err := s.Check(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+			took("check", at)
+			at = time.Now()
+			all, _ := s.Findings(ctx, p.ID, "open")
+			n := map[string]int{}
+			for _, f := range all {
+				if n[f.Kind+f.Severity]++; n[f.Kind+f.Severity] < 9 {
+					t.Log(f.Ref, f.Kind, f.Severity, f.Title, f.Refs)
+				}
+			}
+			t.Log(n)
+			took("findings", at)
+			at = time.Now()
+			fs, _ := s.Features(ctx, p.ID)
+			took("features", at)
+			at = time.Now()
+			cs, _ := s.Changes(ctx, p, "", 0)
+			took("changes", at)
+			at = time.Now()
+			hits, err := s.Search(ctx, p.ID, "calendar reminder", false, 10)
+			took("search", at)
+			t.Log(len(fs), len(cs), len(hits), err)
+		})
+	}
+}

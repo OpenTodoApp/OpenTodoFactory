@@ -1,0 +1,284 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+)
+
+// Input is what someone said, as they said it: an idea, or feedback on a feature.
+type Input struct {
+	Ref     string   `json:"ref"`
+	Kind    string   `json:"kind"`
+	Feature string   `json:"feature"`
+	Text    string   `json:"text"`
+	State   string   `json:"state"` // new, done (it became something) or dismissed
+	Outcome string   `json:"outcome"`
+	By      string   `json:"by"`
+	ByKind  string   `json:"byKind"`
+	Created int64    `json:"created"`
+	Closed  int64    `json:"closed"`
+	Changes []string `json:"changes"` // what it became
+}
+
+// InputFilter chooses inputs; its zero value is all of them.
+type InputFilter struct {
+	State, Feature, Ref string
+	change              int64
+}
+
+// Inputs are a project's, newest first.
+func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Input, error) {
+	return list(ctx, s.rd, func(r scanner) (Input, error) {
+		var i Input
+		var changes string
+		err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &changes)
+		i.Changes = split(changes)
+		return i, err
+	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at,
+	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), '')
+	  FROM inputs i JOIN projects p ON p.id = i.project_id LEFT JOIN features f ON f.id = i.feature_id
+	  WHERE i.project_id = ?1 AND (?2 = '' OR i.state = ?2) AND (?3 = '' OR f.slug = ?3) AND (?4 = '' OR p.key || '-' || i.num = ?4)
+	  AND (?5 = 0 OR i.id IN (SELECT input_id FROM input_changes WHERE change_id = ?5)) ORDER BY i.id DESC LIMIT 500`, project, f.State, f.Feature, f.Ref, f.change)
+}
+
+// AddInput keeps what someone said. It is about a feature, or about the whole product.
+func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, feature, words string) (ref string, err error) {
+	err = s.write(ctx, who, p, func(t *tx) error {
+		words = strings.TrimSpace(words)
+		if words == "" || len(words) > 50_000 {
+			return problem("Write something, up to 50,000 characters.")
+		}
+		if kind != "idea" && kind != "feedback" {
+			return problem("An input is an idea or feedback.")
+		}
+		var id any
+		if feature != "" {
+			f, err := t.feature(feature)
+			if err != nil {
+				return problem("There is no feature %q.", feature)
+			}
+			id = f
+		}
+		n, err := t.next()
+		if err != nil {
+			return err
+		}
+		ref = p.ref(n)
+		if err := t.exec("INSERT INTO inputs (project_id, num, kind, feature_id, text, by, by_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			p.ID, n, kind, id, words, who.Name, who.Kind, t.now); err != nil {
+			return err
+		}
+		return t.note("said", ref, short(words), kind)
+	})
+	return ref, err
+}
+
+func short(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(s); len(r) > 100 {
+		return string(r[:99]) + "…"
+	}
+	return s
+}
+
+func (t *tx) closeInput(ref, state, outcome string, changes ...int64) error {
+	n, err := ParseRef(t.project, ref)
+	if err != nil {
+		return problem("%s is no input here.", ref)
+	}
+	var id int64
+	var words string
+	err = t.QueryRowContext(t.ctx, "SELECT id, text FROM inputs WHERE project_id = ? AND num = ?", t.project.ID, n).Scan(&id, &words)
+	if noRows(err) {
+		return problem("%s is no input here.", ref)
+	} else if err != nil {
+		return err
+	}
+	closed := t.now
+	if state == "new" {
+		closed = 0
+	}
+	if err := t.exec("UPDATE inputs SET state = ?, outcome = CASE WHEN ? = '' AND ? <> 'new' THEN outcome ELSE ? END, closed_at = ? WHERE id = ?", state, outcome, state, outcome, closed, id); err != nil {
+		return err
+	}
+	for _, c := range changes {
+		if err := t.exec("INSERT OR IGNORE INTO input_changes VALUES (?, ?)", id, c); err != nil {
+			return err
+		}
+	}
+	return t.note(map[string]string{"new": "reopened", "done": "answered", "dismissed": "dismissed"}[state], t.project.ref(n), short(words), outcome)
+}
+
+// CloseInput says what became of an input, or opens it again with the state new.
+func (s *Store) CloseInput(ctx context.Context, who Actor, p *Project, ref, state, outcome string) error {
+	if !slices.Contains([]string{"new", "done", "dismissed"}, state) {
+		return problem("An input is new, done or dismissed.")
+	}
+	return s.write(ctx, who, p, func(t *tx) error { return t.closeInput(ref, state, outcome) })
+}
+
+// Finding is something wrong, missing or possible in what the project says.
+type Finding struct {
+	Ref      string   `json:"ref"`
+	Kind     string   `json:"kind"`
+	Severity string   `json:"severity"`
+	Title    string   `json:"title"`
+	Detail   string   `json:"detail"`
+	Refs     []string `json:"refs"` // slugs of features and refs of changes
+	State    string   `json:"state"`
+	Outcome  string   `json:"outcome"`
+	By       string   `json:"by"`
+	ByKind   string   `json:"byKind"`
+	Created  int64    `json:"created"`
+}
+
+// What a finding can be, and how much it matters.
+var (
+	FindingKinds = []string{"duplicate", "inconsistency", "gap", "opportunity", "question"}
+	Severities   = []string{"high", "medium", "low"}
+)
+
+// Findings are a project's in a state, what matters most first.
+func (s *Store) Findings(ctx context.Context, project int64, state string) ([]Finding, error) {
+	return list(ctx, s.rd, func(r scanner) (Finding, error) {
+		var f Finding
+		var refs string
+		if err := r.Scan(&f.Ref, &f.Kind, &f.Severity, &f.Title, &f.Detail, &refs, &f.State, &f.Outcome, &f.By, &f.ByKind, &f.Created); err != nil {
+			return f, err
+		}
+		return f, json.Unmarshal([]byte(refs), &f.Refs)
+	}, `SELECT p.key || '-' || i.num, i.kind, i.severity, i.title, i.detail, i.refs, i.state, i.outcome, i.by, i.by_kind, i.created_at FROM findings i JOIN projects p ON p.id = i.project_id
+	  WHERE i.project_id = ? AND (? = '' OR i.state = ?) ORDER BY CASE i.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, i.id DESC LIMIT 1000`, project, state, state)
+}
+
+func (t *tx) addFinding(f Finding, print string) error {
+	if !slices.Contains(FindingKinds, f.Kind) {
+		return problem("The kind of a finding is one of %s, not “%s”.", strings.Join(FindingKinds, ", "), f.Kind)
+	}
+	if f.Severity == "" {
+		f.Severity = "medium"
+	}
+	if !slices.Contains(Severities, f.Severity) {
+		return problem("The severity is one of %s.", strings.Join(Severities, ", "))
+	}
+	if strings.TrimSpace(f.Title) == "" {
+		return problem("A finding needs a title.")
+	}
+	if f.Refs == nil {
+		f.Refs = []string{}
+	}
+	raw, err := json.Marshal(f.Refs)
+	if err != nil {
+		return err
+	}
+	n, err := t.next()
+	if err != nil {
+		return err
+	}
+	if err := t.exec("INSERT INTO findings (project_id, num, kind, severity, title, detail, refs, print, by, by_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		t.project.ID, n, f.Kind, f.Severity, f.Title, f.Detail, string(raw), print, t.who.Name, t.who.Kind, t.now); err != nil {
+		return err
+	}
+	if t.who.Kind == System {
+		return nil // hundreds at once after an import; the list has them
+	}
+	return t.note("found", t.project.ref(n), f.Title, f.Kind)
+}
+
+// SettleFinding closes a finding, or opens it again.
+func (s *Store) SettleFinding(ctx context.Context, who Actor, p *Project, ref, state, outcome string) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		n, err := ParseRef(p, ref)
+		if err != nil {
+			return err
+		}
+		if state != "open" && state != "resolved" && state != "dismissed" {
+			return problem("A finding is open, resolved or dismissed.")
+		}
+		title, err := one(text(t.QueryRowContext(ctx, "UPDATE findings SET state = ?, outcome = ?, closed_at = ? WHERE project_id = ? AND num = ? RETURNING title", state, outcome, t.now, p.ID, n)))
+		if err != nil {
+			return err
+		}
+		return t.note(state, p.ref(n), title, outcome)
+	})
+}
+
+// Doc is a page of the project's documentation. Those about features are shown with them.
+type Doc struct {
+	Slug     string   `json:"slug"`
+	Title    string   `json:"title"`
+	Section  string   `json:"section"`
+	Body     string   `json:"body,omitempty"`
+	Features []string `json:"features"`
+	Origin   string   `json:"origin,omitempty"`
+	Updated  int64    `json:"updated"`
+}
+
+// Docs are the pages of a project, with their text or without.
+func (s *Store) Docs(ctx context.Context, project int64, whole bool) ([]Doc, error) {
+	return list(ctx, s.rd, scanDoc, "SELECT slug, title, section, CASE WHEN ? THEN body ELSE '' END, features, origin, updated_at FROM docs WHERE project_id = ? ORDER BY section = '', section COLLATE NOCASE, title COLLATE NOCASE", whole, project)
+}
+
+func scanDoc(r scanner) (Doc, error) {
+	var d Doc
+	var features string
+	if err := r.Scan(&d.Slug, &d.Title, &d.Section, &d.Body, &features, &d.Origin, &d.Updated); err != nil {
+		return d, err
+	}
+	return d, json.Unmarshal([]byte(features), &d.Features)
+}
+
+// Doc is one page.
+func (s *Store) Doc(ctx context.Context, project int64, slug string) (Doc, error) {
+	return one(scanDoc(s.rd.QueryRowContext(ctx, "SELECT slug, title, section, body, features, origin, updated_at FROM docs WHERE project_id = ? AND slug = ?", project, slug)))
+}
+
+func (t *tx) writeDoc(d Doc) error {
+	if d.Title = strings.TrimSpace(d.Title); d.Title == "" {
+		return problem("A page needs a title.")
+	}
+	if d.Slug == "" {
+		d.Slug = Slug(d.Title)
+	}
+	if d.Slug == "" || d.Slug != Slug(d.Slug) {
+		return problem("%q is not a slug: use lower-case letters, digits and dashes.", d.Slug)
+	}
+	if d.Features == nil {
+		d.Features = []string{}
+	}
+	raw, err := json.Marshal(d.Features)
+	if err != nil {
+		return err
+	}
+	if err := t.exec(`INSERT INTO docs (project_id, slug, title, section, body, features, origin, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	  ON CONFLICT (project_id, slug) DO UPDATE SET title = excluded.title, section = excluded.section, body = excluded.body, features = excluded.features, origin = excluded.origin, updated_at = excluded.updated_at`,
+		t.project.ID, d.Slug, d.Title, d.Section, d.Body, string(raw), d.Origin, t.now); err != nil {
+		return err
+	}
+	return t.index("doc", d.Slug, []found{{"", d.Title, d.Body}})
+}
+
+// WriteDoc makes a page or replaces it.
+func (s *Store) WriteDoc(ctx context.Context, who Actor, p *Project, d Doc) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		if err := t.writeDoc(d); err != nil {
+			return err
+		}
+		return t.note("wrote", d.Slug, d.Title, "doc")
+	})
+}
+
+// DeleteDoc removes a page.
+func (s *Store) DeleteDoc(ctx context.Context, who Actor, p *Project, slug string) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		if err := t.unindex("doc", slug); err != nil {
+			return err
+		}
+		if err := t.exec("DELETE FROM docs WHERE project_id = ? AND slug = ?", p.ID, slug); err != nil {
+			return err
+		}
+		return t.note("deleted", slug, slug, "doc")
+	})
+}

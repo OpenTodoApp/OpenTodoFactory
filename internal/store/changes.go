@@ -1,0 +1,731 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+)
+
+// The stages of a change, in the order of the pipeline. A shipped change is part of its features; a dropped one is not.
+const (
+	Proposed = "proposed" // an agent wrote it; a person has not said yes
+	Backlog  = "backlog"
+	Next     = "next"
+	Building = "building"
+	Review   = "review"
+	Shipped  = "shipped"
+	Dropped  = "dropped"
+)
+
+// Stages are all of them.
+var Stages = []string{Proposed, Backlog, Next, Building, Review, Shipped, Dropped}
+
+// Priorities by number, as people write them.
+var Priorities = []string{"none", "low", "medium", "high", "urgent"}
+
+// QuietAfter is how long someone at work may say nothing before the change is shown as quiet.
+const QuietAfter = 45 * time.Minute
+
+// Change is a piece of work: why, and exactly what it adds, alters or removes in the features.
+type Change struct {
+	ID       int64  `json:"-"`
+	Ref      string `json:"ref"`
+	Slug     string `json:"slug"`
+	Title    string `json:"title"`
+	Stage    string `json:"stage"`
+	Priority string `json:"priority"`
+	By       string `json:"by"`
+	ByKind   string `json:"byKind"`
+	Origin   string `json:"origin,omitempty"`
+	Created  int64  `json:"created"`
+	Updated  int64  `json:"updated"`
+	Shipped  int64  `json:"shipped"`
+	// Features are those it touches, Waits the open changes that must ship first.
+	Features []string `json:"features"`
+	Waits    []string `json:"waits"`
+	Deltas   int      `json:"deltas"`
+	Done     int      `json:"done"`
+	Tasks    int      `json:"tasks"`
+	Links    []Link   `json:"links"`
+	// Work is who is on it now.
+	Work *Work `json:"work,omitempty"`
+}
+
+// Link is where a change is elsewhere: an issue, a pull request, a commit.
+type Link struct {
+	Kind  string `json:"kind"`
+	URL   string `json:"url"`
+	Title string `json:"title"`
+	State string `json:"state"`
+}
+
+// Work is someone at work on a change.
+type Work struct {
+	Who     string `json:"who"`
+	Note    string `json:"note"`
+	Started int64  `json:"started"`
+	Beat    int64  `json:"beat"`
+	Quiet   bool   `json:"quiet"`
+}
+
+// FeatureDelta is a delta with the feature it is of.
+type FeatureDelta struct {
+	Feature string `json:"feature"`
+	spec.Delta
+	// Before is the requirement as it is built, for what alters one.
+	Before    string     `json:"before,omitempty"`
+	Scenarios []Scenario `json:"scenarios"`
+}
+
+// FullChange is a change with everything in it.
+type FullChange struct {
+	Change
+	Why          string         `json:"why"`
+	Design       string         `json:"design"`
+	TaskList     string         `json:"taskList"`
+	Requirements []FeatureDelta `json:"requirements"`
+	Inputs       []Input        `json:"inputs"`
+}
+
+// ParseRef reads OT-12, or 12.
+func ParseRef(p *Project, ref string) (int64, error) {
+	ref = strings.ToUpper(strings.TrimSpace(ref))
+	n, err := strconv.ParseInt(strings.TrimPrefix(strings.TrimPrefix(ref, p.Key+"-"), "#"), 10, 64)
+	if err != nil {
+		return 0, ErrNotFound
+	}
+	return n, nil
+}
+
+func (p *Project) ref(num int64) string { return p.Key + "-" + strconv.FormatInt(num, 10) }
+
+func (s *Store) changes(ctx context.Context, p *Project, where, order string, args ...any) ([]Change, error) {
+	quiet := s.Now().Add(-QuietAfter).Unix()
+	all, err := list(ctx, s.rd, func(r scanner) (Change, error) {
+		var c Change
+		var num, started, beat int64
+		var priority int
+		var tasks, features, waits, who, note string
+		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped,
+			&tasks, &features, &waits, &c.Deltas, &who, &note, &started, &beat)
+		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
+		c.Done, c.Tasks = spec.Tasks(tasks)
+		c.Features, c.Waits = split(features), split(waits)
+		if started > 0 {
+			c.Work = &Work{who, note, started, beat, beat < quiet}
+		}
+		return c, err
+	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.tasks,
+	  coalesce((SELECT group_concat(DISTINCT f.slug) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = c.id), ''),
+	  coalesce((SELECT group_concat('`+p.Key+`-' || o.num) FROM waits w JOIN changes o ON o.id = w.on_id WHERE w.change_id = c.id AND o.stage IN `+open+`), ''),
+	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
+	  coalesce(w.who, ''), coalesce(w.note, ''), coalesce(w.started_at, 0), coalesce(w.beat_at, 0)
+	  FROM changes c LEFT JOIN runs w ON w.id = (SELECT max(id) FROM runs WHERE change_id = c.id AND ended_at = 0)
+	  WHERE c.project_id = ? `+where+` ORDER BY `+order, append([]any{p.ID}, args...)...)
+	if err != nil || len(all) == 0 {
+		return all, err
+	}
+	at := map[int64]int{}
+	for i, c := range all {
+		at[c.ID] = i
+	}
+	type linked struct {
+		change int64
+		Link
+	}
+	links, err := list(ctx, s.rd, func(r scanner) (l linked, err error) {
+		err = r.Scan(&l.change, &l.Kind, &l.URL, &l.Title, &l.State)
+		return
+	}, "SELECT l.change_id, l.kind, l.url, l.title, l.state FROM links l JOIN changes c ON c.id = l.change_id WHERE c.project_id = ? ORDER BY l.id", p.ID)
+	for _, l := range links {
+		if i, ok := at[l.change]; ok {
+			all[i].Links = append(all[i].Links, l.Link)
+		}
+	}
+	return all, err
+}
+
+func split(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	return strings.Split(s, ",")
+}
+
+// Changes are the open ones in the order of the pipeline or, with a stage, those in it; what is over comes last first.
+func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int) ([]Change, error) {
+	const byStage = "CASE c.stage WHEN 'proposed' THEN 0 WHEN 'backlog' THEN 1 WHEN 'next' THEN 2 WHEN 'building' THEN 3 WHEN 'review' THEN 4 END, c.rank"
+	switch stage {
+	case "":
+		return s.changes(ctx, p, "AND c.stage IN "+open, byStage)
+	case Shipped, Dropped:
+		return s.changes(ctx, p, "AND c.stage = ?", fmt.Sprintf("max(c.shipped_at, c.updated_at) DESC LIMIT %d", limit), stage)
+	}
+	return s.changes(ctx, p, "AND c.stage = ?", "c.rank", stage)
+}
+
+// Change is one change, whole, by its number or its slug.
+func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange, error) {
+	num, err := ParseRef(p, ref)
+	where, arg := "AND c.num = ?", any(num)
+	if err != nil {
+		where, arg = "AND c.slug = ?", ref
+	}
+	found, err := s.changes(ctx, p, where, "c.id", arg)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, ErrNotFound
+	}
+	c := &FullChange{Change: found[0]}
+	if err := s.rd.QueryRowContext(ctx, "SELECT why, design, tasks FROM changes WHERE id = ?", c.ID).Scan(&c.Why, &c.Design, &c.TaskList); err != nil {
+		return nil, err
+	}
+	tests := map[string][]Test{}
+	c.Requirements, err = list(ctx, s.rd, func(r scanner) (FeatureDelta, error) {
+		var d FeatureDelta
+		err := r.Scan(&d.Feature, &d.Op, &d.Name, &d.NewName, &d.Text, &d.Before)
+		return d, err
+	}, `SELECT f.slug, d.op, d.name, d.new_name, d.text, coalesce(r.text, '') FROM deltas d JOIN features f ON f.id = d.feature_id
+	  LEFT JOIN requirements r ON r.feature_id = f.id AND r.name = d.name AND d.op <> 'add' WHERE d.change_id = ? ORDER BY f.slug, d.pos, d.id`, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range c.Requirements {
+		d := &c.Requirements[i]
+		if _, ok := tests[d.Feature]; !ok {
+			tests[d.Feature], err = list(ctx, s.rd, scanTest, testColumns+"WHERE f.project_id = ? AND f.slug = ?", p.ID, d.Feature)
+			if err != nil {
+				return nil, err
+			}
+		}
+		d.Scenarios = []Scenario{}
+		if d.Op == spec.Add || d.Op == spec.Modify {
+			d.Scenarios = cover(d.Name, d.Text, tests[d.Feature])
+		}
+	}
+	c.Inputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID})
+	return c, err
+}
+
+// ChangeEdit is what to alter of a change; nil leaves as it is.
+type ChangeEdit struct {
+	Title        *string         `json:"title,omitempty"`
+	Why          *string         `json:"why,omitempty"`
+	Design       *string         `json:"design,omitempty"`
+	Tasks        *string         `json:"tasks,omitempty"`
+	Priority     *string         `json:"priority,omitempty"`
+	Waits        *[]string       `json:"waits,omitempty"`
+	Requirements *[]FeatureDelta `json:"requirements,omitempty"`
+}
+
+type row struct {
+	id, num            int64
+	slug, title, stage string
+}
+
+func (t *tx) change(ref string) (row, error) {
+	var c row
+	num, err := ParseRef(t.project, ref)
+	if err != nil {
+		num = -1
+	}
+	return one(c, t.QueryRowContext(t.ctx, "SELECT id, num, slug, title, stage FROM changes WHERE project_id = ? AND (num = ? OR slug = ?)", t.project.ID, num, ref).
+		Scan(&c.id, &c.num, &c.slug, &c.title, &c.stage))
+}
+
+func (t *tx) editChange(c *row, e ChangeEdit) error {
+	for column, v := range map[string]*string{"title": e.Title, "why": e.Why, "design": e.Design, "tasks": e.Tasks} {
+		if v == nil {
+			continue
+		}
+		value := strings.TrimSpace(*v)
+		if column == "title" {
+			if value == "" {
+				return problem("A change needs a title.")
+			}
+			c.title = value
+		}
+		if err := t.exec("UPDATE changes SET "+column+" = ? WHERE id = ?", value, c.id); err != nil {
+			return err
+		}
+	}
+	if e.Priority != nil {
+		n := slices.Index(Priorities, *e.Priority)
+		if n < 0 {
+			return problem("The priority is one of %s, not “%s”.", strings.Join(Priorities, ", "), *e.Priority)
+		}
+		if err := t.exec("UPDATE changes SET priority = ? WHERE id = ?", n, c.id); err != nil {
+			return err
+		}
+	}
+	if e.Waits != nil {
+		if err := t.exec("DELETE FROM waits WHERE change_id = ?", c.id); err != nil {
+			return err
+		}
+		for _, ref := range *e.Waits {
+			on, err := t.change(ref)
+			if err != nil {
+				return problem("%s waits for %s, which is no change here.", c.title, ref)
+			}
+			var loop bool
+			if err := t.QueryRowContext(t.ctx, `WITH RECURSIVE up(id) AS (SELECT ?1 UNION SELECT w.on_id FROM waits w JOIN up ON w.change_id = up.id) SELECT EXISTS (SELECT 1 FROM up WHERE id = ?2)`, on.id, c.id).Scan(&loop); err != nil {
+				return err
+			}
+			if loop {
+				return problem("%s and %s would wait for each other.", c.title, on.title)
+			}
+			if err := t.exec("INSERT OR IGNORE INTO waits VALUES (?, ?)", c.id, on.id); err != nil {
+				return err
+			}
+		}
+	}
+	if e.Requirements != nil {
+		if c.stage == Shipped {
+			return problem("%s is shipped: what it did is in the features. Make a new change.", t.project.ref(c.num))
+		}
+		if err := t.setDeltas(c.id, *e.Requirements); err != nil {
+			return err
+		}
+	}
+	if err := t.exec("UPDATE changes SET updated_at = ? WHERE id = ?", t.now, c.id); err != nil {
+		return err
+	}
+	return t.indexChange(c.id)
+}
+
+// setDeltas checks and replaces what a change does. Everything wrong is said at once.
+func (t *tx) setDeltas(change int64, all []FeatureDelta) error {
+	var bad Problems
+	if err := t.exec("DELETE FROM deltas WHERE change_id = ?", change); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for i, d := range all {
+		d.Name, d.NewName, d.Text = strings.TrimSpace(d.Name), strings.TrimSpace(d.NewName), strings.TrimSpace(d.Text)
+		at := fmt.Sprintf("%s › %s", d.Feature, quote(d.Name))
+		id, err := t.feature(d.Feature)
+		if err == ErrNotFound {
+			bad = append(bad, fmt.Sprintf("%s: there is no feature %q. Name an existing one, or make it in “features”.", at, d.Feature))
+			continue
+		} else if err != nil {
+			return err
+		}
+		if d.Name == "" {
+			bad = append(bad, d.Feature+": a requirement has no name.")
+			continue
+		}
+		if seen[d.Feature+"\n"+d.Name+"\n"+d.Op] {
+			bad = append(bad, at+" is there twice.")
+			continue
+		}
+		seen[d.Feature+"\n"+d.Name+"\n"+d.Op] = true
+		names, err := list(t.ctx, t, text, "SELECT name FROM requirements WHERE feature_id = ? ORDER BY pos", id)
+		if err != nil {
+			return err
+		}
+		built := slices.Contains(names, d.Name)
+		switch d.Op {
+		case spec.Add:
+			if built {
+				bad = append(bad, at+" is built already: use op “modify”, with the whole new text.")
+			}
+		case spec.Modify, spec.Remove, spec.Rename:
+			if !built {
+				bad = append(bad, fmt.Sprintf("%s is not built, so it cannot be changed: use op “add”, or one of its names: %s.", at, strings.Join(names, "; ")))
+			}
+			if d.Op == spec.Rename && d.NewName == "" {
+				bad = append(bad, at+" is renamed without a newName.")
+			}
+		default:
+			bad = append(bad, fmt.Sprintf("%s: op is add, modify, remove or rename, not “%s”.", at, d.Op))
+			continue
+		}
+		if d.Op == spec.Add || d.Op == spec.Modify {
+			for _, p := range spec.Problems(d.Text) {
+				bad = append(bad, at+" "+p+".")
+			}
+		}
+		if err := t.exec("INSERT INTO deltas (change_id, feature_id, pos, op, name, new_name, text) VALUES (?, ?, ?, ?, ?, ?, ?)", change, id, i, d.Op, d.Name, d.NewName, d.Text); err != nil {
+			return err
+		}
+	}
+	if bad != nil {
+		return bad
+	}
+	return nil
+}
+
+// addChange makes a change at the end of a stage.
+func (t *tx) addChange(slug, title, stage, origin string) (row, error) {
+	if title = strings.TrimSpace(title); title == "" {
+		return row{}, problem("A change needs a title.")
+	}
+	if slug = Slug(slug); slug == "" {
+		slug = Slug(title)
+	}
+	if slug == "" {
+		return row{}, problem("%s needs a slug of letters, digits and dashes.", title)
+	}
+	n, err := t.next()
+	if err != nil {
+		return row{}, err
+	}
+	id, err := t.insert(`INSERT INTO changes (project_id, num, slug, title, stage, rank, origin, by, by_kind, created_at, updated_at)
+	  VALUES (?1, ?, ?, ?, ?, (SELECT coalesce(max(rank), 0) + 1 FROM changes WHERE project_id = ?1), ?, ?, ?, ?, ?)`,
+		t.project.ID, n, slug, title, stage, origin, t.who.Name, t.who.Kind, t.now, t.now)
+	if taken(err) == ErrTaken {
+		return row{}, problem("There is a change with the slug %q already: revise it by its ref, or choose another slug.", slug)
+	}
+	return row{id, n, slug, title, stage}, err
+}
+
+// EditChange alters a change.
+func (s *Store) EditChange(ctx context.Context, who Actor, p *Project, ref string, e ChangeEdit) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		c, err := t.change(ref)
+		if err != nil {
+			return err
+		}
+		if err := t.editChange(&c, e); err != nil {
+			return err
+		}
+		return t.note("edited", p.ref(c.num), c.title, "")
+	})
+}
+
+// Move puts changes in a stage, in this order, before another change or, without one, at the end. An agent cannot take one
+// out of proposed unless the project lets it.
+func (s *Store) Move(ctx context.Context, who Actor, p *Project, refs []string, stage, before string) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		if stage != "" && !slices.Contains(Stages, stage) {
+			return problem("The stage is one of %s.", strings.Join(Stages, ", "))
+		}
+		moved := make([]row, 0, len(refs))
+		for _, ref := range refs {
+			c, err := t.change(ref)
+			if err != nil {
+				return problem("%s is no change here.", ref)
+			}
+			to := stage
+			if to == "" {
+				to = c.stage
+			}
+			if err := t.moveTo(&c, to, ""); err != nil {
+				return err
+			}
+			moved = append(moved, c)
+		}
+		if before == "" && stage == "" {
+			before = "end"
+		}
+		return t.order(moved, before)
+	})
+}
+
+// order ranks changes just before another, at the "start" of their stage, or at its "end" when before is empty.
+func (t *tx) order(moved []row, before string) error {
+	if len(moved) == 0 {
+		return nil
+	}
+	ids, err := list(t.ctx, t, func(r scanner) (id int64, err error) { err = r.Scan(&id); return },
+		"SELECT id FROM changes WHERE project_id = ? AND stage = ? ORDER BY rank", t.project.ID, moved[0].stage)
+	if err != nil {
+		return err
+	}
+	ids = slices.DeleteFunc(ids, func(id int64) bool { return slices.ContainsFunc(moved, func(c row) bool { return c.id == id }) })
+	at := len(ids)
+	switch before {
+	case "", "end":
+	case "start":
+		at = 0
+	default:
+		c, err := t.change(before)
+		if err != nil {
+			return problem("%s is no change here.", before)
+		}
+		if at = slices.Index(ids, c.id); at < 0 {
+			return problem("%s is not in the same stage.", before)
+		}
+	}
+	for i, c := range moved {
+		ids = slices.Insert(ids, at+i, c.id)
+	}
+	for i, id := range ids {
+		if err := t.exec("UPDATE changes SET rank = ? WHERE id = ?", i+1, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *tx) moveTo(c *row, stage, note string) error {
+	if c.stage == stage {
+		return nil
+	}
+	ref := t.project.ref(c.num)
+	if c.stage == Shipped {
+		return problem("%s is shipped: what it did is in the features. Make a new change, or restore an earlier revision of the feature.", ref)
+	}
+	if c.stage == Proposed && t.who.Kind == Agent && !t.project.AgentsAccept && stage != Dropped {
+		return problem("%s is proposed and waits for a person's yes in the app. Ask them to accept it there, or to let agents accept in the project's settings.", ref)
+	}
+	if stage == Shipped {
+		return t.ship(c, note)
+	}
+	if stage != Building && stage != Review {
+		if err := t.endWork(c.id); err != nil {
+			return err
+		}
+	}
+	verb := "moved"
+	if c.stage == Proposed && stage != Dropped {
+		verb = "accepted"
+	}
+	c.stage = stage
+	if err := t.exec("UPDATE changes SET stage = ?, updated_at = ? WHERE id = ?", stage, t.now, c.id); err != nil {
+		return err
+	}
+	return t.note(verb, ref, c.title, stage)
+}
+
+func (t *tx) endWork(change int64) error {
+	return t.exec("UPDATE runs SET ended_at = ? WHERE change_id = ? AND ended_at = 0", t.now, change)
+}
+
+// ship makes a change true: its features now have what it added, altered and removed.
+func (t *tx) ship(c *row, note string) error {
+	ref := t.project.ref(c.num)
+	evidence := note
+	if link, err := text(t.QueryRowContext(t.ctx, "SELECT url FROM links WHERE change_id = ? AND kind IN ('pr','commit') ORDER BY kind = 'pr' DESC, id DESC LIMIT 1", c.id)); err == nil {
+		evidence = link
+	} else if !noRows(err) {
+		return err
+	}
+	if evidence == "" && t.who.Kind == Agent {
+		return problem("%s has no proof that it is built: report its pull request or commit first (report_work, with “links”).", ref)
+	}
+	if evidence == "" {
+		evidence = ref
+	}
+	type delta struct {
+		feature int64
+		spec.Delta
+	}
+	all, err := list(t.ctx, t, func(r scanner) (d delta, err error) {
+		err = r.Scan(&d.feature, &d.Op, &d.Name, &d.NewName, &d.Text)
+		return
+	}, `SELECT feature_id, op, name, new_name, text FROM deltas WHERE change_id = ? ORDER BY CASE op WHEN 'rename' THEN 0 WHEN 'remove' THEN 1 WHEN 'modify' THEN 2 ELSE 3 END, pos`, c.id)
+	if err != nil {
+		return err
+	}
+	renamed := map[string]string{}
+	for _, d := range all {
+		if err := t.revise(d.feature, ref+" "+c.title); err != nil {
+			return err
+		}
+		name := d.Name
+		if to := renamed[fmt.Sprint(d.feature, name)]; to != "" {
+			name = to // renamed and altered in the same change
+		}
+		switch d.Op {
+		case spec.Rename:
+			renamed[fmt.Sprint(d.feature, d.Name)] = d.NewName
+			if err = t.exec("UPDATE requirements SET name = ?, evidence = ? WHERE feature_id = ? AND name = ?", d.NewName, evidence, d.feature, d.Name); err == nil {
+				err = t.exec("UPDATE tests SET requirement = ? WHERE feature_id = ? AND requirement = ?", d.NewName, d.feature, d.Name)
+			}
+			if taken(err) == ErrTaken {
+				err = problem("%s cannot become %s, which exists.", quote(d.Name), quote(d.NewName))
+			}
+		case spec.Remove:
+			if err = t.exec("DELETE FROM requirements WHERE feature_id = ? AND name = ?", d.feature, name); err == nil {
+				err = t.exec("DELETE FROM tests WHERE feature_id = ? AND requirement = ?", d.feature, name)
+			}
+		default:
+			err = t.exec(`INSERT INTO requirements (feature_id, pos, name, text, evidence) VALUES (?1, (SELECT coalesce(max(pos), -1) + 1 FROM requirements WHERE feature_id = ?1), ?, ?, ?)
+			  ON CONFLICT (feature_id, name) DO UPDATE SET text = excluded.text, evidence = excluded.evidence`, d.feature, name, d.Text, evidence)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := t.endWork(c.id); err != nil {
+		return err
+	}
+	c.stage = Shipped
+	if err := t.exec("UPDATE changes SET stage = 'shipped', shipped_at = ?, updated_at = ? WHERE id = ?", t.now, t.now, c.id); err != nil {
+		return err
+	}
+	if err := t.indexChange(c.id); err != nil {
+		return err
+	}
+	return t.note("shipped", ref, c.title, note)
+}
+
+// Start says that someone begins to build changes. It fails whole when one is not ready or someone else is on it.
+func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string, agent string, takeOver bool) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		var bad Problems
+		for _, ref := range refs {
+			c, err := t.change(ref)
+			if err != nil {
+				bad = append(bad, ref+" is no change here.")
+				continue
+			}
+			if c.stage == Shipped || c.stage == Dropped {
+				bad = append(bad, fmt.Sprintf("%s is %s.", ref, c.stage))
+				continue
+			}
+			var other string
+			var beat int64
+			err = t.QueryRowContext(ctx, "SELECT who, beat_at FROM runs WHERE change_id = ? AND ended_at = 0 ORDER BY id DESC LIMIT 1", c.id).Scan(&other, &beat)
+			if err != nil && !noRows(err) {
+				return err
+			}
+			if err == nil && other != agent && !takeOver && beat > s.Now().Add(-QuietAfter).Unix() {
+				bad = append(bad, fmt.Sprintf("%s is being built by %s. Choose another, or take it over with takeOver when a person asks.", ref, other))
+				continue
+			}
+			if err := t.moveTo(&c, Building, ""); err != nil {
+				if p, ok := err.(Problems); ok {
+					bad = append(bad, p...)
+					continue
+				}
+				return err
+			}
+			if err := t.endWork(c.id); err != nil {
+				return err
+			}
+			if err := t.exec("INSERT INTO runs (change_id, user_id, who, started_at, beat_at) VALUES (?, ?, ?, ?, ?)", c.id, who.UserID, agent, t.now, t.now); err != nil {
+				return err
+			}
+			if err := t.note("started", p.ref(c.num), c.title, agent); err != nil {
+				return err
+			}
+		}
+		if bad != nil {
+			return bad
+		}
+		return nil
+	})
+}
+
+// Report is what someone at work says of a change.
+type Report struct {
+	Note  string       `json:"note"`
+	Tasks *string      `json:"tasks,omitempty"` // the whole checklist, ticked so far
+	Links []Link       `json:"links"`
+	Tests []TestReport `json:"tests"`
+	// Stage is review, shipped, or next to give it back; empty stays.
+	Stage string `json:"stage"`
+}
+
+// Report keeps the progress of a change.
+func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent string, r Report) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		c, err := t.change(ref)
+		if err != nil {
+			return err
+		}
+		if err := t.exec("UPDATE runs SET beat_at = ?, note = CASE WHEN ? = '' THEN note ELSE ? END WHERE change_id = ? AND ended_at = 0", t.now, r.Note, r.Note, c.id); err != nil {
+			return err
+		}
+		if r.Tasks != nil {
+			if err := t.editChange(&c, ChangeEdit{Tasks: r.Tasks}); err != nil {
+				return err
+			}
+		}
+		for _, l := range r.Links {
+			if err := t.link(c.id, l); err != nil {
+				return err
+			}
+		}
+		if err := t.report(r.Tests); err != nil {
+			return err
+		}
+		if r.Note != "" {
+			if err := t.note("progress", p.ref(c.num), c.title, r.Note); err != nil {
+				return err
+			}
+		}
+		if r.Stage != "" {
+			if !slices.Contains(Stages, r.Stage) {
+				return problem("The stage is one of %s.", strings.Join(Stages, ", "))
+			}
+			return t.moveTo(&c, r.Stage, r.Note)
+		}
+		return nil
+	})
+}
+
+var linkKinds = []string{"issue", "pr", "commit", "branch", "url"}
+
+func (t *tx) link(change int64, l Link) error {
+	if !strings.HasPrefix(l.URL, "https://") && !strings.HasPrefix(l.URL, "http://") {
+		return problem("A link needs its whole address, not “%s”.", l.URL)
+	}
+	if l.Kind == "" {
+		l.Kind = KindOf(l.URL)
+	}
+	if !slices.Contains(linkKinds, l.Kind) {
+		return problem("The kind of a link is one of %s.", strings.Join(linkKinds, ", "))
+	}
+	return t.exec(`INSERT INTO links (change_id, kind, url, title, state) VALUES (?, ?, ?, ?, ?)
+	  ON CONFLICT (change_id, url) DO UPDATE SET kind = excluded.kind, title = CASE WHEN excluded.title = '' THEN title ELSE excluded.title END, state = CASE WHEN excluded.state = '' THEN state ELSE excluded.state END`,
+		change, l.Kind, l.URL, l.Title, l.State)
+}
+
+// KindOf says what a GitHub address is.
+func KindOf(url string) string {
+	for part, kind := range map[string]string{"/issues/": "issue", "/pull/": "pr", "/commit/": "commit", "/tree/": "branch"} {
+		if strings.HasPrefix(url, "https://github.com/") && strings.Contains(url, part) {
+			return kind
+		}
+	}
+	return "url"
+}
+
+// SetLinks adds links to a change, or brings their state up to date.
+func (s *Store) SetLinks(ctx context.Context, who Actor, p *Project, ref string, links []Link) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		c, err := t.change(ref)
+		if err != nil {
+			return err
+		}
+		for _, l := range links {
+			if err := t.link(c.id, l); err != nil {
+				return err
+			}
+			if err := t.note("linked", p.ref(c.num), c.title, l.URL); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// DeleteChange removes a change that is not shipped.
+func (s *Store) DeleteChange(ctx context.Context, who Actor, p *Project, ref string) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		c, err := t.change(ref)
+		if err != nil {
+			return err
+		}
+		if c.stage == Shipped {
+			return problem("%s is shipped and part of the history.", p.ref(c.num))
+		}
+		if err := t.unindex("change", p.ref(c.num)); err != nil {
+			return err
+		}
+		if err := t.exec("DELETE FROM changes WHERE id = ?", c.id); err != nil {
+			return err
+		}
+		return t.note("deleted", p.ref(c.num), c.title, "")
+	})
+}
