@@ -2,7 +2,8 @@
 import { useState, type ReactNode } from 'react'
 import { useData, type Decision, type Feature, type FeatureDelta, type FullChange, type Input } from './api'
 import { Marked, parse, sentences } from './Behaviour'
-import { useMake, type Turn } from './Decide'
+import { useMake, type Turn, pictured } from './Decide'
+import { Enlarge, type Picture } from './Large'
 import { t } from './i18n'
 import { Label, State } from './List'
 import { inline } from './md'
@@ -90,6 +91,7 @@ export function Question({ of: d }: { of: Decision }) {
               key={o.label}
               label={o.label}
               image={o.image}
+              images={pictured(d.options)}
               mark={chosen === n && <Chosen of={d} />}
               why={
                 n === d.recommended && d.state !== 'heard'
@@ -129,6 +131,7 @@ function Answer({
   label,
   children,
   image,
+  images = [],
   why,
   mark,
   button,
@@ -136,6 +139,8 @@ function Answer({
   label: string
   children?: ReactNode
   image?: number
+  /** Those of all the answers, to go from one to the next. */
+  images?: Picture[]
   why?: { lead: string; said: string }
   mark?: ReactNode
   button?: ReactNode
@@ -152,13 +157,13 @@ function Answer({
         {button}
       </div>
       {!!image && (
-        <a href={src} target="_blank" rel="noreferrer" className="mt-4 block" data-tip={t('Open it large')}>
+        <Enlarge all={images} at={images.findIndex((p) => p.id === image)} className="mt-4 block w-full">
           <img
             src={src}
             alt={t('A picture of “{answer}”', { answer: label })}
             className="w-full rounded-card border border-default bg-sunken"
           />
-        </a>
+        </Enlarge>
       )}
       {mark}
       {why && (
