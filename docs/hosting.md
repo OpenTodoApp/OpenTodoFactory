@@ -20,7 +20,7 @@ and set `OTFACTORY_SETUP_CODE` to a long random text. Deploy, open the address, 
 
 ## GitHub
 
-A fine-grained token for the repositories of your projects, with **Contents: read**, **Pull requests: read** and
+A fine-grained token for the repositories of your projects, with **Contents: read**, **Pull requests: read**, **Actions: read** (to see that a release was approved) and
 **Issues: read and write**. With it the factory makes issues of changes, takes issues in, and follows pull requests.
 
 ## The AI inside the app

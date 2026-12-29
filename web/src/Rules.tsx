@@ -348,6 +348,14 @@ const MERGED = /^A rule let agents merge “(.*)”\. Shall it stay in\?$/
 const REPLIED = /^A rule answered “(.*)”, and whoever reported it replied\. Look into it again\?$/
 /** What the server itself asks, in the language of the person. */
 export function local(d: Decision): Decision {
+  if (d.step) {
+    const [, how, more] = /^(Done|Not now|Rejected)(?:\. ([\s\S]+))?$/.exec(d.answer) ?? []
+    return {
+      ...d,
+      answer: how ? t(how) + (more ? '. ' + more : '') : d.answer,
+      options: d.options.map((o) => ({ ...o, label: t(o.label) })),
+    }
+  }
   if (!d.reply && (d.kind !== 'merge' || !(d.ruled || d.undone))) return d
   const title = MERGED.exec(d.question)?.[1]
   const replied = REPLIED.exec(d.question)?.[1]

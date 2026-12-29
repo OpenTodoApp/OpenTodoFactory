@@ -158,8 +158,8 @@ export const it: Record<string, string> = {
   'Make the account': 'Crea l’account',
   'Make the owner’s account': 'Crea l’account del proprietario',
   'Make the project': 'Crea il progetto',
-  'Makes issues, follows pull requests and reads private repositories. Make a fine-grained token for your repositories with Contents and Pull requests to read, and Issues to read and write.':
-    'Crea le issue, segue le pull request e legge le repository private. Crea un token fine-grained per le tue repository con Contents e Pull requests in lettura, e Issues in lettura e scrittura.',
+  'Makes issues, follows pull requests and reads private repositories. Make a fine-grained token for your repositories with Contents, Pull requests and Actions to read, and Issues to read and write.':
+    'Crea le issue, segue le pull request e legge le repository private. Crea un token fine-grained per le tue repository con Contents, Pull requests e Actions in lettura, e Issues in lettura e scrittura.',
   Medium: 'Media',
   Menu: 'Menu',
   Model: 'Modello',
@@ -1243,4 +1243,21 @@ export const it: Record<string, string> = {
   'A rule answered “{title}”, and whoever reported it replied. Look into it again?':
     'Una regola ha risposto a “{title}” e chi l’ha segnalata ha scritto ancora. La riguardiamo?',
   'saw a reply to what a rule answered': 'ha visto una risposta a ciò che una regola ha deciso',
+  'A step for you': 'Un passo per te',
+  'Not needed any more': 'Non serve più',
+  'Rejected on GitHub': 'Rifiutato su GitHub',
+  Rejected: 'Rifiutato',
+  'Why it is needed': 'Perché serve',
+  'If you leave it': 'Se non lo fai',
+  'Once you did it': 'Quando l’hai fatto',
+  'Factory sees it on GitHub and closes this by itself.': 'Factory lo vede su GitHub e chiude questa voce da sola.',
+  'Press “Done”: Factory cannot see it, so the agent checks it and goes on.':
+    'Premi “Fatto”: Factory non può vederlo, quindi l’agente controlla e prosegue.',
+  'How it ended': 'Com’è finita',
+  'as GitHub says': 'come dice GitHub',
+  'A step waits for you': 'Un passo aspetta te',
+  'See the step': 'Vedi il passo',
+  'needs a person for a step': 'ha bisogno di una persona per un passo',
+  'GitHub still waits for this. Open the page with the button and do it there first.':
+    'GitHub sta ancora aspettando. Apri la pagina con il pulsante e fallo prima lì.',
 }

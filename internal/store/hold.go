@@ -85,7 +85,7 @@ func (t *tx) hold(c *row, agent string, h Hold, links []Link) error {
 			return err
 		}
 		if !asked && !slices.ContainsFunc(spec.Asks(tasks), func(a spec.Ask) bool { return a.Lacks == "" }) {
-			return problem("Nobody is asked anything about %s, so it would wait for ever. Send the checklist in “tasks” with what they have to try, marked @person, with its steps and “Expect: …”, or put the question with ask.", ref)
+			return problem("Nobody is asked anything about %s, so it would wait for ever. Send the checklist in “tasks” with what they have to try, marked @person, with its steps and “Expect: …”, put the question with ask, or the step with request_step.", ref)
 		}
 	}
 	if h.Why != HoldPull {

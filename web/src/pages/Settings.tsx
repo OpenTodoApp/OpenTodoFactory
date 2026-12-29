@@ -572,7 +572,7 @@ function Server() {
         state={data.github}
         placeholder="github_pat_…"
         about={t(
-          'Makes issues, follows pull requests and reads private repositories. Make a fine-grained token for your repositories with Contents and Pull requests to read, and Issues to read and write.',
+          'Makes issues, follows pull requests and reads private repositories. Make a fine-grained token for your repositories with Contents, Pull requests and Actions to read, and Issues to read and write.',
         )}
       />
       <details className="group" open={data.anthropic.set}>

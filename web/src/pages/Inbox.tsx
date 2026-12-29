@@ -324,10 +324,10 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
       ? {
           state: (
             <Stands icon="circle-help" hue="orange">
-              {t('A choice waits for you')}
+              {asked.step ? t('A step waits for you') : t('A choice waits for you')}
             </Stands>
           ),
-          acts: lead('decisions/' + asked.ref, t('Answer it')),
+          acts: lead('decisions/' + asked.ref, asked.step ? t('See the step') : t('Answer it')),
         }
       : pieces
         ? {

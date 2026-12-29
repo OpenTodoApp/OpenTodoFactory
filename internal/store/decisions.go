@@ -59,6 +59,8 @@ type Decision struct {
 	Undone int64  `json:"undone"`
 	// Reply is what whoever reported it said after the rule had answered, which brought it back.
 	Reply *Reply `json:"reply,omitempty"`
+	// Step says that it is something to do on a page elsewhere, and not a choice.
+	Step *Step `json:"step,omitempty"`
 }
 
 // Takes are a yes or no in a minute, a try on a phone, one at a computer, and something to look at in peace.
@@ -74,8 +76,8 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 	return list(ctx, s.rd, func(r scanner) (Decision, error) {
 		var d Decision
 		var num int64
-		var options, refs, accepts, reply string
-		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes, &reply); err != nil {
+		var options, refs, accepts, reply, step string
+		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes, &reply, &step); err != nil {
 			return d, err
 		}
 		d.Ref = p.ref(num)
@@ -87,11 +89,16 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 				return d, err
 			}
 		}
+		if step != "" {
+			if err := json.Unmarshal([]byte(step), &d.Step); err != nil {
+				return d, err
+			}
+		}
 		if reply != "" {
 			return d, json.Unmarshal([]byte(reply), &d.Reply)
 		}
 		return d, nil
-	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes, reply FROM decisions
+	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes, reply, step FROM decisions
 	  WHERE project_id = ?1 AND (?2 = 'ruled' AND ruled = 1 OR ?2 <> 'ruled' AND (kind <> 'merge' OR ruled = 0 OR undone_at > 0)) AND (?2 IN ('','ruled') OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
 	  AND (?3 = '[]' OR EXISTS (SELECT 1 FROM json_each(refs) a JOIN json_each(?3) b ON a.value = b.value) OR EXISTS (SELECT 1 FROM json_each(accepts) a JOIN json_each(?3) b ON a.value = b.value))
 	  ORDER BY max(created_at, decided_at) DESC, id DESC LIMIT 500`, p.ID, state, string(about))
@@ -258,9 +265,14 @@ func (t *tx) addDecision(d Decision) (string, error) {
 	options, _ := json.Marshal(d.Options)
 	refs, _ := json.Marshal(d.Refs)
 	accepts, _ := json.Marshal(d.Accepts)
-	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, takes)
-	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
-		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now, d.Kind, d.Chosen, d.Ruled, d.Takes)
+	step := ""
+	if d.Step != nil {
+		raw, _ := json.Marshal(d.Step)
+		step = string(raw)
+	}
+	return t.project.ref(n), t.exec(`INSERT INTO decisions (project_id, num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, takes, step)
+	  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.project.ID, n, d.Question, d.Context, string(options), d.Recommended, d.Reason, string(refs), string(accepts),
+		d.State, d.Answer, d.DecidedBy, d.Place, d.Decided, t.who.Name, t.who.Kind, t.now, d.Kind, d.Chosen, d.Ruled, d.Takes, step)
 }
 
 // Record keeps a choice that was made elsewhere: what was asked, what was chosen, by whom and where. When an agent says

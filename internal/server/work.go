@@ -1,9 +1,13 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/agent"
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
@@ -296,6 +300,11 @@ func (s *Server) workRoutes() {
 		if in.Withdraw {
 			return s.ok(w, nil, s.Store.Withdraw(r.Context(), v.actor(), p, r.PathValue("ref")))
 		}
+		if in.Option == 0 { // a step is not done because somebody says so, where GitHub can tell
+			if over, err := s.stepOver(r.Context(), p, r.PathValue("ref")); err != nil || over {
+				return s.ok(w, nil, err)
+			}
+		}
 		return s.ok(w, nil, s.Store.Decide(r.Context(), v.actor(), p, r.PathValue("ref"), in.Option, in.Text))
 	})
 	s.byHand("POST /decisions/{ref}/undo", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
@@ -450,6 +459,34 @@ func (s *Server) byHand(pattern string, h inProject) {
 		}
 		return h(w, r, v, p)
 	})
+}
+
+// stepOver looks on GitHub whether a step that a person calls done still waits there, which is refused. It is over when GitHub
+// said how it ended. Where GitHub says nothing, the person's word counts.
+func (s *Server) stepOver(ctx context.Context, p *store.Project, ref string) (over bool, err error) {
+	waiting := func() (store.Decision, bool, error) {
+		all, err := s.Store.Steps(ctx, p)
+		i := slices.IndexFunc(all, func(d store.Decision) bool { return strings.EqualFold(d.Ref, ref) })
+		if err != nil || i < 0 {
+			return store.Decision{}, false, err
+		}
+		return all[i], true, nil
+	}
+	d, there, err := waiting()
+	if err != nil || !there {
+		return false, err
+	}
+	soon, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	waits, err := s.follow.Look(soon, p, d)
+	if waits {
+		return false, store.Problems{"GitHub still waits for this. Open the page with the button and do it there first."}
+	}
+	if err != nil {
+		s.Log.Warn("cannot look at a step on GitHub", "project", p.Slug, "step", d.Ref, "error", err)
+	}
+	_, there, err = waiting()
+	return !there, err
 }
 
 func markdown(w http.ResponseWriter, name, text string) error {

@@ -39,6 +39,8 @@ type Forge interface {
 	CreateIssue(ctx context.Context, repo, title, body string) (string, error)
 	// Sync takes in what the project's repository says now.
 	Sync(ctx context.Context, who store.Actor, p *store.Project) (store.Imported, error)
+	// Look says whether GitHub waits for a step now, and closes it when that is over.
+	Look(ctx context.Context, p *store.Project, d store.Decision) (waits bool, err error)
 	// Ready says whether there is a token.
 	Ready() bool
 }

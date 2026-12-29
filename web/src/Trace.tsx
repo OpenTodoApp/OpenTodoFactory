@@ -20,6 +20,7 @@ const VERB: Record<string, string> = {
   holds: 'built it, and it waits',
   'goes on': 'can go on: what it waited for is there',
   asked: 'asks',
+  'needs you': 'needs a person for a step',
   recorded: 'wrote down a choice',
   decided: 'decided',
   ruled: 'answered by a rule',

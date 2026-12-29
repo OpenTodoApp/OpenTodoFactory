@@ -43,6 +43,7 @@ const usage = `otf: OpenTodo Factory in a terminal
   otf discuss REF TEXT                     think along about an input before it becomes work; "-" reads the standard input
   otf propose FILE                         write features, changes and findings from JSON; "-" reads the standard input
   otf ask FILE                             put a choice before people, from JSON; "-" reads the standard input
+  otf step FILE                            ask a person to do something elsewhere, from JSON (request_step)
   otf decisions [REF...]                   what people chose, and what waits for an answer
   otf image REF FILE                       add a picture; -kind before, after or variant, -label TEXT
   otf findings                             duplicates, contradictions, gaps, opportunities
@@ -250,7 +251,7 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 			return err
 		}
 		return c.image(ctx, first, words[1], *kind, *label)
-	case "propose", "ask":
+	case "propose", "ask", "step":
 		if err := need(1); err != nil {
 			return err
 		}
@@ -261,6 +262,9 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		var a args
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return err
+		}
+		if command == "step" {
+			command = "request_step"
 		}
 		return c.call(ctx, command, a)
 	case "pipeline":

@@ -43,6 +43,8 @@ export interface Turn {
   advice?: string
   reason?: string
   choices: Choice[]
+  /** Where it is done, when that is elsewhere. */
+  page?: { label: string; url: string }
   /** The choices are different ways to go, shown as such, and not a yes or a no. */
   pick?: boolean
   images?: { before: number; after: number }
@@ -76,7 +78,9 @@ export function useTurns(): Turn[] | undefined {
   // Sent back with a wish: it is the agents' turn until they answered it.
   const back = new Set(inputs.flatMap((i) => /\((\S+-\d+)\)$/.exec(i.text.trim())?.[1] ?? []))
   const urgent = (d: Decision) =>
-    d.refs.some((r) => changes.some((c) => c.ref === r && (c.stage === 'building' || c.stage === 'review'))) ? 0 : 1
+    d.step || d.refs.some((r) => changes.some((c) => c.ref === r && (c.stage === 'building' || c.stage === 'review')))
+      ? 0
+      : 1
   return [
     ...decisions.toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created).map(make.decision),
     ...changes
@@ -159,6 +163,20 @@ export function useMake() {
           by: { name: d.by, kind: d.byKind, at: d.created },
         }
       const about = d.refs[0]
+      if (d.step)
+        return {
+          key: d.ref,
+          takes: takesOf(d),
+          ...look,
+          kind: t('A step for you'),
+          icon: 'external-link',
+          question: d.question,
+          context: d.context,
+          page: d.step.pages[0],
+          choices: local(d).options.map((o, n) => ({ ...o, do: () => put(n) })),
+          words: { ask: t('Something else'), do: (text) => put(-1, text) },
+          by: { name: d.by, kind: d.byKind, at: d.created },
+        }
       return {
         key: d.ref,
         takes: takesOf(d),
@@ -410,6 +428,12 @@ export function Answers({ turn: d, more }: { turn: Turn; more?: ReactNode }) {
   )
   return (
     <div className="flex flex-wrap items-center gap-2">
+      {d.page && (
+        <a href={d.page.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--md">
+          <Icon name="external-link" />
+          {d.page.label}
+        </a>
+      )}
       {!d.pick && d.choices.map(button)}
       {own && (
         <Button variant="secondary" onClick={() => setWords('')}>

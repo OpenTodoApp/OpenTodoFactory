@@ -24,6 +24,9 @@ project can turn on.
 - On what is released, one press says that it works. The page then says who tried it and that nothing is left for you, and it
   leads on, as every finished entry does: to the next thing that waits, or to Home when there is none. What is missing or
   wrong with it is behind the dots.
+- What only you can do elsewhere, such as approving a release or adding a key, comes to Home as one entry: why it is needed,
+  what happens if you leave it, and the button to the exact page. Factory sees an approval on GitHub by itself and closes the
+  entry; “Done” is refused while GitHub still waits. Agents of every project are told to ask this way.
 - Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
   them is the line: five places from what came in today to what was released today, with how much stands at each and the
   newest of it. The bar at the bottom says how much waits for you and opens the first.

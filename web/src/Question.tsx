@@ -14,6 +14,7 @@ import { Peeking } from './Peek'
 import { plain } from './plain'
 import { Link } from './router'
 import { CameBack, local, Offer } from './Rules'
+import { isStep, StepPage } from './Step'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
 
@@ -25,7 +26,9 @@ const paragraphs = (text: string) =>
     .filter((p) => p.trim())
     .flatMap((p) => pieces(p, 160))
 
-export function Question({ of }: { of: Decision }) {
+export const Question = ({ of }: { of: Decision }) => (isStep(of) ? <StepPage of={of} /> : <Choose of={of} />)
+
+function Choose({ of }: { of: Decision }) {
   const d = local(of)
   const { project, edit } = useHere()
   const turn = useMake().decision(d)
@@ -376,7 +379,7 @@ function Text({ of: r }: { of: FeatureDelta }) {
 }
 
 /** What else it is about: the ideas, feedback and features it was asked for. */
-function About({ of: d }: { of: Decision }) {
+export function About({ of: d }: { of: Decision }) {
   const { project } = useHere()
   const moved = [...d.accepts, ...d.options.flatMap((o) => [...(o.accepts ?? []), ...(o.drops ?? [])])]
   const refs = d.refs.filter((r) => !moved.includes(r))
