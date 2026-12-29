@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/agent"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/agent"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 func (s *Server) accountRoutes() {

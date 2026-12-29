@@ -8,8 +8,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 func ptr[T any](v T) *T { return &v }

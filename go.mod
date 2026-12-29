@@ -1,4 +1,4 @@
-module github.com/OpenTodoApp/OpenTodo-Factory
+module github.com/OpenTodoApp/OpenTodoFactory
 
 go 1.26.0
 

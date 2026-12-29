@@ -1,6 +1,6 @@
 # Security
 
-Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/OpenTodo-Factory/security/advisories/new).
+Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/OpenTodoFactory/security/advisories/new).
 
 ## Who may do what
 

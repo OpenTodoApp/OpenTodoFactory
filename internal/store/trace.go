@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // Quality is how much of what a change adds or alters is tested, in scenarios.

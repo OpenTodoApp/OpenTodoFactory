@@ -11,8 +11,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/dossier"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // maxAnswer is what a client takes in one answer without cutting it (Claude Code: 25,000 tokens).

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // checker is who the server's own findings are by.

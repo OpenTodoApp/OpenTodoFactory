@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // Client talks to GitHub's REST API.

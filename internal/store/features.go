@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // Feature is something the product does: what it is for, how it works, and the requirements that are built.

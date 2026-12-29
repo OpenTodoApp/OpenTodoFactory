@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/agent"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/github"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/secrets"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/tools"
-	"github.com/OpenTodoApp/OpenTodo-Factory/skills"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/agent"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/github"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/secrets"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/tools"
+	"github.com/OpenTodoApp/OpenTodoFactory/skills"
 )
 
 // Config is what a Server needs.

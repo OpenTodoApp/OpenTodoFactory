@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // The stages of a change, in the order of the pipeline. A shipped change is part of its features; a dropped one is not.

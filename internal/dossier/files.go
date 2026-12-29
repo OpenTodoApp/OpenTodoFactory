@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // Kinds of export.

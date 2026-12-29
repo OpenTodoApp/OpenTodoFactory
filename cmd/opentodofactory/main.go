@@ -21,10 +21,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/secrets"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/server"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
-	"github.com/OpenTodoApp/OpenTodo-Factory/web"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/secrets"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/server"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/web"
 )
 
 // version is set by the release build with -ldflags "-X main.version=…".

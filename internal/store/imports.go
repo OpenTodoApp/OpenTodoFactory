@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // Imported says what an import did.

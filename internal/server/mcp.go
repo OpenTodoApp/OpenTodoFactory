@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/tools"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/tools"
 )
 
 // The MCP server: the Streamable HTTP transport without sessions or streams, answering each JSON-RPC request with one

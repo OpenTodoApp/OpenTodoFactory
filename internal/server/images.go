@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 const (

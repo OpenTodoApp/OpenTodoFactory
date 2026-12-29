@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 type page struct{ strings.Builder }

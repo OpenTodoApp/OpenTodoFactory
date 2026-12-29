@@ -2,7 +2,7 @@
 package main
 
 import (
-	"github.com/OpenTodoApp/OpenTodo-Factory/skills"
+	"github.com/OpenTodoApp/OpenTodoFactory/skills"
 
 	"archive/zip"
 	"bufio"
@@ -23,7 +23,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 var version = "dev"

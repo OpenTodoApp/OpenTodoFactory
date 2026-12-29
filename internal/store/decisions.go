@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/spec"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // The states of a decision.

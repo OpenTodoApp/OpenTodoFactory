@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // live tells open pages that a project changed; they then ask again for what they show.

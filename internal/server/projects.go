@@ -9,9 +9,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/dossier"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/github"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/github"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 func (s *Server) projectRoutes() {

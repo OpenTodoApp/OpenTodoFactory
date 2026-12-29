@@ -17,8 +17,8 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/tools"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/tools"
 )
 
 // Model is the default one.

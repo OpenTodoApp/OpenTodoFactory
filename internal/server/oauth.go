@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // OAuth 2.1 for the MCP server, so that Claude and other apps connect themselves: the app registers, sends the person

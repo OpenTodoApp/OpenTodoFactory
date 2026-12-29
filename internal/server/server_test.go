@@ -17,8 +17,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/secrets"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/secrets"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 type site struct {

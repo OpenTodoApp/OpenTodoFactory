@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/agent"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/dossier"
-	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/agent"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
 // workRoutes are what the panel shows and does. Agents have the tools instead: what a person decides is refused to them here.
