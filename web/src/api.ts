@@ -230,6 +230,8 @@ export interface Change {
   unclear?: Ask[]
   /** What changes for who uses the product, in plain words. */
   summary: string
+  /** It corrects how built requirements read, and a person’s yes is all it needs. */
+  wordsOnly: boolean
   /** The first words of why. */
   gist: string
   /** While someone is on it, the tasks around where they are. */

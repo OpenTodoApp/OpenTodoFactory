@@ -139,7 +139,11 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 				if who.Kind == Agent && strings.TrimSpace(deref(c.Summary)) == "" {
 					bad = append(bad, "changes › "+name+": a new change needs a “summary”: what changes for the person who uses the product, in one or two plain sentences.")
 				}
-				got, err = t.addChange(c.Slug, deref(c.Title), out.Stage, "")
+				stage := out.Stage
+				if deref(c.WordsOnly) {
+					stage = Proposed // a person says yes to words in every project: nothing else proves them
+				}
+				got, err = t.addChange(c.Slug, deref(c.Title), stage, "")
 			}
 			no, err := failed(err, "changes › "+name+": ")
 			if err != nil {
@@ -184,7 +188,7 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 			if err := t.note(verb, ref, got.title, ""); err != nil {
 				return err
 			}
-			if by != "" && got.stage == Proposed {
+			if by != "" && got.stage == Proposed && !got.words { // to new words they say yes when they have read them
 				if err := t.exec("UPDATE changes SET stage = ? WHERE id = ?", Next, got.id); err != nil {
 					return err
 				}

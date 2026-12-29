@@ -203,14 +203,18 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     decide: {
       hue: 'violet',
       icon: 'circle-help',
-      title: t('Decide whether it is built'),
-      said: (
+      title: c.wordsOnly ? t('Say whether the new words are right') : t('Decide whether it is built'),
+      said: c.wordsOnly ? (
+        t(
+          'The product stays as it is: only its description is corrected. Your yes puts the new words in place at once.',
+        )
+      ) : (
         <>
           {c.byKind === 'agent' ? t('{name} suggests it.', { name: c.by }) : t('{name} wishes it.', { name: c.by })}{' '}
           {t('Nobody builds it until you say so.')}
         </>
       ),
-      foot: <Answers turn={{ ...make.proposed(c), words: undefined }} />,
+      foot: <Answers turn={{ ...make.proposed(c, true), words: undefined }} />,
     },
     try: {
       hue: 'orange',
@@ -301,7 +305,7 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     },
     nothing: {
       ...nothing,
-      title: t('Done: people have it'),
+      title: c.wordsOnly ? t('Done: the new words are in place') : t('Done: people have it'),
       said: c.shipped
         ? t('Since {date}. Nothing is left to do.', { date: when(c.shipped) })
         : t('Nothing is left to do.'),
@@ -401,7 +405,7 @@ For each: if you can check it yourself, do so, or mark it @agent. Otherwise rewr
 /** What else is known of it: nothing here waits for the person. */
 export function Known({ c, others = [] }: { c: FullChange; others?: Change[] }) {
   const link = useRefLink()
-  if (c.stage === 'dropped') return null
+  if (c.stage === 'dropped' || c.wordsOnly) return null
   const pr = openPull(c)
   const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
   const q = c.quality
@@ -482,7 +486,7 @@ export function Known({ c, others = [] }: { c: FullChange; others?: Change[] }) 
 /** The way to the end, from where it stands: whose each step is, and what comes after. */
 function Path({ c, now }: { c: FullChange; now: Need }) {
   const { project } = useHere()
-  if (c.stage === 'shipped') return null
+  if (c.stage === 'shipped' || c.wordsOnly) return null
   const built = c.stage === 'review' || c.stage === 'release'
   const left = theirs(c)
   const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')

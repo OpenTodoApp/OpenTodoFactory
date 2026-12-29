@@ -37,6 +37,7 @@ import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Clamp, Reader, Tasks } from '../Reading'
 import { TraceView } from '../Trace'
+import { Words } from '../Words'
 import { Known, Yours } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -74,7 +75,7 @@ export default function ChangePage({ name }: { name: string }) {
     : STAGE[c.stage]
   const to = (ref: string) => `/${project.slug}/changes/${ref}`
   const none = <span className="text-muted">{t('None')}</span>
-  const notice = effects(c)
+  const notice = c.wordsOnly ? 0 : effects(c)
   const tabs = [
     { id: '', name: t('Overview'), href: here, icon: 'message-square' as const },
     ...(notice
@@ -87,13 +88,17 @@ export default function ChangePage({ name }: { name: string }) {
       count: c.requirements.length,
       icon: 'layers' as const,
     },
-    {
-      id: 'tasks',
-      name: t('Tasks'),
-      href: here + '?tab=tasks',
-      count: c.tasks ? `${c.done}/${c.tasks}` : undefined,
-      icon: 'list-checks' as const,
-    },
+    ...(c.wordsOnly
+      ? []
+      : [
+          {
+            id: 'tasks',
+            name: t('Tasks'),
+            href: here + '?tab=tasks',
+            count: c.tasks ? `${c.done}/${c.tasks}` : undefined,
+            icon: 'list-checks' as const,
+          },
+        ]),
     ...(c.design.trim()
       ? [{ id: 'design', name: t('How it is built'), href: here + '?tab=design', icon: 'file-text' as const }]
       : []),
@@ -217,6 +222,7 @@ export default function ChangePage({ name }: { name: string }) {
                 <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
               ))}
               <Yours c={c} hand={() => setOpen('hand')} release={() => setOpen('release')} />
+              {c.wordsOnly && <Words c={c} />}
               {c.work && !!c.steps?.length && <AtWork change={c} title={false} />}
               <Comment by={c.by} kind={c.byKind} at={c.created}>
                 {(c.summary || c.gist) && (
@@ -233,7 +239,7 @@ export default function ChangePage({ name }: { name: string }) {
                   </section>
                 )}
               </Comment>
-              <Noticed c={c} all={here + '?tab=effects'} />
+              {!c.wordsOnly && <Noticed c={c} all={here + '?tab=effects'} />}
               <Shots c={c} />
               <Known
                 c={c}
@@ -350,7 +356,11 @@ function Bar({
           <Menu
             label={t('Move')}
             className={button}
-            items={(['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped'] as Stage[]).map((s) => ({
+            items={(
+              (c.wordsOnly
+                ? ['dropped']
+                : ['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped']) as Stage[]
+            ).map((s) => ({
               name: t(STAGE[s].name),
               icon: STAGE[s].icon,
               hue: STAGE[s].hue,

@@ -162,6 +162,9 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 	}
 	for i := range changes {
 		c := &changes[i]
+		if c.WordsOnly {
+			continue // no pull request builds it, and none says yes to it
+		}
 		moved := false
 		for _, pull := range pulls {
 			link := slices.IndexFunc(c.Links, func(l store.Link) bool { return l.URL == pull.URL })

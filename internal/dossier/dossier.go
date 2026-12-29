@@ -120,6 +120,9 @@ func pipeline(b *page, all []store.Change) {
 func ChangeLine(c store.Change) string {
 	s := c.Ref + " " + c.Title
 	var more []string
+	if c.WordsOnly {
+		more = append(more, "corrects words only")
+	}
 	if c.Priority != "none" {
 		more = append(more, c.Priority)
 	}
