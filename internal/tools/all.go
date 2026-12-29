@@ -547,3 +547,8 @@ func tick(list string, numbers []string) (string, []string) {
 	}
 	return strings.Join(lines, "\n"), left
 }
+
+// Brief is the text of the tool of that name, for a person to copy.
+func (s *Set) Brief(ctx context.Context, p *store.Project, refs []string) (string, error) {
+	return (&call{Set: s, project: p}).brief(ctx, refs)
+}

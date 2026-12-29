@@ -280,6 +280,9 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 		first, _, _ := strings.Cut(c.proposal, "\n")
 		if _, name, ok := strings.Cut(first, ":"); ok && strings.HasPrefix(first, "# ") {
 			title = strings.TrimSpace(name)
+			if title != "" {
+				title = strings.ToUpper(title[:1]) + title[1:]
+			}
 		}
 		if have, err = t.addChange(c.slug, title, stage, "openspec"); err != nil {
 			return err

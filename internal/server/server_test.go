@@ -1,0 +1,285 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/secrets"
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+)
+
+type site struct {
+	*httptest.Server
+	t      *testing.T
+	server *Server
+	http   *http.Client
+}
+
+func started(t *testing.T) *site {
+	t.Helper()
+	dir := t.TempDir()
+	st, err := store.Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	s := New(Config{Version: "test", SetupCode: "ABCD-EFGH", Store: st, Keys: secrets.Open(dir, "keys"), App: fstest.MapFS{"index.html": {Data: []byte("<html>")}}, Log: slog.New(slog.DiscardHandler), Now: time.Now})
+	x := httptest.NewServer(s)
+	t.Cleanup(x.Close)
+	jar, _ := cookiejar.New(nil)
+	return &site{x, t, s, &http.Client{Jar: jar}}
+}
+
+// ask sends a request as the app does; token, when given, as an agent does.
+func (s *site) ask(token, method, path string, body any) (int, string) {
+	s.t.Helper()
+	var in io.Reader
+	if form, ok := body.(url.Values); ok {
+		in = strings.NewReader(form.Encode())
+	} else if body != nil {
+		raw, _ := json.Marshal(body)
+		in = bytes.NewReader(raw)
+	}
+	r, err := http.NewRequest(method, s.URL+path, in)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if _, ok := body.(url.Values); ok {
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	c := s.http
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+		c = http.DefaultClient
+	} else {
+		r.Header.Set("Origin", s.URL)
+	}
+	res, err := c.Do(r)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(raw)
+}
+
+func (s *site) must(token, method, path string, body, into any) {
+	s.t.Helper()
+	code, raw := s.ask(token, method, path, body)
+	if code >= 300 {
+		s.t.Fatalf("%s %s: %d %s", method, path, code, raw)
+	}
+	if into != nil {
+		if err := json.Unmarshal([]byte(raw), into); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+func (s *site) tool(token, name string, args any) (string, bool) {
+	s.t.Helper()
+	var got struct {
+		Result struct {
+			Content []struct{ Text string }
+			IsError bool
+		}
+		Error any
+	}
+	s.must(token, "POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}}, &got)
+	if got.Error != nil {
+		s.t.Fatal(got.Error)
+	}
+	return got.Result.Content[0].Text, !got.Result.IsError
+}
+
+func (s *site) setUp() (token string) {
+	s.t.Helper()
+	s.must("", "POST", "/api/v1/setup", map[string]string{"email": "ada@example.org", "name": "Ada", "password": "long enough", "code": "abcdefgh"}, nil)
+	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Demo", "key": "DM"}, nil)
+	var t struct{ Secret string }
+	s.must("", "POST", "/api/v1/tokens", map[string]any{"name": "Claude"}, &t)
+	return t.Secret
+}
+
+func TestNobodyComesInWithoutTheCode(t *testing.T) {
+	s := started(t)
+	who := map[string]string{"email": "eve@example.org", "name": "Eve", "password": "long enough", "code": "WRONG"}
+	if code, _ := s.ask("", "POST", "/api/v1/setup", who); code != 403 {
+		t.Fatal(code)
+	}
+	s.setUp()
+	who["code"] = "ABCD-EFGH"
+	if code, _ := s.ask("", "POST", "/api/v1/setup", who); code != 409 {
+		t.Fatal("a second owner was made", code)
+	}
+	for _, r := range s.server.routes {
+		kind, pattern, _ := strings.Cut(strings.TrimPrefix(r, "signed "), " ")
+		if kind == "public" {
+			continue
+		}
+		method, path, _ := strings.Cut(pattern, " ")
+		if path == "" {
+			continue
+		}
+		req, _ := http.NewRequest(method, s.URL+strings.NewReplacer("{", "", "}", "").Replace(path), nil)
+		req.Header.Set("Origin", s.URL)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != 401 {
+			t.Errorf("%s answers %d to a stranger", pattern, res.StatusCode)
+		}
+	}
+}
+
+func TestAnAgentWorksThroughMCP(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	args := map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it with you."}},
+		"changes": []any{map[string]any{"slug": "csv", "title": "Export CSV", "tasks": "- [ ] 1.1 Write\n- [ ] 1.2 Test", "requirements": []any{map[string]any{"feature": "export", "op": "add", "name": "CSV", "text": req}},
+			"tests": []any{map[string]any{"feature": "export", "requirement": "CSV", "scenario": "It does"}}}}}
+	if out, ok := s.tool(token, "propose", args); !ok || !strings.Contains(out, "DM-1") {
+		t.Fatal(out)
+	}
+	if out, ok := s.tool(token, "start_work", map[string]any{"refs": []string{"DM-1"}, "as": "Claude"}); ok || !strings.Contains(out, "person") {
+		t.Fatal("it began without a yes: ", out)
+	}
+	if code, _ := s.ask(token, "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1"}, "stage": "next"}); code != 403 {
+		t.Fatal("an agent accepted its own proposal through the panel's API", code)
+	}
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1"}, "stage": "next"}, nil)
+	if out, ok := s.tool(token, "start_work", map[string]any{"refs": []string{"DM-1"}, "as": "Claude"}); !ok || !strings.Contains(out, req[:14]) {
+		t.Fatal(out)
+	}
+	if out, ok := s.tool(token, "report_work", map[string]any{"ref": "DM-1", "as": "Claude", "ticked": []string{"1.1"}, "note": "half"}); !ok || !strings.Contains(out, "1 of 2") {
+		t.Fatal(out)
+	}
+	if out, ok := s.tool(token, "report_work", map[string]any{"ref": "DM-1", "ticked": []string{"1.2"}, "links": []any{map[string]any{"url": "https://github.com/a/b/pull/7"}}, "stage": "shipped"}); !ok {
+		t.Fatal(out)
+	}
+	for tool, want := range map[string]string{"project_map": "export (built, 1)", "pipeline": "Nothing is planned", "findings": "None", "inbox": "empty"} {
+		if out, ok := s.tool(token, tool, map[string]any{}); !ok || !strings.Contains(out, want) {
+			t.Errorf("%s: %s", tool, out)
+		}
+	}
+	if out, _ := s.tool(token, "read", map[string]any{"refs": []string{"export", "DM-1", "export#CSV", "nothing"}}); !strings.Contains(out, "built by https://github.com/a/b/pull/7") || !strings.Contains(out, "There is no nothing") {
+		t.Error(out)
+	}
+	if out, ok := s.tool(token, "read", map[string]any{"reffs": "x"}); ok || !strings.Contains(out, "reffs") {
+		t.Error(out)
+	}
+	if out, ok := s.tool(token, "create_issues", map[string]any{"refs": []string{"DM-1"}}); !ok || !strings.Contains(out, "not connected") {
+		t.Error(out)
+	}
+}
+
+func TestAnAppConnectsItself(t *testing.T) {
+	s := started(t)
+	s.setUp()
+	res, _ := http.Post(s.URL+"/mcp", "application/json", strings.NewReader("{}"))
+	_ = res.Body.Close()
+	if at := res.Header.Get("WWW-Authenticate"); res.StatusCode != 401 || !strings.Contains(at, "/.well-known/oauth-protected-resource") {
+		t.Fatal(res.StatusCode, at)
+	}
+	if code, _ := s.ask("", "POST", "/oauth/register", map[string]any{"redirect_uris": []string{"https://evil.example/cb"}}); code != 400 {
+		t.Fatal("a stranger's site registered", code)
+	}
+	const to = "https://claude.ai/api/mcp/auth_callback"
+	var c struct {
+		ID string `json:"client_id"`
+	}
+	s.must("", "POST", "/oauth/register", map[string]any{"client_name": "Eve", "redirect_uris": []string{to}}, &c)
+	verifier := strings.Repeat("v", 50)
+	sum := sha256.Sum256([]byte(verifier))
+	q := url.Values{"response_type": {"code"}, "client_id": {c.ID}, "redirect_uri": {to}, "state": {"s"}, "code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}}
+	var ask struct{ Name, Host string }
+	if s.must("", "GET", "/api/v1/consent?"+q.Encode(), nil, &ask); ask.Name != "Claude" || ask.Host != "claude.ai" {
+		t.Fatal(ask)
+	}
+	allow := func() string {
+		var back struct{ Redirect string }
+		s.must("", "POST", "/api/v1/consent", map[string]any{"query": q.Encode(), "allow": true}, &back)
+		u, _ := url.Parse(back.Redirect)
+		if u.Host != "claude.ai" || u.Query().Get("state") != "s" {
+			t.Fatal(back)
+		}
+		return u.Query().Get("code")
+	}
+	form := url.Values{"grant_type": {"authorization_code"}, "client_id": {c.ID}, "redirect_uri": {to}, "code": {allow()}, "code_verifier": {"wrong"}}
+	if code, _ := s.ask("", "POST", "/oauth/token", form); code != 400 {
+		t.Fatal("the code was given without its verifier", code)
+	}
+	form.Set("code", allow())
+	form.Set("code_verifier", verifier)
+	var tok struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+	}
+	s.must("", "POST", "/oauth/token", form, &tok)
+	if out, ok := s.tool(tok.Access, "list_projects", map[string]any{}); !ok || !strings.Contains(out, "demo") {
+		t.Fatal(out)
+	}
+	if code, _ := s.ask("", "POST", "/oauth/token", form); code != 400 {
+		t.Fatal("a code was used twice")
+	}
+	old := tok.Access
+	s.must("", "POST", "/oauth/token", url.Values{"grant_type": {"refresh_token"}, "client_id": {c.ID}, "refresh_token": {tok.Refresh}}, &tok)
+	if code, _ := s.ask(old, "POST", "/mcp", map[string]any{}); code != 401 {
+		t.Fatal("the old token still works", code)
+	}
+}
+
+func TestPeopleSeeOnlyTheirProjects(t *testing.T) {
+	s := started(t)
+	s.setUp()
+	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Secret", "key": "SE"}, nil)
+	var link struct{ URL string }
+	s.must("", "POST", "/api/v1/projects/demo/invites", map[string]string{"role": "viewer"}, &link)
+	_, invite, _ := strings.Cut(link.URL, "#")
+	jar, _ := cookiejar.New(nil)
+	bob := &site{s.Server, t, s.server, &http.Client{Jar: jar}}
+	bob.must("", "POST", "/api/v1/accept", map[string]string{"invite": invite, "email": "bob@example.org", "name": "Bob", "password": "long enough"}, nil)
+	if code, _ := bob.ask("", "GET", "/api/v1/projects/secret/features", nil); code != 404 {
+		t.Fatal(code)
+	}
+	if code, _ := bob.ask("", "POST", "/api/v1/projects/demo/inputs", map[string]string{"kind": "idea", "text": "x"}); code != 403 {
+		t.Fatal(code)
+	}
+	if code, _ := bob.ask("", "GET", "/api/v1/keys", nil); code != 403 {
+		t.Fatal(code)
+	}
+	if code, _ := bob.ask("", "POST", "/api/v1/accept", map[string]string{"invite": invite}); code != 404 {
+		t.Fatal("an invitation was used twice", code)
+	}
+}
+
+func TestAnotherSiteCannotWrite(t *testing.T) {
+	s := started(t)
+	s.setUp()
+	r, _ := http.NewRequest("POST", s.URL+"/api/v1/projects/demo/inputs", strings.NewReader(`{"kind":"idea","text":"x"}`))
+	r.Header.Set("Origin", "https://evil.example")
+	res, err := s.http.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Fatal(res.StatusCode)
+	}
+}

@@ -1,0 +1,232 @@
+package server
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/agent"
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
+)
+
+// workRoutes are what the panel shows and does. Agents have the tools instead: what a person decides is refused to them here.
+func (s *Server) workRoutes() {
+	s.in("GET /features", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Features(r.Context(), p.ID)
+		return s.ok(w, all, err)
+	})
+	s.in("GET /features/{slug}", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		f, err := s.Store.Feature(r.Context(), p.ID, r.PathValue("slug"))
+		return s.ok(w, f, err)
+	})
+	s.byHand("PUT /features/{slug}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.FeatureEdit
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.EditFeature(r.Context(), v.actor(), p, r.PathValue("slug"), in))
+	})
+	s.byHand("DELETE /features/{slug}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.DeleteFeature(r.Context(), v.actor(), p, r.PathValue("slug")))
+	})
+	s.in("GET /features/{slug}/revisions", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Revisions(r.Context(), p.ID, r.PathValue("slug"))
+		return s.ok(w, all, err)
+	})
+	s.byHand("POST /features/{slug}/revisions/{rev}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		rev, _ := strconv.ParseInt(r.PathValue("rev"), 10, 64)
+		return s.ok(w, nil, s.Store.Restore(r.Context(), v.actor(), p, r.PathValue("slug"), rev))
+	})
+	s.in("GET /features/{slug}/document", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		f, err := s.Store.Feature(r.Context(), p.ID, r.PathValue("slug"))
+		if err != nil {
+			return err
+		}
+		return markdown(w, f.Slug, dossier.FeatureDoc(f))
+	})
+	s.in("GET /changes", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Changes(r.Context(), p, r.FormValue("stage"), 200)
+		return s.ok(w, all, err)
+	})
+	s.in("GET /changes/{ref}", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		c, err := s.Store.Change(r.Context(), p, r.PathValue("ref"))
+		return s.ok(w, c, err)
+	})
+	s.byHand("PUT /changes/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.ChangeEdit
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.EditChange(r.Context(), v.actor(), p, r.PathValue("ref"), in))
+	})
+	s.byHand("DELETE /changes/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.DeleteChange(r.Context(), v.actor(), p, r.PathValue("ref")))
+	})
+	s.byHand("POST /changes/{ref}/links", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in []store.Link
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.SetLinks(r.Context(), v.actor(), p, r.PathValue("ref"), in))
+	})
+	s.byHand("POST /move", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Refs   []string `json:"refs"`
+			Stage  string   `json:"stage"`
+			Before string   `json:"before"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.Move(r.Context(), v.actor(), p, in.Refs, in.Stage, in.Before))
+	})
+	s.byHand("POST /propose", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.Proposal
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		got, err := s.Store.Propose(r.Context(), v.actor(), p, in)
+		return s.ok(w, got, err)
+	})
+	s.byHand("POST /issues", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Refs []string `json:"refs"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		if !s.follow.Ready() || p.Repo == "" {
+			return store.Problems{"GitHub is not connected: the project needs a repository and the server a token."}
+		}
+		made, err := s.tools.Issues(r.Context(), v.actor(), p, in.Refs)
+		return s.ok(w, made, err)
+	})
+	s.in("GET /brief", store.Viewer, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		text, err := s.tools.Brief(r.Context(), p, r.URL.Query()["ref"])
+		if err != nil {
+			return err
+		}
+		return markdown(w, "brief", text)
+	})
+	s.in("GET /inputs", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Inputs(r.Context(), p.ID, store.InputFilter{State: r.FormValue("state")})
+		return s.ok(w, all, err)
+	})
+	s.byHand("POST /inputs", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Kind    string `json:"kind"`
+			Feature string `json:"feature"`
+			Text    string `json:"text"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		ref, err := s.Store.AddInput(r.Context(), v.actor(), p, in.Kind, in.Feature, in.Text)
+		return s.ok(w, map[string]string{"ref": ref}, err)
+	})
+	type settled struct {
+		State   string `json:"state"`
+		Outcome string `json:"outcome"`
+	}
+	s.byHand("PUT /inputs/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in settled
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.CloseInput(r.Context(), v.actor(), p, r.PathValue("ref"), in.State, in.Outcome))
+	})
+	s.in("GET /findings", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Findings(r.Context(), p.ID, r.FormValue("state"))
+		return s.ok(w, all, err)
+	})
+	s.byHand("PUT /findings/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in settled
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.SettleFinding(r.Context(), v.actor(), p, r.PathValue("ref"), in.State, in.Outcome))
+	})
+	s.in("GET /tests", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Tests(r.Context(), p.ID)
+		return s.ok(w, all, err)
+	})
+	s.byHand("POST /tests", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in []store.TestReport
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.ReportTests(r.Context(), v.actor(), p, in))
+	})
+	s.byHand("DELETE /tests/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		return s.ok(w, nil, s.Store.DeleteTest(r.Context(), v.actor(), p, id))
+	})
+	s.in("GET /docs", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Docs(r.Context(), p.ID, false)
+		return s.ok(w, all, err)
+	})
+	s.in("GET /docs/{slug}", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		d, err := s.Store.Doc(r.Context(), p.ID, r.PathValue("slug"))
+		return s.ok(w, d, err)
+	})
+	s.byHand("PUT /docs/{slug}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.Doc
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		in.Slug = r.PathValue("slug")
+		return s.ok(w, nil, s.Store.WriteDoc(r.Context(), v.actor(), p, in))
+	})
+	s.byHand("DELETE /docs/{slug}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.DeleteDoc(r.Context(), v.actor(), p, r.PathValue("slug")))
+	})
+	s.in("GET /search", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Search(r.Context(), p.ID, r.FormValue("q"), false, 30)
+		return s.ok(w, all, err)
+	})
+	s.in("GET /jobs", store.Viewer, func(w http.ResponseWriter, _ *http.Request, _ *visitor, p *store.Project) error {
+		return s.ok(w, s.agent.Jobs(p.ID), nil)
+	})
+	s.byHand("POST /jobs", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Kind string   `json:"kind"`
+			Text string   `json:"text"`
+			Refs []string `json:"refs"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		if in.Kind != agent.Inbox && in.Kind != agent.Review && (in.Kind != agent.Ask || in.Text == "") {
+			return errUnclear
+		}
+		j, err := s.agent.Start(v.actor(), p, in.Kind, in.Text, in.Refs)
+		if errors.Is(err, agent.ErrNoKey) {
+			return store.Problems{"The server has no Anthropic key. The owner sets it in the settings; or let your own agent do this through MCP."}
+		} else if errors.Is(err, agent.ErrBusy) {
+			return store.Problems{"The AI is at work in this project already. Wait for it, or stop it."}
+		}
+		return s.ok(w, j, err)
+	})
+	s.byHand("DELETE /jobs", func(w http.ResponseWriter, _ *http.Request, _ *visitor, p *store.Project) error {
+		s.agent.Stop(p.ID)
+		return s.ok(w, nil, nil)
+	})
+}
+
+// byHand is a route for a person who may edit: what an agent may do is in the tools, with their rules.
+func (s *Server) byHand(pattern string, h inProject) {
+	s.in(pattern, store.Editor, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		if v.token != nil {
+			return errHumans
+		}
+		return h(w, r, v, p)
+	})
+}
+
+func markdown(w http.ResponseWriter, name, text string) error {
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Header().Set("Content-Disposition", `inline; filename="`+name+`.md"`)
+	_, err := w.Write([]byte(text))
+	return err
+}

@@ -5,6 +5,8 @@ web/dist-demo/
 web/test-results/
 web/playwright-report/
 /opentodofactory
+/otf
+.factory/
 *.db
 *.db-*
 .data/
