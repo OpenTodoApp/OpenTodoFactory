@@ -25,7 +25,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Keep a choice made elsewhere | `record_decision` | `otf call record_decision` |
 | Change part of a requirement | `edit_requirement` | `otf call edit_requirement` |
 | Show how it was, how it is, or variants | `add_image` | `otf image OT-12 FILE -kind before` |
-| See a picture by its number | `see_image` | `otf call see_image` |
+| See the pictures of an entry | come with `read`, `brief` and `start_work` | `otf call see_image` |
+| See one that did not fit | `see_image` | `otf call see_image` |
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 

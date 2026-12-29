@@ -59,12 +59,15 @@ type Set struct {
 type Caller struct {
 	store.Actor
 	ReadOnly bool
+	// Pictures says that the caller can take pictures with an answer.
+	Pictures bool
 }
 
 type call struct {
 	*Set
 	Caller
 	project *store.Project
+	shots   []shot
 }
 
 // ErrUnknown says that there is no such tool.
@@ -77,18 +80,19 @@ func (r Refusal) Error() string { return string(r) }
 
 func refuse(format string, a ...any) error { return Refusal(fmt.Sprintf(format, a...)) }
 
-// Call runs a tool. An error of the kind Refusal is for the caller; any other is the server's own.
-func (s *Set) Call(ctx context.Context, who Caller, name string, args json.RawMessage) (string, error) {
+// Call runs a tool, and answers with its text and the pictures it speaks of. An error of the kind Refusal is for the
+// caller; any other is the server's own.
+func (s *Set) Call(ctx context.Context, who Caller, name string, args json.RawMessage) (string, []Picture, error) {
 	i := slices.IndexFunc(All, func(t Tool) bool { return t.Name == name })
 	if i < 0 {
-		return "", ErrUnknown
+		return "", nil, ErrUnknown
 	}
 	t := All[i]
 	if len(args) == 0 || string(args) == "null" {
 		args = []byte("{}")
 	}
 	if t.Write && who.ReadOnly {
-		return "", refuse("This connection may only read. The person can connect it again and let it write.")
+		return "", nil, refuse("This connection may only read. The person can connect it again and let it write.")
 	}
 	c := &call{Set: s, Caller: who}
 	if props, _ := t.InputSchema["properties"].(Schema); props["project"] != nil {
@@ -97,29 +101,33 @@ func (s *Set) Call(ctx context.Context, who Caller, name string, args json.RawMe
 		}
 		_ = json.Unmarshal(args, &in) // the tool reads it again, strictly
 		if err := c.open(ctx, in.Project); err != nil {
-			return "", err
+			return "", nil, err
 		}
 		if t.Write && c.project.Role == store.Viewer {
-			return "", refuse("%s may only read this project.", who.Name)
+			return "", nil, refuse("%s may only read this project.", who.Name)
 		}
 	}
 	out, err := t.run(ctx, c, args)
 	var bad store.Problems
 	switch {
 	case errors.As(err, &bad):
-		return "", Refusal(bad.Error())
+		return "", nil, Refusal(bad.Error())
 	case errors.Is(err, store.ErrNotFound):
-		return "", refuse("There is no such thing in this project. project_map lists the features and changes; search finds the rest.")
+		return "", nil, refuse("There is no such thing in this project. project_map lists the features and changes; search finds the rest.")
 	case errors.Is(err, store.ErrTaken):
-		return "", refuse("That name is in use.")
+		return "", nil, refuse("That name is in use.")
 	case err != nil:
-		return "", err
+		return "", nil, err
 	}
 	if len(out) > maxAnswer {
 		at := strings.LastIndexByte(out[:maxAnswer], '\n')
 		out = out[:max(at, 0)] + "\n\n(The rest is cut: the answer is too long. Ask for less at once, or read with view “outline” first and then one requirement as “feature#Requirement name”.)"
 	}
-	return out, nil
+	all, note, err := c.pictures(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	return out + note, all, nil
 }
 
 // open finds the project; a person with one project need not name it.

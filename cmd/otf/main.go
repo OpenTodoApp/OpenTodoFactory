@@ -444,15 +444,20 @@ func (c *client) call(ctx context.Context, tool string, a args) error {
 		a["project"] = c.project
 	}
 	var got struct {
-		Content []struct{ Text string }
+		Content []struct{ Type, Text string }
 		IsError bool
 	}
 	if err := c.rpc(ctx, "tools/call", args{"name": tool, "arguments": a}, &got); err != nil {
 		return err
 	}
-	var text string
-	for _, part := range got.Content {
-		text += part.Text
+	var text, last string
+	for n, part := range got.Content {
+		if n == 0 {
+			text = part.Text
+		} else if part.Type == "image" && tool != "see_image" { // a terminal shows none; the text before it is its name
+			text += "\n\nNot shown here, get it with see_image: " + strings.TrimSuffix(last, ":")
+		}
+		last = part.Text
 	}
 	if got.IsError {
 		return errors.New(text)
