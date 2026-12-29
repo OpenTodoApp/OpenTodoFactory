@@ -508,7 +508,7 @@ export const it: Record<string, string> = {
   'You do not have to merge pull requests yourself. Agents can, for what you accepted, once the checks pass.':
     'Non devi unire tu le pull request. Possono farlo gli agenti, per ciò che hai accettato, quando passano i controlli.',
   'Let agents merge': 'Lascia unire gli agenti',
-  'From now on agents merge what you accepted. You find it in Settings, Automation.':
+  'From now on agents merge what you accepted. You find it in Rules.':
     'D’ora in poi gli agenti uniscono ciò che hai accettato. Lo trovi in Impostazioni, Automazione.',
   'I want to check the code': 'Voglio controllare il codice',
   'You are asked before it is merged': 'Ti viene chiesto prima di unirlo',
@@ -518,8 +518,6 @@ export const it: Record<string, string> = {
   Code: 'Codice',
   'wants to check the code': 'vuole controllare il codice',
   'agreed to merge it': 'ha dato il via libera a unirlo',
-  'Once everything is done and the checks of the pull request pass. What fails they repair. You are asked only where you marked “I want to check the code”.':
-    'Quando tutto è fatto e passano i controlli della pull request. Ciò che fallisce lo riparano loro. Ti viene chiesto solo dove hai segnato “Voglio controllare il codice”.',
   'Out, to be tried': 'Uscita, da provare',
   Pictures: 'Immagini',
   'Pull request': 'Pull request',
@@ -789,9 +787,6 @@ export const it: Record<string, string> = {
   'Good to know': 'Buono a sapersi',
   'Nothing here waits for you': 'Qui niente aspetta te',
   'built, the agents merge it': 'fatta, la uniscono gli agenti',
-  'Agents merge what was accepted': 'Gli agenti uniscono ciò che è stato accettato',
-  'Off: every pull request waits for you to read and merge it.':
-    'Spento: ogni pull request aspetta che tu la legga e la unisca.',
   'nothing for you, one task left for the agents|nothing for you, {n} tasks left for the agents':
     'niente per te, agli agenti resta un’attività|niente per te, agli agenti restano {n} attività',
   'A message for one agent': 'Un messaggio per un agente',
@@ -1055,4 +1050,75 @@ export const it: Record<string, string> = {
   'The pull request is there, but the task to open it is not ticked: {tasks}':
     'La pull request c’è, ma l’attività di aprirla non è spuntata: {tasks}',
   'The agent was told, and nothing is needed from you.': 'L’agente è stato avvisato, e non serve niente da te.',
+  Rules: 'Regole',
+  'A rule of {name}': 'Una regola di {name}',
+  'Undo it': 'Annulla',
+  'answered by a rule': 'risposto da una regola',
+  'took back what a rule decided': 'ha annullato ciò che una regola ha deciso',
+  'switched a rule on': 'ha attivato una regola',
+  'switched a rule off': 'ha disattivato una regola',
+  'What agents decide without asking, and whether they merge what you accepted, is in the rules.':
+    'Che cosa gli agenti decidono senza chiedere, e se uniscono ciò che hai accettato, sta nelle regole.',
+  'Open the rules': 'Apri le regole',
+  'a report is solved already': 'una segnalazione è già risolta',
+  'something people see changes': 'cambia qualcosa che si vede',
+  'the checks of a change pass': 'i controlli di una modifica passano',
+  'from anyone': 'di chiunque',
+  'only from people you trust': 'solo di persone di cui ti fidi',
+  'post the reply and close the issue': 'pubblica la risposta e chiudi la issue',
+  'post the reply and leave the issue open': 'pubblica la risposta e lascia aperta la issue',
+  'show me designs first': 'mostrami prima dei disegni',
+  'build it without designs': 'costruiscila senza disegni',
+  'merge it without asking': 'uniscila senza chiedere',
+  'A reply that is posted stays readable on GitHub. If your answer is another, an agent reopens the issue.':
+    'Una risposta pubblicata resta leggibile su GitHub. Se la tua risposta è un’altra, un agente riapre la issue.',
+  'What is built already stays until you answer.': 'Ciò che è già costruito resta finché non rispondi.',
+  'What is not merged yet waits for you. What is merged stays in until you answer.':
+    'Ciò che non è ancora unito ti aspetta. Ciò che è unito resta finché non rispondi.',
+  'Choose the words': 'Scegli le parole',
+  'New rule': 'Nuova regola',
+  'In the last 7 days it would have saved you one question: {refs}.|In the last 7 days it would have saved you {n} questions: {refs}.':
+    'Negli ultimi 7 giorni ti avrebbe risparmiato una domanda: {refs}.|Negli ultimi 7 giorni ti avrebbe risparmiato {n} domande: {refs}.',
+  'In the last 7 days it would have saved you no question.':
+    'Negli ultimi 7 giorni non ti avrebbe risparmiato nessuna domanda.',
+  'The rule is on. You are not asked this any more.': 'La regola è attiva. Questo non ti viene più chiesto.',
+  'Switch the rule on': 'Attiva la regola',
+  'The rule is on.': 'La regola è attiva.',
+  'See it': 'Guardala',
+  'Always answer like this?': 'Rispondere sempre così?',
+  'Make a rule of it': 'Fanne una regola',
+  'Merge it': 'Uniscila',
+  'Leave it in': 'Lasciala dentro',
+  'The change stays as it is.': 'La modifica resta com’è.',
+  'Take it out again': 'Toglila di nuovo',
+  'An agent takes the change back out, with a pull request.': 'Un agente toglie la modifica, con una pull request.',
+  'A rule let agents merge “{title}”. Shall it stay in?':
+    'Una regola ha lasciato unire agli agenti “{title}”. Deve restare?',
+  'What you always answer the same way is decided without asking you. Only people make rules.':
+    'Ciò a cui rispondi sempre allo stesso modo viene deciso senza chiederti. Solo le persone fanno regole.',
+  'A rule that is proposed': 'Una regola proposta',
+  'Factory proposes': 'Factory propone',
+  'You answered this {n} times in a row: {refs}.': 'Hai risposto così {n} volte di fila: {refs}.',
+  'You are asked as before.': 'Ti viene chiesto come prima.',
+  'Always yours': 'Restano sempre tue',
+  Releasing: 'Rilasciare',
+  'Deleting data': 'Cancellare dati',
+  'Changing these rules': 'Cambiare queste regole',
+  'One question less for you today|{n} questions less for you today':
+    'Una domanda in meno oggi|{n} domande in meno oggi',
+  'No rule decided anything today': 'Oggi nessuna regola ha deciso niente',
+  'It is off. You are asked again.': 'È disattivata. Ti viene di nuovo chiesto.',
+  'Not where you marked “I want to check the code”.': 'Non dove hai segnato “Voglio controllare il codice”.',
+  'From your answer to': 'Dalla tua risposta a',
+  'Switched on by {name}': 'Attivata da {name}',
+  'Switched off by {name}': 'Disattivata da {name}',
+  'Leave it as it is': 'Lasciala com’è',
+  'Change the words': 'Cambia le parole',
+  'This rule is on': 'Questa regola è attiva',
+  'It decided once|It decided {n} times': 'Ha deciso una volta|Ha deciso {n} volte',
+  'It has not decided anything yet': 'Non ha ancora deciso niente',
+  'Back with you': 'Torna a te',
+  'You decided: {answer}': 'Hai deciso: {answer}',
+  'It is back with you, and the agent is told.': 'Torna a te, e l’agente è avvisato.',
+  'Always ask me from now on': 'Da ora chiedimi sempre',
 }

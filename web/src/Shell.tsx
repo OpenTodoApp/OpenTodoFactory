@@ -1,6 +1,6 @@
 // The frame of every page: which project, a search, a new idea, and its parts, in a sidebar as in OpenTodo.
 import { useEffect, useState, type ReactNode } from 'react'
-import { ask, forget, useData, type Change, type Input, type Counts } from './api'
+import { ask, forget, useData, type Change, type Input, type Counts, type Rules } from './api'
 import { Frame } from './Bar'
 import { useTurns } from './Decide'
 import { t } from './i18n'
@@ -53,6 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
         : (UNDER[page] ?? page)
   const c = data?.counts
   const add = `/${project.slug}/new`
+  const { data: rules } = useData<Rules>(`/projects/${project.slug}/rules`)
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const turns = useTurns()?.length
@@ -117,6 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {item('', 'house', t('Home'), turns, true)}
             {item('pipeline', 'git-pull-request', t('Changes'), changes?.length)}
             {item('team', 'bot', t('Agents'), c?.working)}
+            {item('rules', 'zap', t('Rules'), rules?.proposals.length)}
           </nav>
           <nav aria-label={t('What comes in')} className="mt-4 space-y-0.5">
             {item('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}

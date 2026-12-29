@@ -25,6 +25,10 @@ const asked: Decision = {
   byKind: 'agent',
   created: 1,
   takes: '',
+  kind: '',
+  chosen: '',
+  ruled: false,
+  undone: 0,
 }
 const change = {
   ref: 'FAC-3',

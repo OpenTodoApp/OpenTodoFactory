@@ -36,6 +36,10 @@ project can turn on.
 - Agents take what you accepted to the end, the merge included; new projects begin that way. Where a project does not let
   them yet, one button next to the request does. Mark a change “I want to check the code”, and you are asked before it is
   merged.
+- What you always answer the same way can become a rule: after an answer, press “Make a rule of it”, choose its words, see which
+  questions it would have saved you, and switch it on. After three equal answers in a row Factory proposes one. The page Rules
+  has them all, with everything they decided, and one press takes a decision back. Only people make rules, and none
+  covers releases, deleting data or the rules themselves. That agents merge what was accepted is a rule there too.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - The requirements, tasks, pictures, details and whole way of a change are pages of their own, a press away at its end.
 - Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and

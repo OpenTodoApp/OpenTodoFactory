@@ -267,6 +267,8 @@ export interface Change {
 export interface Option {
   label: string
   effect: string
+  /** What it means to a rule, for a question of a kind that rules can answer. */
+  is?: string
   image?: number
   accepts?: string[]
   drops?: string[]
@@ -290,6 +292,36 @@ export interface Decision {
   created: number
   /** What answering takes of the person, empty when the agent did not say. */
   takes: '' | Takes
+  /** What rules can cover it, '' for none, and the meaning of the answer that was chosen. */
+  kind: '' | Rule['kind']
+  chosen: string
+  /** A rule answered it; `undone` is when a person took that back. */
+  ruled: boolean
+  undone: number
+}
+/** What is answered without asking, because a person said so. */
+export interface Rule {
+  kind: 'solved' | 'look' | 'merge'
+  answer: string
+  from: '' | 'anyone' | 'trusted'
+  on: boolean
+  by: string
+  /** The question whose answer it was made from. */
+  made: string
+  at: number
+  decided: Decision[]
+}
+/** A question a rule would have answered: its number, what it was about, and the answers it had. */
+export interface Preview {
+  ref: string
+  about: string
+  answers: string[]
+  trusted: boolean
+}
+export interface Rules {
+  rules: Rule[]
+  proposals: (Rule & { because: Preview[] })[]
+  asked: Partial<Record<Rule['kind'], Preview[]>>
 }
 export type Takes = 'minute' | 'phone' | 'computer' | 'calm'
 export interface Image {

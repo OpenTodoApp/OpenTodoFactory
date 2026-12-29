@@ -10,6 +10,7 @@ import { need } from './need'
 import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { go, Link } from './router'
+import { local } from './Rules'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
 import { Icon, type IconName } from './ui/Icon'
@@ -533,13 +534,26 @@ export function TurnCard({ turn: d, children }: { turn: Turn; children?: ReactNo
   )
 }
 
+/** Who chose: a person, or a rule a person made. */
+export const byRule = (d: Decision) => d.state === 'decided' && d.ruled && !d.undone
+export function DecidedBy({ of: d }: { of: Decision }) {
+  const { project } = useHere()
+  if (!byRule(d)) return <Who name={d.decidedBy} kind="human" />
+  return (
+    <Link href={`/${project.slug}/rules`} className="inline-flex items-center gap-1.5 text-accent hover:underline">
+      <Icon name="zap" size="xs" />
+      {t('A rule of {name}', { name: d.decidedBy })}
+    </Link>
+  )
+}
+
 /** Choices that were made: what was asked, what was chosen, by whom and where. */
 export function Decided({ all }: { all: Decision[] }) {
   const { project } = useHere()
   const where = useWhere()
   return (
     <ul>
-      {all.map((d) => (
+      {all.map(local).map((d) => (
         <li key={d.ref} className="border-t border-soft px-4 py-2.5 first:border-0">
           <p className="text-body text-muted wrap-anywhere">{d.question}</p>
           <p className="mt-0.5 text-body font-medium text-strong wrap-anywhere">
@@ -554,8 +568,9 @@ export function Decided({ all }: { all: Decision[] }) {
             )}
           </p>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
-            {d.state === 'decided' && <Who name={d.decidedBy} kind="human" />}
+            {d.state === 'decided' && <DecidedBy of={d} />}
             {d.place &&
+              !byRule(d) &&
               (/^https?:/.test(d.place) ? (
                 <a href={d.place} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
                   {t('Where it was chosen')}

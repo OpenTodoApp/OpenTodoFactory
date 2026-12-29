@@ -27,9 +27,11 @@ export function t(words: string, fill: Record<string, string | number> = {}): st
 }
 
 /** One or many: "{n} feature|{n} features". */
-export function many(words: string, n: number): string {
+export function many(words: string, n: number, fill: Record<string, string | number> = {}): string {
   const [one, more] = (lang === 'it' ? (it[words] ?? words) : words).split('|')
-  return (n === 1 ? one : more).replace('{n}', n.toLocaleString(lang))
+  return (n === 1 ? one : more)
+    .replace('{n}', n.toLocaleString(lang))
+    .replace(/\{(\w+)\}/g, (all, name: string) => String(fill[name] ?? all))
 }
 
 export function ago(at: number): string {

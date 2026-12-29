@@ -40,6 +40,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
       ['Findings', '/findings'],
       ['Feedback', '/feedback'],
       ['Agents', '/team'],
+      ['Rules', '/rules'],
       ['Features', '/features'],
       ['Decisions', '/decisions'],
       ['Tests', '/tests'],
