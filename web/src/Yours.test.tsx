@@ -156,16 +156,17 @@ const rule = (n: number) => ({
   text: `#### Scenario: One\n- **WHEN** asked\n- **THEN** answered ${n}`,
   scenarios: [],
 })
-const pressed = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded')
 
 test('Several effects: they open under their row, the change stays, and pressing again closes them', async () => {
   await show({ requirements: [rule(1), rule(2)] as never })
+  fireEvent.click(screen.getByRole('tab', { name: 'Details' }))
   const row = screen.getByRole('button', { name: /What people will notice/ })
   expect(screen.queryByText('Answered 1')).toBeNull()
   fireEvent.click(row)
   expect(screen.getByText('Answered 1')).toBeTruthy()
   expect(screen.getByText('Answered 2')).toBeTruthy()
   expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Pictures open large')
+  expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Details')
   fireEvent.click(row)
   expect(screen.queryByText('Answered 1')).toBeNull()
   expect(location.search).toBe('')
@@ -174,20 +175,36 @@ test('Several effects: they open under their row, the change stays, and pressing
 test('From one to the other: the tasks take the place of the requirements, and leave nothing for the back button', async () => {
   const before = history.length
   await show({ requirements: [rule(1)] as never, taskList: '- [ ] 1.1 Draw it' })
-  fireEvent.click(screen.getByRole('button', { name: /^Requirements/ }))
-  expect(screen.getByRole('region', { name: 'Requirements' })).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: /^Tasks/ }))
-  expect(screen.queryByRole('region', { name: 'Requirements' })).toBeNull()
-  expect(screen.getByRole('region', { name: 'Tasks' }).textContent).toContain('Draw it')
-  expect([pressed(/^Requirements/), pressed(/^Tasks/)]).toEqual(['false', 'true'])
+  const open = () => screen.getByRole('tab', { selected: true }).textContent
+  expect(open()).toContain('Requirements') // the first is open from the start
+  fireEvent.click(screen.getByRole('tab', { name: /^Tasks/ }))
+  expect(open()).toContain('Tasks')
+  expect(screen.getByRole('tabpanel', { name: /^Tasks/ }).textContent).toContain('Draw it')
+  fireEvent.click(screen.getByRole('tab', { name: /^Tasks/ })) // the open one stays open
+  expect(open()).toContain('Tasks')
   expect(history.length).toBe(before)
+})
+
+test('The arrow keys lead from one tab to the next, around at the end, and only the open one is on the way of Tab', async () => {
+  await show({ requirements: [rule(1)] as never })
+  const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key })
+  screen.getByRole('tab', { selected: true }).focus()
+  press('ArrowRight')
+  expect(document.activeElement!.textContent).toContain('Tasks')
+  expect(document.activeElement!.getAttribute('aria-selected')).toBe('true')
+  press('ArrowLeft')
+  press('ArrowLeft')
+  expect(document.activeElement!.textContent).toContain('Details')
+  press('ArrowRight')
+  expect(document.activeElement!.textContent).toContain('Requirements')
+  expect(screen.getAllByRole('tab').filter((x) => x.tabIndex === 0)).toHaveLength(1)
 })
 
 test('A link to one of them: the change is there with its requirements open', async () => {
   history.replaceState(null, '', '/factory/changes/FAC-3?tab=requirements&r=2')
   await show({ requirements: [rule(1), rule(2)] as never })
   expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Pictures open large')
-  expect(screen.getByRole('region', { name: 'Requirements' }).textContent).toContain('Answered 2')
+  expect(screen.getByRole('tabpanel', { name: /^Requirements/ }).textContent).toContain('Answered 2')
 })
 
 const pull = [{ kind: 'pr', state: 'open', url: 'https://github.com/a/b/pull/1', title: '' }]

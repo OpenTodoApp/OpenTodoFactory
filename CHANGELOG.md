@@ -12,6 +12,8 @@ project can turn on.
 - A calmer and clearer look, light and dark: the page is one sheet on a quiet ground, the menu and the chat lie beside it, and
   each place of the menu keeps its own colour. Titles are larger, and the bar with your buttons floats at the foot of the page.
   Home opens with how many things wait for you, and the first shows its drawings, so you see what it is about before you open it.
+- Under a change, its requirements, tasks, pictures and the rest are real tabs, the same as everywhere: a line marks the open
+  one, the first is open from the start, and the arrow keys lead from one to the next.
 - Every page has the same width and begins at the same edge, and so does the bar with your buttons: nothing jumps when you go
   from one page to the next. Only the board goes on to the right, where its columns need the room.
 - When nothing waits for you, Home says so first, with the field to write what you would like to change under it, and shows

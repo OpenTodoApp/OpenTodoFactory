@@ -1,5 +1,14 @@
 // The pieces every page is made of: how a stage, a priority, a test and a change look, and the frames around them.
-import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import {
   ask,
   Refused,
@@ -610,7 +619,7 @@ export function Menu({
 }
 
 export const TAB =
-  'inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-body whitespace-nowrap hover:text-strong'
+  'inline-flex h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 text-body whitespace-nowrap hover:text-strong focus-visible:-outline-offset-2'
 
 export const Num = ({ n }: { n?: number | string }) =>
   n ? (
@@ -619,37 +628,97 @@ export const Num = ({ n }: { n?: number | string }) =>
     </span>
   ) : null
 
+interface Tab {
+  id: string
+  name: string
+  count?: number | string
+  icon?: IconName
+}
+
+/** The one look of a row of tabs. */
+const ROW = 'mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-default [scrollbar-width:none]'
+const face = (on: boolean) =>
+  `${TAB} ${on ? 'border-(--ot-accent-text) font-semibold text-strong' : 'border-transparent text-muted hover:border-strong'}`
+
+/** Where they do not all fit, the open one is in sight. The page does not move for it. */
+function useInSight(at: string) {
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const [box, on] = [row.current, row.current?.querySelector<HTMLElement>('[aria-current], [aria-selected=true]')]
+    if (!box || !on) return
+    const [me, all] = [on.getBoundingClientRect(), box.getBoundingClientRect()]
+    if (me.left < all.left || me.right > all.right) box.scrollLeft += me.left - all.left - 24
+  }, [at])
+  return row
+}
+
 /** Tabs that are links, each its own address. */
-export function Tabs({
+export function Tabs({ tabs, at }: { tabs: (Tab & { href: string })[]; at: string }) {
+  const row = useInSight(at)
+  return (
+    <nav className="@container">
+      <div ref={row} className={ROW}>
+        {tabs.map((x) => (
+          <Link key={x.id} href={x.href} aria-current={x.id === at ? 'page' : undefined} className={face(x.id === at)}>
+            {x.icon && <Icon name={x.icon} className="hidden text-muted @[52rem]:block" />}
+            {x.name}
+            <Num n={x.count} />
+          </Link>
+        ))}
+      </div>
+    </nav>
+  )
+}
+
+/** Tabs within a page: the open one shows under them, and the arrow keys lead from one to the next. */
+export function Panes({
+  name,
   tabs,
   at,
+  open,
+  children,
 }: {
-  tabs: { id: string; name: string; href: string; count?: number | string; icon?: IconName }[]
+  name: string
+  tabs: Tab[]
   at: string
+  open: (id: string) => void
+  children: ReactNode
 }) {
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    // Where they do not all fit, the open one is in sight.
-    nav.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [at])
+  const row = useInSight(at)
+  const id = useId()
+  const go = (e: KeyboardEvent<HTMLElement>) => {
+    const n = tabs.findIndex((x) => x.id === at)
+    const to = { ArrowRight: n + 1, ArrowLeft: n - 1, Home: 0, End: -1 }[e.key]
+    if (to === undefined || e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault()
+    const next = tabs.at(to % tabs.length)!
+    open(next.id)
+    document.getElementById(id + next.id)?.focus({ preventScroll: true })
+  }
   return (
-    <nav
-      ref={nav}
-      className="@container mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-default [scrollbar-width:none]"
-    >
-      {tabs.map((x) => (
-        <Link
-          key={x.id}
-          href={x.href}
-          aria-current={x.id === at ? 'page' : undefined}
-          className={`${TAB} ${x.id === at ? 'border-(--ot-accent-text) font-semibold text-strong' : 'border-transparent text-default'}`}
-        >
-          {x.icon && <Icon name={x.icon} className="hidden text-muted @[52rem]:block" />}
-          {x.name}
-          <Num n={x.count} />
-        </Link>
-      ))}
-    </nav>
+    <>
+      <div ref={row} role="tablist" aria-label={name} className={ROW} onKeyDown={go}>
+        {tabs.map((x) => (
+          <button
+            key={x.id}
+            id={id + x.id}
+            type="button"
+            role="tab"
+            aria-selected={x.id === at}
+            aria-controls={id}
+            tabIndex={x.id === at ? 0 : -1}
+            className={face(x.id === at)}
+            onClick={() => open(x.id)}
+          >
+            {x.name}
+            <Num n={x.count} />
+          </button>
+        ))}
+      </div>
+      <div id={id} role="tabpanel" aria-labelledby={id + at}>
+        {children}
+      </div>
+    </>
   )
 }
 
