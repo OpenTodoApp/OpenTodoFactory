@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { ask, type Input, type Note, type Queued } from './api'
 import { ago, t } from './i18n'
-import { InputRow, Verdict } from './List'
+import { InputRow } from './List'
 import { copy, Num, run, TextArea, useHere, useMinute } from './parts'
 import { place, theLine, useQueue } from './queue'
 import { Link } from './router'
@@ -101,8 +101,8 @@ export function LastCheck({ wait }: { wait?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       {queue.checked
-        ? t('{name} last looked for work {time}.', { name: queue.checkedBy, time: ago(queue.checked) })
-        : t('No agent has looked for work here yet.')}
+        ? t('{name} looked {time}', { name: queue.checkedBy, time: ago(queue.checked) })
+        : t('No agent has looked yet')}
       {wait && long && (
         <button
           type="button"
@@ -118,61 +118,87 @@ export function LastCheck({ wait }: { wait?: boolean }) {
   )
 }
 
-/** That it waits for an agent: where in the line, since when and by whose word, and how to take it back. */
+const MOST = 6
+
+/** The line as a drawing: the agent, who is before this one, this one with its number, and who comes after. */
+function Places({ at }: { at: number }) {
+  const { project } = useHere()
+  const { queue } = useQueue()
+  const items = queue?.items ?? []
+  const from = Math.max(0, Math.min(at - MOST + 2, items.length - MOST))
+  return (
+    <Link
+      href={`/${project.slug}`}
+      aria-label={t('See the whole line')}
+      data-tip={
+        queue?.checked
+          ? t('{name} looked {time}', { name: queue.checkedBy, time: ago(queue.checked) })
+          : t('No agent has looked yet')
+      }
+      className="flex w-fit items-center gap-1.5 text-meta"
+    >
+      <Icon name="bot" size="md" className="me-0.5 text-hue-solid" />
+      {from > 0 && <span className="text-faint">…</span>}
+      {items.slice(from, from + MOST).map((i, n) =>
+        from + n + 1 === at ? (
+          <span
+            key={i.ref}
+            className="grid h-5 min-w-5 place-items-center rounded-full bg-hue-solid px-1.5 font-semibold text-white tabular-nums dark:text-canvas"
+          >
+            {at}
+          </span>
+        ) : (
+          <span
+            key={i.ref}
+            className={`size-2 rounded-full ${from + n + 1 < at ? 'bg-hue-solid/45' : 'bg-stat-track'}`}
+          />
+        ),
+      )}
+      {from + MOST < items.length && <span className="text-faint">…</span>}
+    </Link>
+  )
+}
+
+/** That it waits for an agent: where in the line and for what, and how to take it back. */
 export function InLine({
   item: q,
   talk,
-  asks,
   children,
 }: {
   item: Queued & { place: number }
   talk: Note[]
-  /** There is something for the person besides. */
-  asks?: boolean
   children?: ReactNode
 }) {
-  const { project, status, edit } = useHere()
+  const { status, edit } = useHere()
   const { tell, unsay, move } = useTell()
   const waits = talk.filter((n) => n.waits)
   const last = waits.findLast((n) => n.wish === 'go' || n.wish === 'look') ?? waits.at(-1)
   const mine = last && last.by === status.me!.name
-  const said = last
-    ? last.wish === 'go'
-      ? t('{name} said “Build it” {time}.', { name: last.by, time: ago(last.at) })
-      : last.wish === 'look'
-        ? t('{name} asked to look into it first {time}.', { name: last.by, time: ago(last.at) })
-        : t('{name} wrote {time}.', { name: last.by, time: ago(last.at) })
-    : {
-        build: t('It is accepted, and is built in its turn.'),
-        merge: t('It is built, and an agent merges it once its checks pass.'),
-        finish: t('It was begun, and an agent finishes it in its turn.'),
-        write: t('An agent has to write the steps of what you may try.'),
-        shape: t('It is new, and an agent looks into it before you decide.'),
-        answer: '',
-      }[q.why]
+  const what =
+    last?.wish === 'go'
+      ? ''
+      : last?.wish === 'look'
+        ? t('to be looked into')
+        : {
+            build: '',
+            merge: t('to be merged'),
+            finish: t('to be finished'),
+            write: t('steps to try, to be written'),
+            shape: t('to be looked into'),
+            answer: t('to be answered'),
+          }[q.why]
   return (
-    <Verdict
-      hue="blue"
-      title={t('Queued for an agent, {place}', { place: place(q.place) })}
-      said={
-        <>
-          <p className="text-default">
-            {said}{' '}
-            {q.waits.length > 0
-              ? t('It waits for {refs} to be out.', { refs: q.waits.join(', ') })
-              : last?.read
-                ? t('{name} read it {time}, and has not answered yet.', { name: last.readBy, time: ago(last.read) })
-                : t('Nobody is on it yet.')}{' '}
-            {!asks && t('Nothing for you to do.')}
-          </p>
-          <p className="mt-1 text-meta">
-            <LastCheck wait />
-          </p>
-        </>
-      }
-      foot={
-        edit && (mine || q.why === 'build') ? (
-          <div className="flex flex-wrap items-center gap-2">
+    <section data-hue="blue" className="overflow-hidden rounded-card border border-hue-solid/50 bg-surface">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 ps-3 pe-2">
+        <Places at={q.place} />
+        <p className="text-body text-muted">
+          <span className="inline-block font-semibold text-strong first-letter:uppercase">
+            {q.waits.length ? t('Waits for {refs}', { refs: q.waits.join(', ') }) : place(q.place)}
+          </span>
+          {what && <>, {what}</>}
+        </p>
+        {edit && (mine || q.why === 'build') && (
+          <div className="ms-auto flex items-center gap-1">
             {mine ? (
               <Button size="sm" onClick={() => unsay(last.id)}>
                 {t('Take it back')}
@@ -190,15 +216,11 @@ export function InLine({
                 </Button>
               </>
             )}
-            <Link href={`/${project.slug}`} className="ms-auto text-meta text-accent hover:underline">
-              {t('See the whole line')}
-            </Link>
           </div>
-        ) : undefined
-      }
-    >
+        )}
+      </div>
       {children}
-    </Verdict>
+    </section>
   )
 }
 

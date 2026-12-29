@@ -11,8 +11,9 @@ project can turn on.
   at it.
 - Home says what needs an answer, then shows the line: five places from what came in today to what was released today, with
   how much stands at each and the newest of it. Under it are what is being built and what comes next.
-- A change shows the same line and how far it got, with who took it through each place and when. Activity lists each idea,
+- A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,
   feedback and change once, with how far it is; the record of every step is one press away.
+- What waits for an agent shows its place in line as a small drawing, on one row with the buttons to do it sooner or not now.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.

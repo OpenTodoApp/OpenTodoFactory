@@ -200,11 +200,13 @@ function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
     foot = (
       <>
         <Icon name="clock" size="xs" />
-        {n.read
-          ? t('{name} read it {time}, and has not answered yet.', { name: short(n.readBy), time: ago(n.read) })
-          : line
-            ? t('Waits for an agent, {place}', { place: place(line.place) })
-            : t('Waits for an agent')}
+        {n.read ? (
+          t('{name} read it {time}, and has not answered yet.', { name: short(n.readBy), time: ago(n.read) })
+        ) : line ? (
+          <span className="first-letter:uppercase">{place(line.place)}</span>
+        ) : (
+          t('Waits for an agent')
+        )}
         {edit && n.by === status.me!.name && (
           <button type="button" className="text-accent hover:underline" onClick={() => unsay(n.id)}>
             {t('Take it back')}

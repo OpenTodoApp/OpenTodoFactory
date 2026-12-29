@@ -339,9 +339,9 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
   )
   if (queued)
     return (
-      <InLine item={line} talk={c.talk} asks={asks.length > 0}>
+      <InLine item={line} talk={c.talk}>
         {tries}
-        <Path c={c} now={now} />
+        {!early && c.stage !== 'building' && <Path c={c} now={now} />}
         {agents}
       </InLine>
     )

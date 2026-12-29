@@ -803,8 +803,6 @@ export const it: Record<string, string> = {
   'merge the pull request': 'unire la pull request',
   'merge it': 'unirla',
   'built, the agents merge it': 'fatta, la uniscono gli agenti',
-  'It is built, and an agent merges it once its checks pass.':
-    'È fatta, e un agente la unisce quando i controlli passano.',
   'Nothing for you to do: the agents merge it': 'Niente da fare per te: la uniscono gli agenti',
   'It is built. An agent merges the pull request once its checks pass, and repairs what fails. You are asked here when you are needed.':
     'È fatta. Un agente unisce la pull request quando i controlli passano, e ripara ciò che non va. Se serve qualcosa da te, lo trovi qui.',
@@ -830,7 +828,6 @@ export const it: Record<string, string> = {
   'Agents begin what is accepted by themselves': 'Gli agenti iniziano da soli ciò che è accettato',
   'An agent finds out what is behind it and comes back with ways to go. Nothing is built.':
     'Un agente scopre che cosa c’è dietro e torna con le strade possibili. Non si costruisce niente.',
-  'An agent has to write the steps of what you may try.': 'Un agente deve scrivere i passi di ciò che forse proverai.',
   'An agent that looks for work takes the first in line, one after the other.':
     'Un agente che cerca lavoro prende il primo della fila, uno dopo l’altro.',
   'An answer for you': 'Una risposta per te',
@@ -865,31 +862,30 @@ export const it: Record<string, string> = {
     'Va in fila. Gli agenti collegati la vedono la prossima volta che cercano lavoro.',
   'It goes in line for an agent, which answers here. If you tell it to go ahead, that is your yes.':
     'Va in fila per un agente, che risponde qui. Se gli dici di procedere, quello è il tuo sì.',
-  'It is accepted, and is built in its turn.': 'È accettata, e sarà costruita al suo turno.',
   'It is in line for an agent.': 'È in fila per un agente.',
-  'It is new, and an agent looks into it before you decide.': 'È nuova, e un agente la esamina prima che tu decida.',
-  'It waits for {refs} to be out.': 'Aspetta che esca {refs}.',
   'It waits until you hand it over or write under it.': 'Aspetta finché non la affidi o ci scrivi sotto.',
-  'It was begun, and an agent finishes it in its turn.': 'È stata iniziata, e un agente la finisce al suo turno.',
   'Just a note': 'Solo una nota',
   'Just a note, no agent needed': 'Solo una nota, non serve un agente',
   'Last word:': 'Ultime parole:',
   'Look into it first': 'Prima indaga',
-  'No agent has looked for work here yet.': 'Nessun agente ha ancora cercato lavoro qui.',
-  'Nobody is on it yet.': 'Nessuno ci lavora ancora.',
   'Not now': 'Non ora',
-  'Nothing for you to do.': 'Tu non devi fare niente.',
   'Nothing waits for an agent. “Hand to an agent” on anything puts it here.':
     'Niente aspetta un agente. “Affida a un agente”, ovunque, lo mette qui.',
   'Off: they only take what you hand over with “Build it”, and what you ask them for.':
     'Spento: prendono solo ciò che affidi con “Sviluppala” e ciò che chiedi loro.',
   'Other ways to hand it over': 'Altri modi per affidarla',
   'Put it to work': 'Mettilo al lavoro',
-  'Queued for an agent, {place}': 'In fila per un agente, {place}',
   'Queued for the agents': 'In fila per gli agenti',
-  'Queued, {place}': 'In fila, {place}',
   'Say this to an agent that is connected, or give it to a scheduled task. It finds in Factory what waits, in order, and the rules for it. Nothing else has to be set up.':
     'Di’ questo a un agente collegato, o dallo a un’attività programmata. In Factory trova che cosa aspetta, in ordine, e le regole. Non c’è altro da preparare.',
+  'No agent has looked yet': 'Nessun agente ha ancora guardato',
+  '{name} looked {time}': '{name} ha guardato {time}',
+  'to be looked into': 'da esaminare',
+  'to be merged': 'da unire',
+  'to be finished': 'da finire',
+  'steps to try, to be written': 'con i passi di prova da scrivere',
+  'to be answered': 'con una risposta da dare',
+  'Waits for {refs}': 'Aspetta {refs}',
   'See the whole line': 'Vedi tutta la fila',
   'Take it back': 'Ritirala',
   'Taken back.': 'Ritirata.',
@@ -905,7 +901,6 @@ export const it: Record<string, string> = {
   'This is your yes: an agent makes it, and you are asked to check it.':
     'Questo è il tuo sì: un agente la realizza, e a te si chiede di controllarla.',
   'Waits for an agent': 'Aspetta un agente',
-  'Waits for an agent, {place}': 'Aspetta un agente, {place}',
   'What agents do with what comes in': 'Che cosa fanno gli agenti con ciò che arriva',
   'What shall happen with it?': 'Che cosa ne facciamo?',
   'Write to the agents': 'Scrivi agli agenti',
@@ -913,14 +908,8 @@ export const it: Record<string, string> = {
   'first in line': 'primo della fila',
   'handed it to the agents': 'l’ha affidata agli agenti',
   'number {n} in line': 'numero {n} della fila',
-  'queued for an agent, {place}': 'in fila per un agente, {place}',
-  'waits for an agent, {place}': 'aspetta un agente, {place}',
   '{name} answered. What shall happen?': '{name} ha risposto. Come procediamo?',
-  '{name} asked to look into it first {time}.': '{name} ha chiesto prima di indagare, {time}.',
-  '{name} last looked for work {time}.': '{name} ha cercato lavoro l’ultima volta {time}.',
   '{name} read it {time}, and has not answered yet.': '{name} l’ha letto {time} e non ha ancora risposto.',
-  '{name} said “Build it” {time}.': '{name} ha detto “Sviluppala” {time}.',
-  '{name} wrote {time}.': '{name} ha scritto {time}.',
   '“Build it” is your yes, and puts it before what was only accepted. Agents that are connected see it when they next look.':
     '“Sviluppala” è il tuo sì, e la mette prima di ciò che era solo accettato. Gli agenti collegati la vedono la prossima volta che guardano.',
   '“Fix it”, “is this the same as OT-12?”, or whatever you want to say':
