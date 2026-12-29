@@ -1210,6 +1210,44 @@ func TestTheRepositoryTakesNoTickAway(t *testing.T) {
 	read("a person edited an older list", 13, 0, 13)
 }
 
+func TestAChangeIsAcceptedOnceItIsUnderstood(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	if _, err := s.Propose(ctx, claude, p, reminders()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SayBack(ctx, claude, p, "OT-1", "So?", []Understood{{Text: "It rings."}, {Text: "Where?", Answers: []string{"Phone", "Everywhere"}}}); err != nil {
+		t.Fatal(err)
+	}
+	last := func() Note { c, _ := s.Change(ctx, p, "OT-1"); return c.Talk[len(c.Talk)-1] }
+	accept := func() error { return s.Move(ctx, ada, p, []string{"OT-1"}, Next, "") }
+	if accept() == nil {
+		t.Error("accepted while a point is unclear")
+	}
+	said := last()
+	if _, err := s.SetRight(ctx, ada, p, said.ID, 1, "Phone", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetRight(ctx, ada, p, said.ID, 0, "", "It buzzes."); err != nil {
+		t.Fatal(err)
+	}
+	if accept() == nil {
+		t.Error("accepted while a correction waits")
+	}
+	if err := s.Unsay(ctx, ada, p, last().ID); err != nil {
+		t.Fatal(err)
+	}
+	if x := last().Points[0]; x.Wrong != "" || x.Said != 0 {
+		t.Errorf("taken back, and still there: %+v", x)
+	}
+	if err := accept(); err != nil {
+		t.Error(err)
+	}
+	if s.SayBack(ctx, claude, p, "OT-1", "So?", []Understood{{Text: "It rings."}}) == nil {
+		t.Error("asked after the yes")
+	}
+}
+
 func TestAThoughtIsInLineAtOnce(t *testing.T) {
 	s, p, ada, claude := opened(t)
 	ctx := t.Context()

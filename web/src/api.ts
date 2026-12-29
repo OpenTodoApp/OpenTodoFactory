@@ -172,6 +172,18 @@ export interface Note {
   readBy: string
   /** The places on a picture it is about, or the answers to them. */
   marks: Marks | null
+  /** What an agent understood, one by one. */
+  points?: Point[]
+}
+/** Something an agent understood; with answers to press where it is unclear. */
+export interface Point {
+  text: string
+  answers?: string[]
+  answer?: string
+  /** What a person says it is instead. */
+  wrong?: string
+  /** The message that told the agents so. */
+  said?: number
 }
 /** Points with words and lines on a picture, in parts of its size; or the answers to those of a message. */
 export interface Marks {

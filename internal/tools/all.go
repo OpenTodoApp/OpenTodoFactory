@@ -117,11 +117,13 @@ var All = []Tool{
 			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Text, in.About)
 			return ref + " is in the inbox: " + c.Address + "/" + c.project.Slug + "/inbox/" + ref, err
 		}),
-	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. Where a person pointed at places on a picture, answer each point, and show the new picture: they see it beside the old one. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref"},
+	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. Where a person pointed at places on a picture, answer each point, and show the new picture: they see it beside the old one. When a person has to choose between ways, use ask instead: they get buttons. When what they want can be read in more than one way, say it back in “understood” before you build.", true, []string{"ref"},
 		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask. Not needed with answers."),
 			"answers": array(object([]string{"point", "text"}, Schema{"point": Schema{"type": "integer", "description": "Its number."}, "text": str("What you did about it, or what you need to know, in a sentence.")}), "One for each point a person put on a picture."),
 			"image":   Schema{"type": "integer", "description": "The new picture that answers the points: its number from add_image."},
-			"to":      Schema{"type": "integer", "description": "The message with the points, when more than one waits."}},
+			"to":      Schema{"type": "integer", "description": "The message with the points, when more than one waits."},
+			"understood": array(object([]string{"text"}, Schema{"text": str("What you understood, in one line of plain words that they can say yes or no to; or, where it is unclear, the question."),
+				"answers": array(text, "Only where it is unclear: two to four short answers to press, such as “Only where I saw it”.")}), "What you understood of what they wrote, one thing each, at most 8 and mostly 2 to 4. They set a single one right, answer what is unclear with one press, and then say yes. When they correct one, send all of them again, the others word for word. Not for what they described exactly, and not once they pressed “Build it”.")},
 		func(ctx context.Context, c *call, in struct {
 			Project string              `json:"project"`
 			Ref     string              `json:"ref"`
@@ -129,7 +131,14 @@ var All = []Tool{
 			To      int64               `json:"to"`
 			Image   int64               `json:"image"`
 			Answers []store.PointAnswer `json:"answers"`
+			Points  []store.Understood  `json:"understood"`
 		}) (string, error) {
+			if len(in.Points) > 0 {
+				if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
+					return "", store.Problems{"Answer the picture first, then say back what you understood: one thing each time."}
+				}
+				return "It is under " + in.Ref + ": " + c.at(in.Ref) + "\nThey set right what is wrong, answer what is unclear, and say yes. Build nothing of it until next has their yes.", c.Store.SayBack(ctx, c.Actor, c.project, in.Ref, in.Text, in.Points)
+			}
 			out := "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref)
 			if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
 				return out, c.Store.AnswerMarks(ctx, c.Actor, c.project, in.Ref, in.Text, in.To, in.Image, in.Answers)

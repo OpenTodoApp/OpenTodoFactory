@@ -249,6 +249,8 @@ ALTER TABLE decisions ADD COLUMN undone_at INTEGER NOT NULL DEFAULT 0; -- when a
 ALTER TABLE messages ADD COLUMN marks TEXT NOT NULL DEFAULT 'null'; -- places on a picture it is about, or the answers to them, as JSON
 `, `
 ALTER TABLE inputs ADD COLUMN pieces TEXT NOT NULL DEFAULT 'null'; -- what its message is divided into, as JSON
+`, `
+ALTER TABLE messages ADD COLUMN points TEXT NOT NULL DEFAULT ''; -- what an agent understood, one by one, as JSON
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

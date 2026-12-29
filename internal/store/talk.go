@@ -22,11 +22,13 @@ type Note struct {
 	ReadBy string `json:"readBy"`
 	// Marks are the places on a picture it is about, or the answers to them; nil for most.
 	Marks *Marks `json:"marks"`
+	// Points are what an agent understood, one by one.
+	Points []Understood `json:"points"`
 }
 
 // talkOf is the talk under the number of a table's row, as JSON.
 func talkOf(row string) string {
-	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'marks', json(n.marks)) ORDER BY n.id)
+	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'marks', json(n.marks), 'points', json(iif(n.points = '', '[]', n.points))) ORDER BY n.id)
 	  FROM messages n WHERE n.project_id = ` + row + `.project_id AND n.num = ` + row + `.num)`
 }
 
@@ -51,6 +53,11 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 		num, err := ParseRef(p, ref)
 		if err != nil {
 			return err
+		}
+		if wish == "go" {
+			if err := t.understood(num); err != nil {
+				return err
+			}
 		}
 		if handed { // once is enough
 			if err := t.exec("DELETE FROM messages WHERE project_id = ? AND num = ? AND by_kind = 'human' AND by = ? AND waits = 1 AND wish IN ('go','look') AND text = ''", p.ID, num, who.Name); err != nil {
@@ -100,7 +107,7 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 				return err
 			}
 		}
-		if err := t.sayAt(num, words, wish, was, marks); err != nil {
+		if _, err := t.sayAt(num, words, wish, was, marks); err != nil {
 			return err
 		}
 		if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
@@ -120,11 +127,12 @@ func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
 }
 
 func (t *tx) say(num int64, words, wish, was string) error {
-	return t.sayAt(num, words, wish, was, nil)
+	_, err := t.sayAt(num, words, wish, was, nil)
+	return err
 }
 
 // sayAt says something about places on a picture.
-func (t *tx) sayAt(num int64, words, wish, was string, marks *Marks) error {
+func (t *tx) sayAt(num int64, words, wish, was string, marks *Marks) (int64, error) {
 	if t.who.Kind == Agent {
 		to := int64(0)
 		if marks != nil {
@@ -132,19 +140,19 @@ func (t *tx) sayAt(num int64, words, wish, was string, marks *Marks) error {
 		}
 		// Points wait for their own answer.
 		if err := t.exec("UPDATE messages SET waits = 0 WHERE project_id = ? AND num = ? AND waits = 1 AND (marks = 'null' OR id = ?)", t.project.ID, num, to); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if t.who.Kind == Human && wish != "note" {
 		if err := t.goOn(num, HoldPerson, words); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	raw, err := json.Marshal(marks)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	return t.exec("INSERT INTO messages (project_id, num, by, by_kind, at, text, wish, was, waits, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", t.project.ID, num, t.who.Name, t.who.Kind, t.now, words, wish, was, t.who.Kind == Human && wish != "note", string(raw))
+	return t.insert("INSERT INTO messages (project_id, num, by, by_kind, at, text, wish, was, waits, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", t.project.ID, num, t.who.Name, t.who.Kind, t.now, words, wish, was, t.who.Kind == Human && wish != "note", string(raw))
 }
 
 func (t *tx) answered(num int64) error {
@@ -161,6 +169,16 @@ func (s *Store) Unsay(ctx context.Context, who Actor, p *Project, id int64) erro
 			return problem("An agent has taken it up already. Write what is different now.")
 		} else if err != nil {
 			return err
+		}
+		last, points, err := t.points(num)
+		if err != nil {
+			return err
+		}
+		if at := slices.IndexFunc(points, func(x Understood) bool { return x.Said == id }); at >= 0 { // it is as the agent said, then
+			points[at].Wrong, points[at].Said = "", 0
+			if err := t.setPoints(last, points); err != nil {
+				return err
+			}
 		}
 		if was == "" {
 			return nil

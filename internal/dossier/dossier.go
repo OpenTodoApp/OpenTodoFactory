@@ -281,6 +281,8 @@ func Next(p *store.Project, q *store.Queue, as string) string {
 - They tell you in words to go ahead, such as “fix it” or “yes”: that is a yes too. Do the same, and accept the change with set_pipeline and “because” with the number of their message.
 - Their message holds several wishes: divide it with split, each piece with their exact words. They say yes once, and each piece comes back as an entry of its own.
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
+- They say what they want, and it can be read in more than one way: before you propose or build, say it back with discuss and “understood”, point by point, each sure or, where it is unclear, with answers to press. Not for what they described exactly, nor when they pressed “Build it”: then build.
+- They corrected one of those points (their message begins with it): send all points again, that one set right and the others word for word. Their yes comes as “Build it”; what they answered stands with the points.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
 		{"opened", "Built, and the main branch is open again", `It is built and checked already: do not build it again. start_work with it, take the work from the place it names, bring it up to date with the main branch, check it again, push, open the pull request and report it. What is another agent's is not for you yet: leave it, and take the next.`},
 		{"merge", "Built, to be merged", Merge(p)},
@@ -548,6 +550,12 @@ func Change(c *store.FullChange) string {
 				continue
 			}
 			b.line("- %s (%s): %s", i.Ref, i.By, cut(i.Text, 600))
+			for _, n := range slices.Backward(i.Notes) { // as a person set it right
+				if len(n.Points) > 0 {
+					b.line("%s", points(n.Points))
+					break
+				}
+			}
 		}
 	}
 	return b.String()
@@ -733,6 +741,30 @@ func Talk(notes []store.Note) string {
 		b.line("\nMessage %d, %s (%s), %s%s:\n\n> %s", n.ID, n.By, n.ByKind, day(n.At), waits, strings.ReplaceAll(strings.TrimSpace(n.Text), "\n", "\n> "))
 		if n.Marks != nil {
 			b.line("\n%s", places(n))
+		}
+		if len(n.Points) > 0 {
+			b.line("%s", points(n.Points))
+		}
+	}
+	return b.String()
+}
+
+// points are what an agent understood, each with what a person said to it.
+func points(all []store.Understood) string {
+	var b page
+	for i, x := range all {
+		if i == 0 {
+			b.line("\nWhat was understood:\n")
+		}
+		switch {
+		case x.Wrong != "":
+			b.line("- %s NOT SO, a person says: %s", x.Text, strings.Join(strings.Fields(x.Wrong), " "))
+		case x.Answer != "":
+			b.line("- %s A person answered: %s", x.Text, x.Answer)
+		case len(x.Answers) > 0:
+			b.line("- %s Unclear, and not answered yet: %s", x.Text, strings.Join(x.Answers, " / "))
+		default:
+			b.line("- %s", x.Text)
 		}
 	}
 	return b.String()

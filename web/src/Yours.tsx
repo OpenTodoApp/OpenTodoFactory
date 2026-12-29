@@ -11,6 +11,7 @@ import { held, need, openPull, theirs, type Need } from './need'
 import { useQueue } from './queue'
 import { Ago, copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
 import { Link } from './router'
+import { toClear, understood } from './Understood'
 import { clock, Pulse, QUIET, useNow } from './Timeline'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
@@ -87,6 +88,7 @@ export function ChangeBar({
       (['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) && (project.starts || c.waiting)))
   const pr = openPull(c)
   const left = theirs(c)
+  const back = c.stage === 'proposed' || c.stage === 'backlog' ? understood(c.talk) : undefined
   const approve = edit && c.checkCode && project.agentsMerge
 
   const answer = (body: { works?: boolean; cant?: boolean; text?: string }, said: string) =>
@@ -102,8 +104,8 @@ export function ChangeBar({
     await what()
     setBusy(false)
   }
-  const primary = (name: string, what: () => unknown, icon: 'check' | 'play' | 'rocket' = 'check') => (
-    <Button size="lg" variant="primary" disabled={busy} onClick={what}>
+  const primary = (name: string, what: () => unknown, icon: 'check' | 'play' | 'rocket' = 'check', off = false) => (
+    <Button size="lg" variant="primary" disabled={busy || off} onClick={what}>
       <Icon name={icon} />
       {name}
     </Button>
@@ -124,6 +126,10 @@ export function ChangeBar({
           <Stands icon="clock" hue="blue">
             {t('An agent answers you first')}
           </Stands>
+        ) : back?.unclear ? (
+          <Stands icon="bell" hue="orange">
+            {toClear(back.unclear)}
+          </Stands>
         ) : (
           <Stands icon="bell" hue="orange">
             {t('Waits for your yes')}
@@ -132,7 +138,12 @@ export function ChangeBar({
         acts: (
           <>
             {change}
-            {primary(yes.label, () => press(yes.do))}
+            {primary(
+              back ? t('Understood, build it') : yes.label,
+              () => press(yes.do),
+              'check',
+              !!back?.unclear || back?.waits,
+            )}
           </>
         ),
       }
@@ -204,7 +215,7 @@ export function ChangeBar({
       acts: (
         <>
           {c.left && second(t('Mark as released'), release)}
-          {primary(t('Hand to an agent'), hand, 'play')}
+          {primary(t('Hand to an agent'), hand, 'play', !!back?.unclear || back?.waits)}
         </>
       ),
     }),
