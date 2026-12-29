@@ -407,7 +407,6 @@ export const it: Record<string, string> = {
     '{n} funzionalità non ha un’area|{n} funzionalità non hanno un’area',
   'Read it': 'Leggi',
   'Accepts {refs}.': 'Approva {refs}.',
-  'Add a picture': 'Aggiungi un’immagine',
   'Add feedback': 'Aggiungi un feedback',
   After: 'Dopo',
   'Agents read this before they ask or choose.': 'Gli agenti lo leggono prima di chiedere o di scegliere.',
@@ -923,4 +922,14 @@ export const it: Record<string, string> = {
   'An example of the first:': 'Un esempio del primo:',
   'Copy the example': 'Copia l’esempio',
   'Read again': 'Rileggi',
+  'Only PNG, JPEG, WebP and GIF pictures can be added.': 'Si possono aggiungere solo immagini PNG, JPEG, WebP e GIF.',
+  'The picture could not be sent.': 'L’immagine non è stata inviata.',
+  'The picture is added.|{n} pictures are added.': 'L’immagine è aggiunta.|{n} immagini aggiunte.',
+  'Drop to add the picture|Drop to add {n} pictures':
+    'Lascia per aggiungere l’immagine|Lascia per aggiungere {n} immagini',
+  'This is no picture': 'Questa non è un’immagine',
+  'Goes to {ref}.': 'Va in {ref}.',
+  'Goes to this feature.': 'Va in questa funzionalità.',
+  'Drop pictures anywhere on this page, paste them, or': 'Trascina le immagini ovunque in questa pagina, incollale, o',
+  'choose files': 'scegli dei file',
 }

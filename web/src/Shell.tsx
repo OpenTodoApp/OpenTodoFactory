@@ -147,7 +147,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <main
         id="page"
-        className="flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:[--ot-canvas:var(--ot-sheet)]"
+        className="relative flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:[--ot-canvas:var(--ot-sheet)]"
       >
         <div className="flex min-h-12 items-center gap-1 border-b border-soft px-2 lg:hidden">
           <button type="button" className={iconButton} aria-label={t('Menu')} onClick={() => setOpen(true)}>

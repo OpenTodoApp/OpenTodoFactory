@@ -23,6 +23,8 @@ project can turn on.
 - A project can let agents merge what you accepted, once its checks pass: Settings, “Your yes”. It is off at first. With it
   on, a built change asks nothing of you, and a failed check or a conflict stays with the agents. Where the merge is yours, the change says what it brings, how to see it, what to press on
   GitHub and what happens then.
+- Pictures are dropped anywhere on the page of an idea, feedback, a change or a feature, or pasted there, several at once.
+  While they are dragged, the page says where they go.
 - When a repository has nothing to read in, a window says what that means and how to go on: an agent writes down what the
   product does, you begin with an idea, or you bring your own files, with an example.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its

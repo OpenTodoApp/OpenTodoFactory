@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
 import { Noticed, Requirements } from '../Behaviour'
 import { Pictures, TurnCard, useMake } from '../Decide'
+import { DropPictures } from '../Drop'
 import { Beside, Chat } from '../Chat'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
@@ -94,6 +95,7 @@ export default function ChangePage({ name }: { name: string }) {
   ]
   return (
     <Page title={c.title} head={<></>}>
+      <DropPictures of={c.ref} />
       <Peeking here={c.ref}>
         <Beside chat={<Chat of={c.ref} talk={c.talk} decisions={c.decisions} reports closed={done} />}>
           <Head title={c.title} number={c.ref} state={<State name={t(stage.name)} icon={stage.icon} hue={stage.hue} />}>

@@ -3,6 +3,7 @@ import { ask, useData, type Decision, type Image, type Input, type Job, type Tra
 import { AddInput } from '../AddInput'
 import { Pictures, TurnCard, useMake } from '../Decide'
 import { Beside, Chat } from '../Chat'
+import { DropPictures } from '../Drop'
 import { HandOver, InLine, InputList } from '../Hand'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
@@ -251,6 +252,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   return (
     <Beside chat={<Chat of={i.ref} talk={i.notes} decisions={waiting ?? []} closed={i.state !== 'new'} />}>
+      <DropPictures of={i.ref} />
       <Head
         title={title}
         number={i.ref}
