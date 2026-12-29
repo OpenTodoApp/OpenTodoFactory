@@ -293,3 +293,12 @@ func TestCommandIsServed(t *testing.T) {
 		}
 	}
 }
+
+func TestAppIsServed(t *testing.T) {
+	s := started(t)
+	for path, want := range map[string]int{"/": 200, "/opentodo/pipeline": 200, "/nothing.js": 404} {
+		if code, _ := s.ask("", "GET", path, nil); code != want {
+			t.Errorf("%s: %d, not %d", path, code, want)
+		}
+	}
+}

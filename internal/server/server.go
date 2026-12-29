@@ -384,7 +384,7 @@ func (s *Server) app(w http.ResponseWriter, r *http.Request, _ *visitor) error {
 	if strings.HasPrefix(name, ".") {
 		return errNotFound
 	}
-	if !strings.Contains(path.Base(name), ".") {
+	if name == "" || !strings.Contains(path.Base(name), ".") {
 		name = "index.html"
 	}
 	info, err := fs.Stat(s.App, name)
