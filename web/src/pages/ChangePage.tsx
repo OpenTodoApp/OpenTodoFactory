@@ -7,6 +7,7 @@ import { Beside, Chat } from '../Chat'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
 import { t, when } from '../i18n'
+import { ChangeLine } from '../Line'
 import { AtWork, Comment, Head, Label, Sheet, Standing, State, Talk, useAreas } from '../List'
 import { inline, Markdown } from '../md'
 import {
@@ -121,6 +122,7 @@ export default function ChangePage({ name }: { name: string }) {
             remove={() => setOpen('delete')}
             edit={() => go(`/${project.slug}/edit/${c.ref}`)}
           />
+          <ChangeLine c={c} />
           <Tabs at={tab} tabs={tabs} />
           {tab === 'effects' ? (
             <Effects c={c} />

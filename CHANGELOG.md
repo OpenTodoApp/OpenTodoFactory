@@ -9,7 +9,10 @@ project can turn on.
 
 - The panel has its menu at the side, everything in it is a list, and `/` searches. What a sign means shows when one points
   at it.
-- Home lists what needs an answer, what is being built, what comes next, the latest feedback and what was released.
+- Home says what needs an answer, then shows the line: five places from what came in today to what was released today, with
+  how much stands at each and the newest of it. Under it are what is being built and what comes next.
+- A change shows the same line and how far it got, with who took it through each place and when. Activity lists each idea,
+  feedback and change once, with how far it is; the record of every step is one press away.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
