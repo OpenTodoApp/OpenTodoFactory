@@ -12,7 +12,7 @@ export function Late({ due }: { due: number }) {
   const line = theLine(project.slug)
   const today = new Date(due * 1000).toDateString() === new Date().toDateString()
   return (
-    <section className="panel mx-auto mb-8 grid w-full max-w-4xl grid-cols-1 gap-3 p-4">
+    <section className="card mx-auto mb-8 grid w-full max-w-4xl grid-cols-1 gap-3 p-4">
       <div>
         <h2 className="text-h3 text-strong">
           {today ? t('No agent looked at {time}.', { time: hour(due) }) : t('No agent has looked for a while.')}

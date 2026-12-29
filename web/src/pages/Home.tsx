@@ -40,8 +40,8 @@ function List({
   if (!all.length) return null
   return (
     <section>
-      <header className="mb-1 flex min-h-7 flex-wrap items-center gap-x-2 px-3 text-meta text-muted">
-        <h2 className="font-semibold whitespace-nowrap">{name}</h2>
+      <header className="mb-1 flex min-h-7 flex-wrap items-center gap-x-2 px-3 text-body text-muted">
+        <h2 className="font-semibold whitespace-nowrap text-strong">{name}</h2>
         <Num n={all.length} />
         {aside && <span className="ms-auto">{aside}</span>}
       </header>
@@ -70,6 +70,76 @@ const To = ({ href, children }: { href: string; children: ReactNode }) => (
     {children}
   </Link>
 )
+
+/** What waits for the person, one card each. The first shows its pictures, so that a choice can begin here. */
+function Turns({ all }: { all: Turn[] }) {
+  const { project } = useHere()
+  const [open, setOpen] = useState(false)
+  if (!all.length) return null
+  return (
+    <section aria-label={t('Waits for you')} className="grid grid-cols-1 gap-3">
+      <ul className="grid grid-cols-1 gap-3">
+        {all.slice(0, open ? undefined : FEW).map((d, n) => {
+          const shots = n
+            ? []
+            : d.images
+              ? [
+                  { id: d.images.before, name: t('Before') },
+                  { id: d.images.after, name: t('After') },
+                ]
+              : d.choices.flatMap((c) => (c.image ? [{ id: c.image, name: c.label }] : []))
+          const few = shots.filter((s) => s.id).slice(0, 3)
+          return (
+            <li key={d.key} data-hue={d.hue} className="card group relative p-4">
+              <div className="flex items-center gap-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-control bg-hue-soft text-hue-solid">
+                  <Icon name={d.icon} size="md" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <Link
+                    href={d.href}
+                    className="line-clamp-2 text-title text-strong wrap-anywhere after:absolute after:inset-0"
+                  >
+                    {d.question}
+                  </Link>
+                  <span className="line-clamp-1 text-body text-muted">
+                    {d.kind}
+                    {!!d.asks?.length && <>: {inline(d.asks.map((a) => a.replace(/\.$/, '')).join(' · '))}</>}
+                  </span>
+                </span>
+                <Icon name="arrow-right" className="text-muted group-hover:text-strong" />
+              </div>
+              {few.length > 0 && (
+                <div className={`mt-4 grid gap-2.5 ${few.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  {few.map((s) => (
+                    <figure key={s.id} className="overflow-hidden rounded-control border border-default bg-raised">
+                      <img
+                        src={`/api/v1/projects/${project.slug}/images/${s.id}`}
+                        alt=""
+                        loading="lazy"
+                        className="aspect-[16/10] w-full object-cover object-top"
+                      />
+                      <figcaption className="truncate px-2.5 py-1.5 text-meta text-muted">{s.name}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {all.length > FEW && !open && (
+        <button
+          type="button"
+          className="min-h-9 justify-self-start px-3 text-body text-muted hover:text-strong"
+          onClick={() => setOpen(true)}
+        >
+          {t('Show all {n}', { n: all.length })}
+        </button>
+      )}
+    </section>
+  )
+}
 
 /** What waits for the agents, in the order they take it. What is accepted can be moved up and down. */
 function InLine({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
@@ -147,17 +217,19 @@ function ByTime({ groups }: { groups: [Takes, Turn[]][] }) {
   const { project } = useHere()
   return (
     <section>
-      <h2 className="mb-2 px-3 text-meta font-semibold text-muted">{t('How much time do you have?')}</h2>
+      <h2 className="mb-3 text-title text-strong">{t('How much time do you have?')}</h2>
       <ul className="grid gap-3 sm:grid-cols-2">
         {groups.map(([takes, all]) => (
           <li key={takes} data-hue={TAKES[takes].hue}>
             <button
               type="button"
               onClick={() => begin(project.slug, all)}
-              className="flex h-full w-full flex-col gap-1.5 rounded-card border border-default bg-surface p-4 text-start hover:border-strong"
+              className="card flex h-full w-full flex-col gap-3 p-4 text-start"
             >
-              <span className="flex w-full items-center gap-2.5">
-                <Icon name={TAKES[takes].icon} size="md" className="text-hue-solid" />
+              <span className="flex w-full items-center gap-3.5">
+                <span className="grid size-10 shrink-0 place-items-center rounded-control bg-hue-soft text-hue-solid">
+                  <Icon name={TAKES[takes].icon} size="md" />
+                </span>
                 <span className="flex-1 text-title text-strong">{t(TAKES[takes].name)}</span>
                 <span className="text-title font-semibold text-strong tabular-nums">{all.length}</span>
               </span>
@@ -197,17 +269,19 @@ export default function HomePage() {
     .map((takes): [Takes, Turn[]] => [takes, turns.filter((d) => d.takes === takes)])
     .filter(([, all]) => all.length)
   const lots = edit && turns.length > FEW
+  const minute = lots && groups[0][0] === 'minute' ? groups[0][1] : undefined
+  const first = (minute ?? turns)[0]
   const working = live.filter((c) => !isQuiet(c.work!)).length
   // Whoever is at work takes what waits when done.
   const late = working ? 0 : missed(queue)
   // Nothing to look at: the page asks what comes next, in the middle.
   const calm = edit && !turns.length && !live.length
   return (
-    <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
+    <Page title={t('Home')} head={empty ? <h1 className="sr-only">{t('Home')}</h1> : <></>}>
       {!!late && <Late due={late} />}
       {calm && (
         <section className={`mx-auto grid max-w-xl grid-cols-1 gap-4 ${empty ? 'pt-[12vh]' : 'pt-6 pb-12'}`}>
-          <h2 className="text-center text-title text-strong">{t('What would you like to change?')}</h2>
+          <h2 className="text-center text-h1 text-strong">{t('What would you like to change?')}</h2>
           <Write of={thoughts} />
           <Thoughts of={thoughts} />
         </section>
@@ -229,24 +303,17 @@ export default function HomePage() {
       ) : (
         <div className="mx-auto grid max-w-4xl min-w-0 grid-cols-1 gap-8">
           <BranchClosed />
-          {lots && <ByTime groups={groups} />}
-          <List
-            name={t('Waits for you')}
-            all={(lots ? [] : turns).map((d) => (
-              <One key={d.key}>
-                <span data-hue={d.hue} className="mt-[3px] text-hue-solid">
-                  <Icon name={d.icon} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <To href={d.href}>{d.question}</To>
-                  <span className="line-clamp-1 text-meta text-muted">
-                    {d.kind}
-                    {!!d.asks?.length && <>: {inline(d.asks.map((a) => a.replace(/\.$/, '')).join(' · '))}</>}
-                  </span>
-                </span>
-              </One>
-            ))}
-          />
+          <header>
+            <h1 className="text-display text-strong max-sm:text-h1">
+              {turns.length
+                ? many('One thing waits for you|{n} things wait for you', turns.length)
+                : t('Nothing waits for you')}
+            </h1>
+            <p className="mt-1 text-prose text-muted xl:hidden">
+              {working ? many('Agents work on one thing|Agents work on {n} things', working) : t('No agent is at work')}
+            </p>
+          </header>
+          {lots ? <ByTime groups={groups} /> : <Turns all={turns} />}
           {!project.agentsMerge && open.data.some((c) => c.stage === 'review' && need(c, project) === 'look') && (
             <LetMerge />
           )}
@@ -294,9 +361,9 @@ export default function HomePage() {
         chat={{ count: thoughts.all.length, pen: true, can: edit && !calm, open: thoughts.open }}
         state={
           turns.length ? (
-            <Stands icon="bell" hue="orange">
-              {many('One thing waits for you|{n} things wait for you', turns.length)}
-            </Stands>
+            <span className="min-w-0 truncate">
+              {t('First')}: <span className="font-medium text-strong">{first.question}</span>
+            </span>
           ) : late ? (
             <Stands icon="triangle-alert" hue="orange">
               {t('The agents are late')}
@@ -308,8 +375,8 @@ export default function HomePage() {
           )
         }
       >
-        {lots && groups[0][0] === 'minute' ? (
-          <Button size="lg" variant="primary" onClick={() => begin(project.slug, groups[0][1])}>
+        {minute ? (
+          <Button size="lg" variant="primary" onClick={() => begin(project.slug, minute)}>
             {t('I have a minute')}
             <Icon name="arrow-right" />
           </Button>

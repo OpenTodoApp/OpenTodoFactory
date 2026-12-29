@@ -82,7 +82,7 @@ export function Pieces({ i, steps }: { i: Input; steps: ReturnType<typeof useSte
       <div className="grid grid-cols-1 items-start gap-6 @xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <section aria-label={t('The message')} className="min-w-0">
           <Teller name={i.by} at={i.created} />
-          <p className="rounded-surface rounded-ss-none bg-accent-soft p-4 text-prose leading-7 whitespace-pre-line text-default wrap-anywhere">
+          <p className="rounded-surface rounded-ss-none bg-said p-4 text-prose leading-7 whitespace-pre-line text-default wrap-anywhere">
             {s.text.map((x, n) =>
               x.id ? (
                 <mark

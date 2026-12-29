@@ -71,13 +71,24 @@ const asked = (ref: string, about: string, created: number) => ({
   created,
 })
 
-test('Something waits: the bar says how much, and opens what holds others up most', async () => {
+test('Something waits: the page says how much, and the bar opens what holds others up most', async () => {
   decisions = [asked('FAC-8', 'FAC-1', 1), asked('FAC-9', 'FAC-3', 2)]
   const bar = await show()
-  expect(bar.textContent).toContain('2 things wait for you')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2 things wait for you')
+  expect(bar.textContent).toContain('First: FAC-9')
   expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['Open the first', '/factory/decisions/FAC-9'],
   ])
+})
+
+test('A choice between drawings waits first: Home shows them, and one press leads to the choice', async () => {
+  const drawn = ['A form', 'A sentence', 'Steps'].map((label, n) => ({ label, detail: '', image: `${n + 7}` }))
+  decisions = [{ ...asked('FAC-8', 'FAC-1', 1), options: drawn }]
+  await show()
+  const waits = screen.getByRole('region', { name: 'Waits for you' })
+  expect([...waits.querySelectorAll('figure')].map((f) => f.textContent)).toEqual(['A form', 'A sentence', 'Steps'])
+  expect(waits.querySelectorAll('img')).toHaveLength(3)
+  expect(within(waits).getByRole('link').getAttribute('href')).toBe('/factory/decisions/FAC-8')
 })
 
 test('Nothing waits: the bar says so, and has no button to press', async () => {

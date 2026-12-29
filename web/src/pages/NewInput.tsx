@@ -104,7 +104,7 @@ export default function NewInputPage() {
       crumbs={[{ name: d.kind === 'feedback' ? t('Feedback') : t('Ideas'), href: `/${project.slug}/${list}` }]}
       head={
         <header className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <h1 className="text-h1 font-semibold text-strong">{name}</h1>
+          <h1 className="text-display max-sm:text-h1 text-strong">{name}</h1>
           <SegmentedControl
             label={t('What it is')}
             value={d.kind}

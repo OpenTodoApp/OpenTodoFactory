@@ -89,7 +89,7 @@ test('a spare minute: the next question of the group comes by itself, and the la
   ]
   show()
   await screen.findByRole('heading', { name: 'How much time do you have?' })
-  expect(screen.queryByRole('heading', { name: /Waits for you/ })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Waits for you' })).toBeNull()
   within(screen.getByRole('button', { name: /At a computer/ })).getByText('4')
   fireEvent.click(screen.getByRole('button', { name: /^In a minute/ }))
   await screen.findByText('On FAC-1')
@@ -122,10 +122,10 @@ test('the last of the group: it stays there and says so; leaving ends the round'
   expect(keeping.on).toBe(false)
 })
 
-test('three things wait: Home shows them as a plain list', async () => {
+test('three things wait: Home shows them one by one', async () => {
   waiting = [{ ref: 'FAC-1' }, { ref: 'FAC-2', takes: 'phone' }, { ref: 'FAC-3' }]
   show()
-  await screen.findByRole('heading', { name: /Waits for you/ })
+  await screen.findByRole('region', { name: 'Waits for you' })
   screen.getByRole('link', { name: 'Question FAC-2' })
   expect(screen.queryByText('How much time do you have?')).toBeNull()
 })

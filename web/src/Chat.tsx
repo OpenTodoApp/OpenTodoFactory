@@ -156,11 +156,9 @@ export function Side({
       <aside
         aria-label={t('Chat with the agents')}
         onKeyDown={(e) => e.key === 'Escape' && close()}
-        className={`w-full min-w-0 flex-col border-default bg-sunken max-xl:absolute max-xl:inset-y-0 max-xl:end-0 max-xl:z-raised max-xl:shadow-3 sm:w-96 sm:border-s xl:flex ${opened ? 'flex' : 'hidden'}`}
+        className={`w-full min-w-0 flex-col border-default bg-sidebar max-xl:absolute max-xl:inset-y-0 max-xl:end-0 max-xl:z-raised max-xl:shadow-3 sm:w-96 max-xl:sm:border-s xl:flex ${opened ? 'flex' : 'hidden'}`}
       >
-        <header
-          className={`flex min-h-12 shrink-0 items-center gap-2 border-b border-soft ps-5 pe-2 ${head ? '' : 'xl:hidden'}`}
-        >
+        <header className={`flex min-h-12 shrink-0 items-center gap-2 ps-5 pe-2 ${head ? '' : 'xl:hidden'}`}>
           {head ?? (
             <>
               <h2 className="text-body font-semibold text-strong">{t('Chat')}</h2>
@@ -265,10 +263,10 @@ export const Teller = ({ name, at, mine }: { name: string; at: number; mine?: bo
   </p>
 )
 
-/** What was said, at the right in green when a person did. */
+/** What was said: in a bubble at the right when a person did, else as plain text. */
 export const Bubble = ({ mine, children }: { mine: boolean; children: ReactNode }) => (
   <div
-    className={`max-w-full min-w-0 rounded-surface px-3.5 py-2.5 text-body wrap-anywhere ${mine ? 'rounded-se-none bg-accent-soft text-on-accent-soft' : 'rounded-ss-none border border-default bg-surface text-default'}`}
+    className={`max-w-full min-w-0 text-body wrap-anywhere ${mine ? 'rounded-surface rounded-ee-chip bg-said px-3.5 py-2.5 text-strong' : 'text-default'}`}
   >
     {children}
   </div>
@@ -365,7 +363,7 @@ export function Line({
   start?: ReactNode
 }) {
   return (
-    <div className="rounded-surface border border-input bg-surface p-1 focus-within:border-(--ot-accent)">
+    <div className="rounded-surface border border-strong bg-surface p-1.5 shadow-lift focus-within:border-(--ot-accent-text)">
       {above}
       <div className="flex items-end gap-1">
         {start}
@@ -416,7 +414,7 @@ function Write({ of, asked }: { of: string; asked: ReturnType<typeof useAsked> }
   }
   return (
     <form
-      className="flex min-h-16 shrink-0 flex-col justify-center border-t border-default bg-raised p-2.5 pb-[max(--spacing(2.5),env(safe-area-inset-bottom))]"
+      className="flex min-h-16 shrink-0 flex-col justify-center p-4 pt-2.5 pb-[max(--spacing(4),env(safe-area-inset-bottom))]"
       onSubmit={(e) => {
         e.preventDefault()
         void send()

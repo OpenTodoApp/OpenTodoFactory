@@ -306,7 +306,7 @@ export const Beside = ({ of, working }: Of & { working: number }) => (
       </p>
     }
     foot={
-      <div className="shrink-0 border-t border-default bg-raised p-2.5 pb-[max(--spacing(2.5),env(safe-area-inset-bottom))]">
+      <div className="shrink-0 p-4 pt-2.5 pb-[max(--spacing(4),env(safe-area-inset-bottom))]">
         <Write of={of} />
       </div>
     }

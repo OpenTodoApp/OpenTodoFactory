@@ -32,10 +32,12 @@ export function Working({ c }: { c: Change }) {
   const quiet = isQuiet(w)
   return (
     <>
-      <Pulse on={!quiet} />
-      <span className="min-w-0">
-        <span className="font-medium text-strong wrap-anywhere">{w.who}</span>
-        {c.done < c.tasks && <>, {t('step {n} of {all}', { n: c.done + 1, all: c.tasks })}</>}
+      <span className="flex min-w-0 items-center gap-x-2.5">
+        <Pulse on={!quiet} />
+        <span className="min-w-0">
+          <span className="font-medium text-strong wrap-anywhere">{w.who}</span>
+          {c.done < c.tasks && <>, {t('step {n} of {all}', { n: c.done + 1, all: c.tasks })}</>}
+        </span>
       </span>
       {quiet ? (
         <span className="whitespace-nowrap text-warning">{t('last sign {time}', { time: ago(w.beat) })}</span>

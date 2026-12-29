@@ -54,7 +54,7 @@ export function Question({ of }: { of: Decision }) {
             {t('Decisions')}
           </Link>
         </p>
-        <h1 className="text-h1 text-balance text-strong wrap-anywhere">
+        <h1 className="text-display max-sm:text-h1 text-balance text-strong wrap-anywhere">
           {d.question} <span className="font-normal text-muted">{d.ref}</span>
         </h1>
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-body text-muted">

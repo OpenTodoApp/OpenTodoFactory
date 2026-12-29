@@ -922,6 +922,7 @@ export const it: Record<string, string> = {
   'Answer the question': 'Rispondi alla domanda',
   'Read the answer in {ref}': 'Leggi la risposta in {ref}',
   'Agents work on one thing|Agents work on {n} things': 'Gli agenti lavorano a una cosa|Gli agenti lavorano a {n} cose',
+  First: 'Prima',
   'No agent is at work': 'Nessun agente è al lavoro',
   'first in line': 'primo della fila',
   'handed it to the agents': 'l’ha affidata agli agenti',
