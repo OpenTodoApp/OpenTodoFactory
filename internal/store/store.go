@@ -260,6 +260,9 @@ ALTER TABLE decisions ADD COLUMN takes TEXT NOT NULL DEFAULT ''; -- what answeri
 CREATE TABLE answers ( -- the last answer of each person that they can take back, and what it changed, as JSON
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   at INTEGER NOT NULL, refs TEXT NOT NULL, what TEXT NOT NULL, PRIMARY KEY (project_id, user_id)) STRICT;
+`, `
+ALTER TABLE rules ADD COLUMN excepts TEXT NOT NULL DEFAULT '[]'; -- of those the server can check
+ALTER TABLE decisions ADD COLUMN reply TEXT NOT NULL DEFAULT ''; -- what whoever reported it said after a rule had answered
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

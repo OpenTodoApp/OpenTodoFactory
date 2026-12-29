@@ -6,7 +6,7 @@ import { many, t } from '../i18n'
 import { Ago, Page, run, useHere, Waiting } from '../parts'
 import { TakeBack } from '../Question'
 import { Link } from '../router'
-import { Draft, local, Sentence, STAYS, useRules, useSetRule } from '../Rules'
+import { Change, Draft, local, Sentence, STAYS, useRules, useSetRule } from '../Rules'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 import { Switch } from '../ui/Switch'
@@ -108,21 +108,17 @@ function One({ of: r, admin }: { of: Rule; admin: boolean }) {
   const set = useSetRule()
   const flip = (on: boolean) =>
     set({ ...r, on }, on ? t('The rule is on. You are not asked this any more.') : t('It is off. You are asked again.'))
+  if (changing)
+    return (
+      <li className="p-2">
+        <Change of={r} close={() => setChanging(false)} />
+      </li>
+    )
   return (
     <li className="px-4 py-4">
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <Sentence
-            of={r}
-            set={
-              changing
-                ? (to) => {
-                    setChanging(false)
-                    void set(to, t('Saved.'))
-                  }
-                : undefined
-            }
-          />
+          <Sentence of={r} />
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
             {r.kind === 'merge' && <span>{t('Not where you marked “I want to check the code”.')}</span>}
             {r.made && (
@@ -140,8 +136,8 @@ function One({ of: r, admin }: { of: Rule; admin: boolean }) {
               </span>
             )}
             {admin && r.kind !== 'merge' && (
-              <button type="button" className="text-accent hover:underline" onClick={() => setChanging(!changing)}>
-                {changing ? t('Leave it as it is') : t('Change the words')}
+              <button type="button" className="text-accent hover:underline" onClick={() => setChanging(true)}>
+                {t('Change it')}
               </button>
             )}
           </p>
