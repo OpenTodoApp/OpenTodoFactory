@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { ask, useData, type Change, type Decision, type Finding, type Image, type Input } from './api'
 import { PICTURES, useAddPictures } from './Drop'
 import { t } from './i18n'
+import { Enlarge } from './Large'
 import { inline } from './md'
 import { Label, Verdict } from './List'
 import { need } from './need'
@@ -350,8 +351,13 @@ export function Answers({ turn: d, more }: { turn: Turn; more?: ReactNode }) {
   )
 }
 
+/** The pictures of the answers, each by the name of its answer. */
+export const pictured = (all: { label: string; image?: number }[]) =>
+  all.flatMap((o) => (o.image ? [{ id: o.image, name: o.label }] : []))
+
 /** The options of a choice, one under the other: what each means, and its picture. */
 function Options({ of: d }: { of: Turn }) {
+  const pictures = pictured(d.choices)
   const { project, edit } = useHere()
   const [busy, setBusy] = useState(false)
   return (
@@ -365,11 +371,17 @@ function Options({ of: d }: { of: Turn }) {
             </p>
             <p className="text-body text-muted">{c.effect}</p>
             {!!c.image && (
-              <img
-                src={picture(project.slug, c.image)}
-                alt=""
-                className="mt-2 max-h-72 max-w-full rounded-card border border-default bg-sunken object-contain"
-              />
+              <Enlarge
+                all={pictures}
+                at={pictures.findIndex((p) => p.id === c.image)}
+                className="mt-2 block max-w-full"
+              >
+                <img
+                  src={picture(project.slug, c.image)}
+                  alt={t('A picture of “{answer}”', { answer: c.label })}
+                  className="max-h-72 max-w-full rounded-card border border-default bg-sunken object-contain"
+                />
+              </Enlarge>
             )}
           </div>
           {edit && (
@@ -398,6 +410,10 @@ const picture = (project: string, id: number) => `/api/v1/projects/${project}/im
 export function BeforeAfter({ before, after }: { before: number; after: number }) {
   const { project } = useHere()
   const [old, setOld] = useState(false)
+  const both = [
+    { id: before, name: t('Before') },
+    { id: after, name: t('After') },
+  ].filter((p) => p.id > 0)
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-4">
       {before > 0 && after > 0 && (
@@ -415,11 +431,13 @@ export function BeforeAfter({ before, after }: { before: number; after: number }
           ))}
         </div>
       )}
-      <img
-        src={picture(project.slug, (old ? before : after) || before)}
-        alt={old ? t('Before') : t('After')}
-        className="max-h-80 max-w-full rounded-card border border-default object-contain"
-      />
+      <Enlarge all={both} at={old || !after ? 0 : both.length - 1} className="block max-w-full">
+        <img
+          src={picture(project.slug, (old ? before : after) || before)}
+          alt={old ? t('Before') : t('After')}
+          className="max-h-80 max-w-full rounded-card border border-default object-contain"
+        />
+      </Enlarge>
     </div>
   )
 }
@@ -542,16 +560,20 @@ export function Pictures({ of, images }: { of: string; images: Image[] }) {
     <div className="grid gap-3">
       {images.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
-          {images.map((i) => (
+          {images.map((i, n) => (
             <figure key={i.id} className="group relative overflow-hidden rounded-card border border-default">
-              <a href={`/api/v1${base}/${i.id}`} target="_blank" rel="noreferrer">
+              <Enlarge
+                all={images.map((x) => ({ id: x.id, name: x.label || t(KIND[x.kind]) }))}
+                at={n}
+                className="block w-full"
+              >
                 <img
                   src={`/api/v1${base}/${i.id}`}
                   alt={i.label || t(KIND[i.kind])}
                   loading="lazy"
                   className="max-h-96 w-full bg-sunken object-contain"
                 />
-              </a>
+              </Enlarge>
               <figcaption className="flex min-h-9 items-center gap-2 border-t border-soft px-3 text-meta text-muted">
                 {i.kind && <span className="font-medium text-default">{t(KIND[i.kind])}</span>}
                 <span className="min-w-0 flex-1 truncate">{i.label}</span>
