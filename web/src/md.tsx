@@ -3,7 +3,8 @@
 import { Fragment, type ReactNode } from 'react'
 import { t } from './i18n'
 
-const INLINE = /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
+const INLINE =
+  /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
 
 export function inline(text: string): ReactNode[] {
   const out: ReactNode[] = []
@@ -77,9 +78,7 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
     if (line.startsWith('>')) {
       const from = i
       while (i < lines.length && lines[i].startsWith('>')) i++
-      out.push(
-        <blockquote key={key}>{blocks(lines.slice(from, i).map((l) => l.replace(/^>\s?/, '')))}</blockquote>,
-      )
+      out.push(<blockquote key={key}>{blocks(lines.slice(from, i).map((l) => l.replace(/^>\s?/, '')))}</blockquote>)
       continue
     }
     if (line.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) {
@@ -149,7 +148,11 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
                 ) : (
                   inline(own)
                 )}
-                {under.length > 0 && blocks(under.map((l) => l.slice(indent)), onTick)}
+                {under.length > 0 &&
+                  blocks(
+                    under.map((l) => l.slice(indent)),
+                    onTick,
+                  )}
               </li>
             )
           })}

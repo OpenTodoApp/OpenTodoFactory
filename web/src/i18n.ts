@@ -43,4 +43,5 @@ export function ago(at: number): string {
   return new Date(at * 1000).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export const when = (at: number) => new Date(at * 1000).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })
+export const when = (at: number) =>
+  new Date(at * 1000).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })

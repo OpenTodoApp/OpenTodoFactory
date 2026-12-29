@@ -1,0 +1,86 @@
+import { useState } from 'react'
+import { ask, useData, type Feature } from './api'
+import { t } from './i18n'
+import { Dialog, run, TextArea, useHere } from './parts'
+import { Button } from './ui/Button'
+import { SegmentedControl } from './ui/SegmentedControl'
+import { Select } from './ui/Select'
+
+/** Keeps what someone thinks, in their own words. */
+export function AddInput({
+  onClose,
+  feature = '',
+  change,
+}: {
+  onClose: () => void
+  feature?: string
+  change?: string
+}) {
+  const { project } = useHere()
+  const { data: features } = useData<Feature[]>(`/projects/${project.slug}/features`)
+  const [kind, setKind] = useState<'idea' | 'feedback'>(feature ? 'feedback' : 'idea')
+  const [about, setAbout] = useState(feature)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    setBusy(true)
+    const got = await run(
+      () =>
+        ask('POST', `/projects/${project.slug}/inputs`, {
+          kind,
+          feature: about,
+          text: change ? `${text}\n\n(${change})` : text,
+        }),
+      t('It is in the inbox.'),
+    )
+    setBusy(false)
+    if (got) onClose()
+  }
+  return (
+    <Dialog
+      title={feature ? t('Give feedback') : t('Add an idea')}
+      onClose={onClose}
+      footer={
+        <Button variant="primary" disabled={!text.trim() || busy} onClick={save}>
+          {t('Put it in the inbox')}
+        </Button>
+      }
+    >
+      <div className="grid grid-cols-1 gap-4">
+        <TextArea
+          label={t('In your own words')}
+          data-focus
+          rows={6}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && text.trim() && void save()}
+          hint={t('As rough as you like: it is turned into requirements later, and what you wrote stays with them.')}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedControl
+            label={t('What it is')}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { id: 'idea', label: t('Idea') },
+              { id: 'feedback', label: t('Feedback') },
+            ]}
+          />
+          <Select
+            aria-label={t('Feature')}
+            className="max-w-64"
+            value={about}
+            onChange={(e) => setAbout(e.target.value)}
+          >
+            <option value="">{t('About the whole product')}</option>
+            {features?.map((f) => (
+              <option key={f.slug} value={f.slug}>
+                {f.title}
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+    </Dialog>
+  )
+}

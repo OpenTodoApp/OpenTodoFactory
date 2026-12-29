@@ -2,6 +2,8 @@
 package main
 
 import (
+	"github.com/OpenTodoApp/OpenTodo-Factory/skills"
+
 	"archive/zip"
 	"bufio"
 	"bytes"
@@ -58,6 +60,7 @@ const usage = `otf: OpenTodo Factory in a terminal
 
   otf tools                                every tool and its arguments
   otf call TOOL [JSON]                     run any tool
+  otf skill                                how to work with all this, for an agent to read
   otf mcp                                  an MCP server on the standard input and output, for clients without HTTP
 
 Before the arguments: -project SLUG, or OTF_PROJECT, or a line "project: slug" in a .otf file here or above.
@@ -177,8 +180,12 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 	if command == "login" {
 		return c.login(first, in)
 	}
+	if command == "skill" {
+		_, err := io.WriteString(c.out, skills.Factory)
+		return err
+	}
 	if c.Server == "" || c.Token == "" {
-		return errors.New("sign in first: otf login https://your-factory (make a token in the app, under Settings › Connections)")
+		return errors.New("sign in first: otf login https://your-factory (make a token in the app, under Settings › Agents)")
 	}
 	switch command {
 	case "projects":
@@ -340,7 +347,7 @@ func (c *client) login(server string, in io.Reader) error {
 	}
 	c.Server = u.String()
 	if c.Token = os.Getenv("OTF_TOKEN"); c.Token == "" {
-		fmt.Fprintln(os.Stderr, "Paste a token, made in the app under Settings › Connections:")
+		fmt.Fprintln(os.Stderr, "Paste a token, made in the app under Settings › Agents:")
 		line, err := bufio.NewReader(in).ReadString('\n')
 		if err != nil && line == "" {
 			return err

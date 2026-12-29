@@ -21,6 +21,9 @@ export interface Project {
   repo: string
   agentsAccept: boolean
   shipOnMerge: boolean
+  issues: 'off' | 'trusted' | 'all'
+  trusted: string
+  auto: 'off' | 'discuss' | 'propose'
   synced: number
   role: 'admin' | 'editor' | 'viewer'
 }
@@ -109,6 +112,10 @@ export interface Input {
   created: number
   closed: number
   changes: string[]
+  source: string
+  known: boolean
+  held: boolean
+  notes: { by: string; byKind: string; at: number; text: string }[]
 }
 export interface FullFeature extends Feature {
   doc: string
@@ -223,7 +230,7 @@ export interface Hit {
 }
 export interface Job {
   id: number
-  kind: 'inbox' | 'review' | 'ask'
+  kind: 'inbox' | 'discuss' | 'review' | 'ask'
   state: 'running' | 'done' | 'failed' | 'stopped'
   by: string
   started: number
@@ -246,12 +253,12 @@ export interface Token {
 }
 
 export class Refused extends Error {
-  constructor(
-    readonly code: string,
-    message: string,
-    readonly status: number,
-  ) {
+  readonly code: string
+  readonly status: number
+  constructor(code: string, message: string, status: number) {
     super(message)
+    this.code = code
+    this.status = status
   }
 }
 
@@ -283,17 +290,31 @@ export const forget = () => seen.clear()
 const ears = new Set<() => void>()
 export const refresh = () => ears.forEach((ear) => ear())
 
+/** Follows a project while its tab is looked at: a browser keeps few connections open to one server. */
 export function useLive(project: string | undefined) {
   useEffect(() => {
     if (!project || typeof EventSource === 'undefined') return
-    const stream = new EventSource(`/api/v1/projects/${project}/live`)
+    let stream: EventSource | undefined
     let first = true
-    stream.addEventListener('hello', () => {
-      if (!first) refresh() // the connection was lost: something may have been missed
-      first = false
-    })
-    stream.addEventListener('changed', refresh)
-    return () => stream.close()
+    const look = () => {
+      if (document.hidden) {
+        stream?.close()
+        stream = undefined
+      } else if (!stream) {
+        stream = new EventSource(`/api/v1/projects/${project}/live`)
+        stream.addEventListener('hello', () => {
+          if (!first) refresh() // nobody listened for a while: something may have been missed
+          first = false
+        })
+        stream.addEventListener('changed', refresh)
+      }
+    }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      document.removeEventListener('visibilitychange', look)
+      stream?.close()
+    }
   }, [project])
 }
 
@@ -316,7 +337,6 @@ export function useData<T>(path: string | null): { data?: T; error?: Refused; ag
     )
   }, [path])
   useEffect(() => {
-    setError(undefined)
     again()
     ears.add(again)
     return () => {

@@ -1,7 +1,8 @@
 // OpenTodo's sidebar building blocks (its web/src/ui/patterns/Sidebar.tsx): one item for destinations, sources and
 // labels, and a group with its heading. The tones say what matters: the current place in the theme's accent, then the
 // places, then the person's own things with something unread, then the rest. Icons are quieter than names.
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
+import type { AnchorHTMLAttributes, ReactNode } from 'react'
+import { Link } from '../router'
 import { Icon, type IconName } from './Icon'
 
 const ACTIVE = 'bg-sidebar-current font-medium text-strong inset-ring inset-ring-current/10'
@@ -20,9 +21,9 @@ export function SidebarItem({
   tone = 'place',
   iconOnly = false,
   className = '',
-  type = 'button',
   ...rest
-}: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
+}: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'children'> & {
+  href: string
   label: ReactNode
   /** An icon from the set, or `leading` for a colour dot. */
   icon?: IconName
@@ -36,8 +37,7 @@ export function SidebarItem({
   iconOnly?: boolean
 }) {
   return (
-    <button
-      type={type}
+    <Link
       aria-current={active ? 'page' : undefined}
       data-tip={iconOnly && typeof label === 'string' ? label : undefined}
       data-tip-side={iconOnly ? 'right' : undefined}
@@ -58,7 +58,7 @@ export function SidebarItem({
       {count && !iconOnly ? (
         <span className={`text-meta tabular-nums ${active ? '' : 'text-quiet'}`}>{count}</span>
       ) : null}
-    </button>
+    </Link>
   )
 }
 

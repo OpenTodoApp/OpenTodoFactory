@@ -673,7 +673,6 @@
 
 /* The primitives' classes (src/ui), as in OpenTodo. */
 @layer components {
-  }
   .ui-btn {
     @apply relative inline-flex max-w-full items-center justify-center gap-2 rounded-control text-center font-medium transition duration-(--duration-ui) ease-calm disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress;
   }

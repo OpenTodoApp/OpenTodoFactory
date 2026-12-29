@@ -74,11 +74,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 }
 
 type settings struct {
-	addr, dataDir, setupCode string
-	publicURL                *url.URL
-	backups                  int
-	logJSON                  bool
-	fixed                    map[string]string
+	addr, dataDir, cliDir, setupCode string
+	publicURL                        *url.URL
+	backups                          int
+	logJSON                          bool
+	fixed                            map[string]string
 }
 
 func readSettings(getenv func(string) string) (settings, error) {
@@ -88,7 +88,7 @@ func readSettings(getenv func(string) string) (settings, error) {
 		}
 		return other
 	}
-	s := settings{addr: or("ADDR", ":8080"), dataDir: or("DATA_DIR", ".data"), setupCode: or("SETUP_CODE", ""), logJSON: or("LOG_FORMAT", "text") == "json",
+	s := settings{addr: or("ADDR", ":8080"), dataDir: or("DATA_DIR", ".data"), cliDir: or("CLI_DIR", "/cli"), setupCode: or("SETUP_CODE", ""), logJSON: or("LOG_FORMAT", "text") == "json",
 		fixed: map[string]string{"github": or("GITHUB_TOKEN", ""), "anthropic": or("ANTHROPIC_API_KEY", "")}}
 	var err error
 	if s.backups, err = strconv.Atoi(or("BACKUPS", "7")); err != nil || s.backups < 0 {
@@ -124,7 +124,7 @@ func serve(ctx context.Context, set settings) error {
 			setup = code(4)
 		}
 		app := server.New(server.Config{PublicURL: set.publicURL, Version: version, SetupCode: setup, Store: st, Keys: secrets.Open(set.dataDir, "keys"),
-			Fixed: set.fixed, App: web.App(), Log: log, Now: time.Now})
+			Fixed: set.fixed, App: web.App(), CLI: os.DirFS(set.cliDir), Log: log, Now: time.Now})
 		srv := &http.Server{Handler: app, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 5 * time.Minute, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 32 << 10,
 			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug)}
 		listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", set.addr)

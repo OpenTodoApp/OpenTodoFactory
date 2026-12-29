@@ -1,0 +1,26 @@
+# Security
+
+Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/OpenTodo-Factory/security/advisories/new).
+
+## Who may do what
+
+- The first account needs the setup code. After it, people come in only with an invitation. Passwords are kept with
+  Argon2id; sessions are cookies the page cannot read; signing in is slowed down after failed attempts.
+- Every address needs a sign-in, except those the code lists as public with a reason.
+- An agent signs in with OAuth (PKCE) or a token made in the app, acts with its person's rights in their projects, and can
+  never change accounts, keys or tokens. A token can be read-only.
+- An agent cannot accept a proposal unless the project allows it, and never one that comes from an input of somebody who
+  is not trusted.
+
+## Words written by strangers
+
+GitHub issues may be written by anyone. An issue of somebody who is not on the project's list of trusted people is shown to
+agents as data when a person approves everything. When a project lets agents accept work, such an issue is held: agents
+are told that it is there, not what it says, until a person lets it in. Unsupervised runs take only trusted inputs, with a
+limit on how many a day.
+
+## What leaves the server
+
+Nothing by itself. With a GitHub token, it talks to `api.github.com` about the repositories of your projects. With an
+Anthropic key, the texts of a project go to `api.anthropic.com` when the AI inside the app works on them. Keys are kept in
+files only the server can read, not in the database nor in its backups, and are never shown again.

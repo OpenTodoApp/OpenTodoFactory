@@ -9,7 +9,7 @@ import (
 // Ready is a change that can be built now, with what to know before it begins.
 type Ready struct {
 	Change
-	// Beside are the changes being built or in review that touch the same features: the code may meet.
+	// Beside are the changes someone is on, or with an open pull request, that touch the same features: the code may meet.
 	Beside []string `json:"beside"`
 }
 
@@ -59,7 +59,8 @@ func (s *Store) Ready(ctx context.Context, p *Project) (ready []Ready, blocked [
 		}
 		r := Ready{Change: c, Beside: []string{}}
 		for _, o := range all {
-			if (o.Stage == Building || o.Stage == Review) && slices.ContainsFunc(o.Features, func(f string) bool { return slices.Contains(c.Features, f) }) {
+			busy := o.Work != nil && !o.Work.Quiet || slices.ContainsFunc(o.Links, func(l Link) bool { return l.Kind == "pr" && l.State == "open" })
+			if busy && (o.Stage == Building || o.Stage == Review) && slices.ContainsFunc(o.Features, func(f string) bool { return slices.Contains(c.Features, f) }) {
 				r.Beside = append(r.Beside, o.Ref)
 			}
 		}

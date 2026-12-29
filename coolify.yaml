@@ -1,0 +1,20 @@
+# OpenTodo Factory on Coolify, built from this repository: docs/hosting.md
+services:
+  factory:
+    build: .
+    restart: unless-stopped
+    environment:
+      - SERVICE_URL_FACTORY_8080
+      - OTFACTORY_PUBLIC_URL=${SERVICE_URL_FACTORY}
+      - OTFACTORY_SETUP_CODE=${OTFACTORY_SETUP_CODE:-}
+      - OTFACTORY_LOG_FORMAT=json
+      - TZ=${TZ:-Europe/Rome}
+    volumes:
+      - factory-data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  factory-data:

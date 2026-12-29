@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/OpenTodoApp/OpenTodo-Factory/internal/secrets"
 	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
 	"github.com/OpenTodoApp/OpenTodo-Factory/internal/tools"
+	"github.com/OpenTodoApp/OpenTodo-Factory/skills"
 )
 
 // Config is what a Server needs.
@@ -34,6 +36,7 @@ type Config struct {
 	Keys  *secrets.File
 	Fixed map[string]string
 	App   fs.FS
+	CLI   fs.FS // the otf command as otf-linux-amd64 and so on; nil without
 	Log   *slog.Logger
 	Now   func() time.Time
 }
@@ -105,6 +108,7 @@ func New(c Config) *Server {
 		Model: func() string { m, _ := c.Store.Setting(context.Background(), "model"); return m }}
 	c.Store.Changed = func(project int64) { s.live.tell(project); s.checks.ask(project) }
 	s.handle("GET /healthz", public("the container's health check"), s.health)
+	s.handle("GET /cli/{name}", public("the otf command holds no data"), s.cli)
 	s.handle("/api/", signedIn, func(http.ResponseWriter, *http.Request, *visitor) error { return errNotFound })
 	s.handle("/", public("the app's files hold no data"), s.app)
 	s.accountRoutes()
@@ -348,6 +352,26 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request, _ *visitor) erro
 		return errDown
 	}
 	s.answer(w, http.StatusOK, map[string]bool{"ok": true})
+	return nil
+}
+
+// cli serves the otf command for each system, and the skill that teaches it, to a machine that has neither.
+func (s *Server) cli(w http.ResponseWriter, r *http.Request, _ *visitor) error {
+	name := r.PathValue("name")
+	if name == "SKILL.md" {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		_, err := io.WriteString(w, skills.Factory)
+		return err
+	}
+	if s.CLI == nil || !strings.HasPrefix(name, "otf-") {
+		return errNotFound
+	}
+	if info, err := fs.Stat(s.CLI, name); err != nil || info.IsDir() {
+		return errNotFound
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFileFS(w, r, s.CLI, name)
 	return nil
 }
 

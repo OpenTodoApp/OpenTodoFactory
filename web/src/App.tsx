@@ -1,0 +1,106 @@
+import { lazy, Suspense, useEffect } from 'react'
+import { forget, useData, useLive, type Status } from './api'
+import { Gate } from './Gate'
+import { t } from './i18n'
+import { HereContext, Messages, Waiting } from './parts'
+import { go, usePlace } from './router'
+import { Shell } from './Shell'
+import { FirstProject } from './pages/FirstProject'
+import { Tips } from './ui/Tips'
+
+const ActivityPage = lazy(() => import('./pages/Activity'))
+const ChangePage = lazy(() => import('./pages/ChangePage'))
+const DocsPage = lazy(() => import('./pages/Docs'))
+const FeaturePage = lazy(() => import('./pages/FeaturePage'))
+const FeaturesPage = lazy(() => import('./pages/Features'))
+const FindingsPage = lazy(() => import('./pages/Findings'))
+const InboxPage = lazy(() => import('./pages/Inbox'))
+const LinePage = lazy(() => import('./pages/Line'))
+const PipelinePage = lazy(() => import('./pages/Pipeline'))
+const SettingsPage = lazy(() => import('./pages/Settings'))
+const TestsPage = lazy(() => import('./pages/Tests'))
+
+export function App() {
+  return (
+    <>
+      <Inside />
+      <Messages />
+      <Tips />
+    </>
+  )
+}
+
+function Inside() {
+  const { data: status, error, again } = useData<Status>('/status')
+  const { parts } = usePlace()
+  const project = status?.projects?.find((p) => p.slug === parts[0])
+  useLive(project?.slug)
+  useEffect(() => {
+    if (status?.me && !parts.length && status.projects?.length) {
+      const last = localStorage.getItem('otf.project')
+      go('/' + (status.projects.find((p) => p.slug === last) ?? status.projects[0]).slug, true)
+    }
+  }, [status, parts.length])
+  useEffect(() => {
+    if (project) localStorage.setItem('otf.project', project.slug)
+  }, [project])
+  if (!status) return <main className="mx-auto w-full max-w-md p-8">{error ? <Waiting error={error} /> : null}</main>
+  const special = parts[0] === 'invite' || (parts[0] === 'oauth' && parts[1] === 'authorize')
+  if (!status.me || special)
+    return (
+      <Gate
+        status={status}
+        done={() => {
+          forget()
+          again()
+        }}
+      />
+    )
+  if (!status.projects?.length || parts[0] === 'new') return <FirstProject status={status} done={again} />
+  if (!project)
+    return parts.length ? (
+      <main className="mx-auto w-full max-w-md p-8 text-center">
+        <h1 className="mb-3 text-h2 text-strong">{t('There is nothing here')}</h1>
+        <button type="button" className="ui-btn ui-btn--secondary ui-btn--md" onClick={() => go('/')}>
+          {t('Go to your projects')}
+        </button>
+      </main>
+    ) : null
+  const [, page, id] = parts
+  const key = project.slug + '/' + page + '/' + id
+  return (
+    <HereContext value={{ status, project, edit: project.role !== 'viewer' }}>
+      <Shell>
+        <Suspense fallback={null}>
+          {!page ? (
+            <LinePage key={key} />
+          ) : page === 'inbox' ? (
+            <InboxPage key={key} open={id} />
+          ) : page === 'features' ? (
+            id ? (
+              <FeaturePage key={key} slug={id} />
+            ) : (
+              <FeaturesPage key={key} />
+            )
+          ) : page === 'pipeline' ? (
+            <PipelinePage key={key} />
+          ) : page === 'changes' && id ? (
+            <ChangePage key={key} name={id} />
+          ) : page === 'findings' ? (
+            <FindingsPage key={key} />
+          ) : page === 'tests' ? (
+            <TestsPage key={key} />
+          ) : page === 'docs' ? (
+            <DocsPage key={key} slug={id} />
+          ) : page === 'activity' ? (
+            <ActivityPage key={key} />
+          ) : page === 'settings' ? (
+            <SettingsPage key={project.slug} at={id ?? 'project'} />
+          ) : (
+            <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
+          )}
+        </Suspense>
+      </Shell>
+    </HereContext>
+  )
+}

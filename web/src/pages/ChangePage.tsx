@@ -1,0 +1,334 @@
+import { useState } from 'react'
+import { AddInput } from '../AddInput'
+import { ask, useData, type FeatureDelta, type FullChange, type Priority, type Stage } from '../api'
+import { ChangeEditor } from '../ChangeEditor'
+import { diff } from '../diff'
+import { HandOff } from '../HandOff'
+import { t } from '../i18n'
+import { Markdown } from '../md'
+import {
+  Ago,
+  Confirm,
+  copy,
+  LinkMark,
+  Menu,
+  OP,
+  Page,
+  PRIORITIES,
+  PRIORITY,
+  PriorityMark,
+  Progress,
+  QualityBar,
+  Ref,
+  run,
+  Section,
+  STAGE,
+  StageMark,
+  Tabs,
+  TestDot,
+  useHere,
+  Waiting,
+  Who,
+  WorkLine,
+} from '../parts'
+import { go, Link, usePlace } from '../router'
+import { Said, TraceView } from '../Trace'
+import { Button } from '../ui/Button'
+import { Chip } from '../ui/Chip'
+import { Icon } from '../ui/Icon'
+import { Notice } from '../ui/Notice'
+
+export default function ChangePage({ name }: { name: string }) {
+  const { project, edit } = useHere()
+  const { query } = usePlace()
+  const tab = query.get('tab') ?? ''
+  const base = `/projects/${project.slug}`
+  const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
+  const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'feedback'>()
+  const crumbs = [{ name: t('Pipeline'), href: `/${project.slug}/pipeline` }]
+  if (!c)
+    return (
+      <Page title={name} crumbs={crumbs}>
+        <Waiting error={error} />
+      </Page>
+    )
+  const move = (stage: Stage) => run(() => ask('POST', base + '/move', { refs: [c.ref], stage }))
+  const put = (body: object) => run(() => ask('PUT', `${base}/changes/${c.ref}`, body))
+  const done = c.stage === 'shipped' || c.stage === 'dropped'
+  const here = `/${project.slug}/changes/${c.ref}`
+  return (
+    <Page
+      title={c.ref + ' ' + c.title}
+      crumbs={crumbs}
+      wide
+      actions={
+        edit && (
+          <>
+            {c.stage === 'proposed' && (
+              <Button size="sm" variant="primary" onClick={() => move('next')}>
+                <Icon name="check" />
+                {t('Accept')}
+              </Button>
+            )}
+            {!done && (
+              <Button
+                size="sm"
+                variant={c.stage === 'proposed' ? 'secondary' : 'primary'}
+                onClick={() => setOpen('hand')}
+              >
+                <Icon name="bot" />
+                {t('Hand to an agent')}
+              </Button>
+            )}
+            {c.stage === 'shipped' && (
+              <Button size="sm" variant="primary" onClick={() => setOpen('feedback')}>
+                <Icon name="message-square" />
+                {t('Say how it turned out')}
+              </Button>
+            )}
+            {!done && (
+              <Button size="sm" onClick={() => setOpen('edit')}>
+                {t('Edit')}
+              </Button>
+            )}
+            <Menu
+              label={t('More')}
+              items={[
+                {
+                  name: t('Copy the brief'),
+                  icon: 'copy',
+                  do: () => void run(async () => copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`))),
+                },
+                ...(['next', 'backlog', 'building', 'review', 'shipped', 'dropped'] as Stage[])
+                  .filter((s) => s !== c.stage && c.stage !== 'shipped')
+                  .map((s) => ({ name: t(STAGE[s].name), icon: STAGE[s].icon, do: () => void move(s) })),
+                c.stage !== 'shipped' && {
+                  name: t('Delete'),
+                  icon: 'trash-2',
+                  danger: true,
+                  do: () => setOpen('delete'),
+                },
+              ]}
+            >
+              <Icon name="ellipsis" />
+            </Menu>
+          </>
+        )
+      }
+    >
+      <Tabs
+        at={tab}
+        tabs={[
+          { id: '', name: t('What changes'), href: here },
+          { id: 'way', name: t('Its way'), href: here + '?tab=way' },
+        ]}
+      />
+      {tab === 'way' ? (
+        <TraceView of={c.ref} one />
+      ) : (
+        <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid min-w-0 content-start gap-7">
+            {c.stage === 'proposed' && (
+              <Notice>{t('{name} proposes this. Nobody builds it until someone says yes.', { name: c.by })}</Notice>
+            )}
+            {c.work && (
+              <div className="rounded-control border border-default bg-sunken px-3 py-2">
+                <WorkLine change={c} />
+                {c.work.note && !c.work.quiet && <span className="sr-only">{c.work.note}</span>}
+              </div>
+            )}
+            {c.said.length > 0 && (
+              <Section title={t('What people said')}>
+                <div className="grid grid-cols-1 gap-4">
+                  {c.said.map((i) => (
+                    <Said key={i.ref} input={i} link />
+                  ))}
+                </div>
+              </Section>
+            )}
+            <Section title={t('Why')}>
+              <Markdown>{c.why}</Markdown>
+            </Section>
+            <Section title={t('Requirements')} count={c.requirements.length}>
+              <div className="grid grid-cols-1 gap-3">
+                {c.requirements.map((d, n) => (
+                  <DeltaCard key={n} d={d} />
+                ))}
+              </div>
+            </Section>
+            {c.design.trim() && (
+              <Section title={t('Design')}>
+                <Markdown>{c.design}</Markdown>
+              </Section>
+            )}
+            <Section title={t('Tasks')} action={<Progress done={c.done} all={c.tasks} />}>
+              <Markdown
+                small
+                onTick={
+                  edit && !done
+                    ? (line) =>
+                        void put({
+                          tasks: c.taskList.replace(
+                            line,
+                            line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
+                          ),
+                        })
+                    : undefined
+                }
+              >
+                {c.taskList}
+              </Markdown>
+            </Section>
+          </div>
+          <aside className="order-first lg:order-none">
+            <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-body lg:sticky lg:top-0">
+              <Fact name={t('Stage')}>
+                <StageMark stage={c.stage} />
+              </Fact>
+              <Fact name={t('Priority')}>
+                {edit && !done ? (
+                  <Menu
+                    label={t('Priority')}
+                    className="ui-btn ui-btn--ghost ui-btn--sm -ms-2 justify-start"
+                    items={PRIORITIES.map((p: Priority) => ({
+                      name: t(PRIORITY[p].name),
+                      on: p === c.priority,
+                      do: () => void put({ priority: p }),
+                    }))}
+                  >
+                    <PriorityMark value={c.priority} />
+                    {t(PRIORITY[c.priority].name)}
+                  </Menu>
+                ) : (
+                  <PriorityMark value={c.priority} />
+                )}
+              </Fact>
+              <Fact name={t('Features')}>
+                <span className="grid grid-cols-1 gap-1">
+                  {c.features.map((f) => (
+                    <Link
+                      key={f}
+                      href={`/${project.slug}/features/${f}`}
+                      className="truncate text-accent hover:underline"
+                    >
+                      {f}
+                    </Link>
+                  ))}
+                </span>
+              </Fact>
+              {c.waits.length > 0 && (
+                <Fact name={t('Waits for')}>
+                  <span className="flex flex-wrap gap-2">
+                    {c.waits.map((r) => (
+                      <Link key={r} href={`/${project.slug}/changes/${r}`} className="hover:underline">
+                        <Ref>{r}</Ref>
+                      </Link>
+                    ))}
+                  </span>
+                </Fact>
+              )}
+              {c.quality.scenarios > 0 && (
+                <Fact name={t('Tests')}>
+                  <QualityBar q={c.quality} />
+                </Fact>
+              )}
+              {c.links.length > 0 && (
+                <Fact name={t('Work')}>
+                  <span className="flex flex-wrap gap-1.5">
+                    {c.links.map((l) => (
+                      <LinkMark key={l.url} link={l} />
+                    ))}
+                  </span>
+                </Fact>
+              )}
+              <Fact name={t('Written by')}>
+                <Who name={c.by} kind={c.byKind} />
+              </Fact>
+              <Fact name={c.shipped ? t('Shipped') : t('Updated')}>
+                <Ago at={c.shipped || c.updated} />
+              </Fact>
+            </dl>
+          </aside>
+        </div>
+      )}
+      {open === 'edit' && <ChangeEditor change={c} onClose={() => setOpen(undefined)} />}
+      {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}
+      {open === 'feedback' && <AddInput feature={c.features[0]} change={c.ref} onClose={() => setOpen(undefined)} />}
+      {open === 'delete' && (
+        <Confirm
+          title={t('Delete {ref}?', { ref: c.ref })}
+          yes={t('Delete')}
+          onClose={() => setOpen(undefined)}
+          onYes={async () => {
+            await run(() => ask('DELETE', `${base}/changes/${c.ref}`))
+            go(`/${project.slug}/pipeline`)
+          }}
+        >
+          {t('It goes with its requirements, tasks and links. To keep it on record, move it to Dropped.')}
+        </Confirm>
+      )}
+    </Page>
+  )
+}
+
+function Fact({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <>
+      <dt className="self-start pt-0.5 text-meta text-muted">{name}</dt>
+      <dd className="min-w-0">{children}</dd>
+    </>
+  )
+}
+
+function DeltaCard({ d }: { d: FeatureDelta }) {
+  const { project } = useHere()
+  const [whole, setWhole] = useState(false)
+  const lines = d.op === 'modify' && d.before && d.text ? diff(d.before, d.text) : undefined
+  return (
+    <article className="rounded-card border border-default bg-surface">
+      <header className="flex flex-wrap items-center gap-2 border-b border-soft px-3 py-2">
+        <Chip hue={OP[d.op].hue}>{t(OP[d.op].name)}</Chip>
+        <h3 className="min-w-0 flex-1 text-body font-semibold text-strong wrap-anywhere">
+          {d.name}
+          {d.newName && ` → ${d.newName}`}
+        </h3>
+        {lines && (
+          <button type="button" className="ui-btn ui-btn--link text-meta" onClick={() => setWhole(!whole)}>
+            {whole ? t('Show the difference') : t('Show the whole text')}
+          </button>
+        )}
+        <Link href={`/${project.slug}/features/${d.feature}`} className="text-meta text-muted hover:underline">
+          {d.feature}
+        </Link>
+      </header>
+      {(d.text || lines) && (
+        <div className="px-3 py-3">
+          {lines && !whole ? (
+            <div className="text-body">
+              {lines.map((l, n) => (
+                <p
+                  key={n}
+                  className={`min-h-3 rounded-chip px-2 py-0.5 wrap-anywhere whitespace-pre-wrap ${l.op === '+' ? 'bg-success-soft text-on-success-soft' : l.op === '-' ? 'bg-danger-soft text-on-danger-soft line-through' : 'text-muted'}`}
+                >
+                  {l.text.replace(/^#{2,4}\s+/, '').replaceAll('**', '')}
+                </p>
+              ))}
+            </div>
+          ) : (
+            <Markdown small>{d.text ?? ''}</Markdown>
+          )}
+          {d.scenarios.length > 0 && (
+            <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-soft pt-2.5">
+              {d.scenarios.map((s) => (
+                <li key={s.name} className="flex min-w-0 items-center gap-1.5 text-meta text-muted">
+                  <TestDot state={s.state} />
+                  <span className="truncate">{s.name}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}

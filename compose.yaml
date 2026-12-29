@@ -1,0 +1,19 @@
+# OpenTodo Factory on your own server: `docker compose up -d --build`, then open http://<this computer>:8084
+# The first account needs the code in the log: `docker compose logs factory`
+services:
+  factory:
+    build: .
+    restart: unless-stopped
+    ports: ['${FACTORY_PORT:-8084}:8080']
+    environment:
+      # The address people and agents open, once it has a domain: https://factory.example.com
+      OTFACTORY_PUBLIC_URL: ${OTFACTORY_PUBLIC_URL:-}
+      TZ: ${TZ:-UTC}
+    volumes: ['factory:/data']
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+
+volumes:
+  factory:

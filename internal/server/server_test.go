@@ -283,3 +283,13 @@ func TestAnotherSiteCannotWrite(t *testing.T) {
 		t.Fatal(res.StatusCode)
 	}
 }
+
+func TestCommandIsServed(t *testing.T) {
+	s := started(t)
+	s.server.CLI = fstest.MapFS{"otf-linux-amd64": {Data: []byte("binary")}, "secret": {Data: []byte("x")}}
+	for path, want := range map[string]int{"/cli/otf-linux-amd64": 200, "/cli/SKILL.md": 200, "/cli/otf-plan9": 404, "/cli/secret": 404, "/cli/..%2fsecret": 404} {
+		if code, _ := s.ask("", "GET", path, nil); code != want {
+			t.Errorf("%s: %d, not %d", path, code, want)
+		}
+	}
+}
