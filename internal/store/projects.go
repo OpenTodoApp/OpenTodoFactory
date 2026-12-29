@@ -33,7 +33,7 @@ type Project struct {
 	// many changes they build at the same time, 0 for no limit.
 	Starts bool `json:"starts"`
 	AtOnce int  `json:"atOnce"`
-	// AgentsMerge lets agents merge the pull request of an accepted change once its checks pass; otherwise a person does.
+	// AgentsMerge lets agents merge the pull request of an accepted change once its checks pass; otherwise a person does. New projects begin with it.
 	AgentsMerge bool  `json:"agentsMerge"`
 	Synced      int64 `json:"synced"`
 	// Role is what the person who asks may do.
@@ -127,7 +127,7 @@ func (s *Store) AddProject(ctx context.Context, who Actor, p Project) (*Project,
 	if p.Hue == "" {
 		p.Hue = "teal"
 	}
-	r, err := s.db.ExecContext(ctx, "INSERT INTO projects (slug, key, name, purpose, guide, hue, repo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+	r, err := s.db.ExecContext(ctx, "INSERT INTO projects (slug, key, name, purpose, guide, hue, repo, agents_merge, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
 		p.Slug, p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, s.Now().Unix())
 	if err != nil {
 		return nil, taken(err)

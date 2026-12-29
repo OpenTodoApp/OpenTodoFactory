@@ -8,9 +8,11 @@ import { HomeLine } from '../Line'
 import { Box, InputRow, Row } from '../List'
 import { Empty, Page, run, useHere, Waiting } from '../parts'
 import { inline } from '../md'
+import { need } from '../need'
 import { useQueue } from '../queue'
 import { Link } from '../router'
 import { Icon } from '../ui/Icon'
+import { LetMerge } from '../Yours'
 
 const FEW = 6
 
@@ -170,6 +172,11 @@ export default function HomePage() {
               <Icon name="chevron-right" className="mt-[3px] text-faint" />
             </li>
           ))}
+          {!project.agentsMerge && open.data.some((c) => c.stage === 'review' && need(c, project) === 'look') && (
+            <li className="border-t border-soft empty:hidden">
+              <LetMerge plain />
+            </li>
+          )}
           {turns.length > FEW && !all && (
             <li className="border-t border-soft">
               <button

@@ -225,6 +225,8 @@ ALTER TABLE inputs ADD COLUMN refs TEXT NOT NULL DEFAULT '[]'; -- other entries 
 ALTER TABLE inputs ADD COLUMN links TEXT NOT NULL DEFAULT '[]'; -- addresses of pages elsewhere
 `, `
 ALTER TABLE changes ADD COLUMN repo_tasks TEXT NOT NULL DEFAULT ''; -- the checklist as the repository had it when it was last read
+`, `
+ALTER TABLE changes ADD COLUMN check_code INTEGER NOT NULL DEFAULT 0; -- a person wants to look at the code before it is merged
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

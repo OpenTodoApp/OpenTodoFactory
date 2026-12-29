@@ -73,7 +73,7 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 	}
 	if p.AgentsMerge {
 		for i := range all {
-			if c := &all[i]; c.Stage == Review && (c.Work == nil || c.Work.Quiet) && c.Done == c.Tasks && c.openPull() {
+			if c := &all[i]; c.Stage == Review && (c.Work == nil || c.Work.Quiet) && c.Done == c.Tasks && c.openPull() && !c.CheckCode {
 				add(c, "merge", []string{})
 			}
 		}
