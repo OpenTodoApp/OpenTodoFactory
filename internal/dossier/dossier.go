@@ -730,8 +730,39 @@ func Talk(notes []store.Note) string {
 			continue
 		}
 		b.line("\nMessage %d, %s (%s), %s%s:\n\n> %s", n.ID, n.By, n.ByKind, day(n.At), waits, strings.ReplaceAll(strings.TrimSpace(n.Text), "\n", "\n> "))
+		if n.Marks != nil {
+			b.line("\n%s", places(n))
+		}
 	}
 	return b.String()
+}
+
+// places says in words where on a picture a message points, and how to answer; of an answer, what it answers.
+func places(n store.Note) string {
+	m := n.Marks
+	if m.To != 0 {
+		out := fmt.Sprintf("It answers the points of message %d", m.To)
+		if m.Image != 0 {
+			out += fmt.Sprintf(" with a new picture, image %d", m.Image)
+		}
+		return out + "."
+	}
+	part := func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
+	out := fmt.Sprintf("It points at image %d (see_image with “marks” %d shows it with all this drawn in):", m.Image, n.ID)
+	for i, p := range m.Points {
+		out += fmt.Sprintf("\n- Point %d: %s from the left, %s from the top.", i+1, part(p.X), part(p.Y))
+	}
+	for _, s := range m.Strokes {
+		left, top, right, bottom := s[0], s[1], s[0], s[1]
+		for i := 0; i+1 < len(s); i += 2 {
+			left, right, top, bottom = min(left, s[i]), max(right, s[i]), min(top, s[i+1]), max(bottom, s[i+1])
+		}
+		out += fmt.Sprintf("\n- A line drawn by hand, from %s to %s from the left and from %s to %s from the top.", part(left), part(right), part(top), part(bottom))
+	}
+	if n.Waits {
+		out += fmt.Sprintf("\n\nAnswer with discuss, “to” %d and one of “answers” for each point. When something looks different now, send the new picture with add_image first and give its number as “image”: the person sees it in place of the old one.", n.ID)
+	}
+	return out
 }
 
 // Input is something someone said.

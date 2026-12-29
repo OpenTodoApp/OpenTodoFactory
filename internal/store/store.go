@@ -245,6 +245,8 @@ ALTER TABLE decisions ADD COLUMN kind TEXT NOT NULL DEFAULT ''; -- of question, 
 ALTER TABLE decisions ADD COLUMN chosen TEXT NOT NULL DEFAULT ''; -- which answer of that kind was given
 ALTER TABLE decisions ADD COLUMN ruled INTEGER NOT NULL DEFAULT 0; -- a rule answered it
 ALTER TABLE decisions ADD COLUMN undone_at INTEGER NOT NULL DEFAULT 0; -- when a person took back what the rule decided
+`, `
+ALTER TABLE messages ADD COLUMN marks TEXT NOT NULL DEFAULT 'null'; -- places on a picture it is about, or the answers to them, as JSON
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

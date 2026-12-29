@@ -7,6 +7,7 @@ import { DropPictures } from '../Drop'
 import { HandOff } from '../HandOff'
 import { t, when } from '../i18n'
 import { Enlarge } from '../Large'
+import { Markable } from '../Marks'
 import { ChangeLine } from '../Line'
 import { Doing, Label, Sheet, Title, useAreas } from '../List'
 import { inline, Markdown } from '../md'
@@ -137,152 +138,156 @@ function One({ c }: { c: FullChange }) {
   return (
     <Page title={c.title} head={<></>}>
       <DropPictures of={c.ref} />
-      <Peeking here={c.ref}>
-        <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
-          <Title name={c.title} number={c.ref}>
-            {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
-          </Title>
-          <div className="grid gap-3">
-            <ChangeLine c={c} />
-            <Amiss c={c} tasks={here + '?tab=tasks'} />
+      <Markable value={chat.write}>
+        <Peeking here={c.ref}>
+          <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+            <Title name={c.title} number={c.ref}>
+              {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
+            </Title>
+            <div className="grid gap-3">
+              <ChangeLine c={c} />
+              <Amiss c={c} tasks={here + '?tab=tasks'} />
+            </div>
+            <Todo c={c} at={at} choose={setPicked} />
+            {c.wordsOnly && <Words c={c} />}
+            <Doing change={c} />
+            <Shots c={c} />
+            {!c.wordsOnly && <Noticed c={c} open={tab === 'effects'} toggle={() => toggle('effects')} />}
+            {rest}
           </div>
-          <Todo c={c} at={at} choose={setPicked} />
-          {c.wordsOnly && <Words c={c} />}
-          <Doing change={c} />
-          <Shots c={c} />
-          {!c.wordsOnly && <Noticed c={c} open={tab === 'effects'} toggle={() => toggle('effects')} />}
-          {rest}
-        </div>
-        <Chat chat={chat} />
-        <ChangeBar
-          c={c}
-          at={at}
-          chat={chat}
-          hand={() => setOpen('hand')}
-          release={() => setOpen('release')}
-          menu={[
-            edit && !done && { name: t('Edit'), icon: 'pencil', do: () => go(`/${project.slug}/edit/${c.ref}`) },
-            edit && !done && { name: t('Move'), icon: 'arrow-right', do: () => setOpen('move') },
-            edit &&
-              !done &&
-              !c.wordsOnly &&
-              project.agentsMerge && {
-                name: t('I want to check the code'),
-                hint: c.checkCode ? t('On: you are asked before it is merged') : t('You are asked before it is merged'),
-                icon: 'eye',
-                on: c.checkCode,
-                do: () => void put({ checkCode: !c.checkCode }),
+          <Chat chat={chat} />
+          <ChangeBar
+            c={c}
+            at={at}
+            chat={chat}
+            hand={() => setOpen('hand')}
+            release={() => setOpen('release')}
+            menu={[
+              edit && !done && { name: t('Edit'), icon: 'pencil', do: () => go(`/${project.slug}/edit/${c.ref}`) },
+              edit && !done && { name: t('Move'), icon: 'arrow-right', do: () => setOpen('move') },
+              edit &&
+                !done &&
+                !c.wordsOnly &&
+                project.agentsMerge && {
+                  name: t('I want to check the code'),
+                  hint: c.checkCode
+                    ? t('On: you are asked before it is merged')
+                    : t('You are asked before it is merged'),
+                  icon: 'eye',
+                  on: c.checkCode,
+                  do: () => void put({ checkCode: !c.checkCode }),
+                },
+              edit && !done && { name: t('Priority'), icon: 'flag', do: () => setOpen('priority') },
+              {
+                name: t('Copy the brief'),
+                hint: t('All of it as one Markdown text'),
+                icon: 'copy',
+                do: () =>
+                  void run(async () =>
+                    copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`), t('The brief is copied.')),
+                  ),
               },
-            edit && !done && { name: t('Priority'), icon: 'flag', do: () => setOpen('priority') },
-            {
-              name: t('Copy the brief'),
-              hint: t('All of it as one Markdown text'),
-              icon: 'copy',
-              do: () =>
-                void run(async () =>
-                  copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`), t('The brief is copied.')),
-                ),
-            },
-            edit && {
-              name: t('Have it tried'),
-              hint: t('Somebody is asked on Home once it is out'),
-              icon: 'bell',
-              do: () => setTrying(c.trial),
-            },
-            edit &&
-              c.stage !== 'shipped' && {
-                name: t('Delete'),
-                hint: t('It leaves no record'),
-                icon: 'trash-2',
-                danger: true,
-                do: () => setOpen('delete'),
+              edit && {
+                name: t('Have it tried'),
+                hint: t('Somebody is asked on Home once it is out'),
+                icon: 'bell',
+                do: () => setTrying(c.trial),
               },
-          ]}
-        />
-        {open === 'move' && (
-          <Choose
-            title={t('Move')}
-            onClose={() => setOpen(undefined)}
-            all={(
-              (c.wordsOnly
-                ? ['dropped']
-                : ['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped']) as Stage[]
-            ).map((s) => ({
-              name: t(STAGE[s].name),
-              icon: STAGE[s].icon,
-              hue: STAGE[s].hue,
-              hint: t(STAGE_SAYS[s]).replace(/^[^:]*: /, ''),
-              on: s === c.stage,
-              do: () => (s === c.stage ? undefined : s === 'shipped' ? setOpen('release') : void move(s)),
-            }))}
+              edit &&
+                c.stage !== 'shipped' && {
+                  name: t('Delete'),
+                  hint: t('It leaves no record'),
+                  icon: 'trash-2',
+                  danger: true,
+                  do: () => setOpen('delete'),
+                },
+            ]}
           />
-        )}
-        {open === 'priority' && (
-          <Choose
-            title={t('Priority')}
-            onClose={() => setOpen(undefined)}
-            all={PRIORITIES.map((x: Priority) => ({
-              name: t(PRIORITY[x].name),
-              icon: 'flag' as const,
-              hue: PRIORITY[x].hue,
-              on: x === c.priority,
-              do: () => void put({ priority: x }),
-            }))}
-          />
-        )}
-        {trying !== undefined && (
-          <Dialog
-            title={t('Have it tried')}
-            onClose={() => setTrying(undefined)}
-            footer={
-              <Button
-                variant="primary"
-                onClick={async () => {
-                  await run(() => ask('PUT', `${base}/changes/${c.ref}/trial`, { try: trying }))
-                  setTrying(undefined)
-                }}
-              >
-                {t('Save')}
-              </Button>
-            }
-          >
-            <TextArea
-              label={t('What a person has to try')}
-              data-focus
-              rows={2}
-              value={trying}
-              onChange={(e) => setTrying(e.target.value)}
-              hint={t('Such as: reminders on an iPhone. It comes up on Home once the change is out.')}
+          {open === 'move' && (
+            <Choose
+              title={t('Move')}
+              onClose={() => setOpen(undefined)}
+              all={(
+                (c.wordsOnly
+                  ? ['dropped']
+                  : ['backlog', 'next', 'building', 'review', 'release', 'shipped', 'dropped']) as Stage[]
+              ).map((s) => ({
+                name: t(STAGE[s].name),
+                icon: STAGE[s].icon,
+                hue: STAGE[s].hue,
+                hint: t(STAGE_SAYS[s]).replace(/^[^:]*: /, ''),
+                on: s === c.stage,
+                do: () => (s === c.stage ? undefined : s === 'shipped' ? setOpen('release') : void move(s)),
+              }))}
             />
-          </Dialog>
-        )}
-        {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}
-        {open === 'release' && (
-          <Confirm
-            title={t('Mark {refs} as released?', { refs: c.ref })}
-            yes={t('Mark as released')}
-            onClose={() => setOpen(undefined)}
-            onYes={() => move('shipped', t('Released. What it does is part of the features.'))}
-          >
-            {t(
-              'This publishes nothing. It records that people already have it, and what it does becomes part of the features. It cannot be taken back.',
-            )}
-          </Confirm>
-        )}
-        {open === 'delete' && (
-          <Confirm
-            title={t('Delete {ref}?', { ref: c.ref })}
-            yes={t('Delete')}
-            onClose={() => setOpen(undefined)}
-            onYes={async () => {
-              await run(() => ask('DELETE', `${base}/changes/${c.ref}`))
-              go(`/${project.slug}/pipeline`)
-            }}
-          >
-            {t('It goes with its requirements, tasks and links. To keep it on record, move it to Dropped.')}
-          </Confirm>
-        )}
-      </Peeking>
+          )}
+          {open === 'priority' && (
+            <Choose
+              title={t('Priority')}
+              onClose={() => setOpen(undefined)}
+              all={PRIORITIES.map((x: Priority) => ({
+                name: t(PRIORITY[x].name),
+                icon: 'flag' as const,
+                hue: PRIORITY[x].hue,
+                on: x === c.priority,
+                do: () => void put({ priority: x }),
+              }))}
+            />
+          )}
+          {trying !== undefined && (
+            <Dialog
+              title={t('Have it tried')}
+              onClose={() => setTrying(undefined)}
+              footer={
+                <Button
+                  variant="primary"
+                  onClick={async () => {
+                    await run(() => ask('PUT', `${base}/changes/${c.ref}/trial`, { try: trying }))
+                    setTrying(undefined)
+                  }}
+                >
+                  {t('Save')}
+                </Button>
+              }
+            >
+              <TextArea
+                label={t('What a person has to try')}
+                data-focus
+                rows={2}
+                value={trying}
+                onChange={(e) => setTrying(e.target.value)}
+                hint={t('Such as: reminders on an iPhone. It comes up on Home once the change is out.')}
+              />
+            </Dialog>
+          )}
+          {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}
+          {open === 'release' && (
+            <Confirm
+              title={t('Mark {refs} as released?', { refs: c.ref })}
+              yes={t('Mark as released')}
+              onClose={() => setOpen(undefined)}
+              onYes={() => move('shipped', t('Released. What it does is part of the features.'))}
+            >
+              {t(
+                'This publishes nothing. It records that people already have it, and what it does becomes part of the features. It cannot be taken back.',
+              )}
+            </Confirm>
+          )}
+          {open === 'delete' && (
+            <Confirm
+              title={t('Delete {ref}?', { ref: c.ref })}
+              yes={t('Delete')}
+              onClose={() => setOpen(undefined)}
+              onYes={async () => {
+                await run(() => ask('DELETE', `${base}/changes/${c.ref}`))
+                go(`/${project.slug}/pipeline`)
+              }}
+            >
+              {t('It goes with its requirements, tasks and links. To keep it on record, move it to Dropped.')}
+            </Confirm>
+          )}
+        </Peeking>
+      </Markable>
     </Page>
   )
 }

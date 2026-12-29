@@ -4,7 +4,9 @@ import { In } from './Bar'
 import { useData, type Decision, type Event, type Note } from './api'
 import { useTell } from './Hand'
 import { ago, t } from './i18n'
+import { Enlarge } from './Large'
 import { Label } from './List'
+import { Drawn, Points, round, unlisted } from './Marks'
 import { Markdown } from './md'
 import { Ago, Num, useHere } from './parts'
 import { place, useQueue } from './queue'
@@ -143,9 +145,10 @@ export function Side({
   foot?: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => {
+  const toEnd = () => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [n, opened])
+  }
+  useEffect(toEnd, [n, opened])
   return (
     <In place="side">
       <aside
@@ -169,6 +172,7 @@ export function Side({
         <div
           ref={box}
           id="chat"
+          onLoadCapture={toEnd} // a picture takes its room only now
           tabIndex={0}
           role="log"
           aria-label={t('Chat')}
@@ -186,6 +190,42 @@ export function Side({
   )
 }
 
+/** What was pointed at on a picture, or the new picture and the answers; large, one goes from the old to the new. */
+function Pointed({ n, talk }: { n: Note; talk: Note[] }) {
+  const { project } = useHere()
+  const r = round(n, talk)
+  const own = n.marks!
+  const text = unlisted(n)
+  const old = r?.asked.marks
+  const fresh = r?.answer?.marks
+  const all = [
+    ...(old?.image ? [{ id: old.image, name: t('With the points'), marks: old }] : []),
+    ...(fresh?.image ? [{ id: fresh.image, name: t('New version') }] : []),
+  ]
+  const at = all.findIndex((x) => x.id === own.image)
+  return (
+    <div className="grid gap-2.5">
+      {text && <Markdown small>{text}</Markdown>}
+      {at >= 0 && (
+        <Enlarge
+          all={all}
+          at={at}
+          said={{ points: old!.points!.map((p) => p.text), answers: fresh?.answers }}
+          className="relative block w-fit max-w-full overflow-hidden rounded-card border border-default"
+        >
+          <img
+            src={`/api/v1/projects/${project.slug}/images/${own.image}`}
+            alt={all[at].name}
+            className="block max-h-64 max-w-full"
+          />
+          {own.points && <Drawn points={own.points} strokes={own.strokes} />}
+        </Enlarge>
+      )}
+      <Points said={own.points?.map((p) => p.text)} answers={own.points ? undefined : own.answers} />
+    </div>
+  )
+}
+
 /** The chat of an entry, beside its page. */
 export function Chat({
   chat: { of, all, count, write, closed, can, opened, close },
@@ -193,6 +233,7 @@ export function Chat({
   chat: ReturnType<typeof useChat>
 }) {
   const last = all.findLast((s) => s.kind !== 'line')
+  const talk = all.flatMap((s) => s.note ?? [])
   if (!can) return null
   return (
     <Side
@@ -203,7 +244,7 @@ export function Chat({
       foot={write && <Write of={of} />}
     >
       {all.map((s) => (
-        <One key={s.id} s={s} of={of} now={!closed && s === last} />
+        <One key={s.id} s={s} of={of} now={!closed && s === last} talk={talk} />
       ))}
     </Side>
   )
@@ -228,7 +269,7 @@ export const Bubble = ({ mine, children }: { mine: boolean; children: ReactNode 
   </div>
 )
 
-function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
+function One({ s, of, now, talk }: { s: Said; of: string; now: boolean; talk: Note[] }) {
   const { status, project, edit } = useHere()
   const { unsay } = useTell()
   const line = useQueue().find(of)
@@ -286,6 +327,8 @@ function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
             >
               {s.text}
             </Link>
+          ) : n?.marks ? (
+            <Pointed n={n} talk={talk} />
           ) : (
             s.text && <Markdown small>{s.text}</Markdown>
           )}

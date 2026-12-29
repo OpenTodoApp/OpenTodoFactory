@@ -9,6 +9,7 @@ ignore ./web/node_modules
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.25.0
 	golang.org/x/crypto v0.62.0
+	golang.org/x/image v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

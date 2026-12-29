@@ -149,6 +149,17 @@ export interface Note {
   waits: boolean
   read: number
   readBy: string
+  /** The places on a picture it is about, or the answers to them. */
+  marks: Marks | null
+}
+/** Points with words and lines on a picture, in parts of its size; or the answers to those of a message. */
+export interface Marks {
+  /** The picture that was marked; of an answer the new one. */
+  image?: number
+  points?: { x: number; y: number; text: string }[]
+  strokes?: number[][]
+  to?: number
+  answers?: string[]
 }
 /** Something that waits for an agent. */
 export interface Queued {

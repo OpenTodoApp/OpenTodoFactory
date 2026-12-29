@@ -209,6 +209,21 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.letAnswer(v, p, in.Refs))
 	})
+	s.byHand("POST /images/{id}/marks", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Points  []store.Point `json:"points"`
+			Strokes [][]float64   `json:"strokes"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		ref, err := s.Store.Mark(r.Context(), v.actor(), p, store.Marks{Image: id, Points: in.Points, Strokes: in.Strokes})
+		if err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.letAnswer(v, p, []string{ref}))
+	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
 	})

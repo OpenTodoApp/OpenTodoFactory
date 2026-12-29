@@ -42,6 +42,7 @@ const said = (more: Partial<Note>): Note => ({
   waits: false,
   read: 0,
   readBy: '',
+  marks: null,
   ...more,
 })
 beforeEach(() => {
