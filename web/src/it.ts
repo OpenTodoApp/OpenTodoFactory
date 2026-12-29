@@ -811,6 +811,7 @@ export const it: Record<string, string> = {
   '{name} began to build it': '{name} ha iniziato a costruirla',
   'Check OpenTodo Factory (project “{project}”) and do what is waiting.':
     'Guarda OpenTodo Factory (progetto “{project}”) e fai ciò che aspetta.',
+  'Open on {site}': 'Apri su {site}',
   'No agent looked at {time}.': 'Nessun agente ha guardato alle {time}.',
   'No agent has looked for a while.': 'Da un po’ nessun agente guarda.',
   'What waits is safe, in line. To start one, paste this to Claude:':
