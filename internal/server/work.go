@@ -151,10 +151,18 @@ func (s *Server) workRoutes() {
 		var in struct {
 			Kind string `json:"kind"`
 			Text string `json:"text"`
+			Look bool   `json:"look"` // in line for an agent at once
 			store.About
 		}
 		if err := read(r, &in); err != nil {
 			return err
+		}
+		if in.Look {
+			ref, err := s.Store.HandInput(r.Context(), v.actor(), p, in.Kind, in.Text, in.About)
+			if err != nil {
+				return err
+			}
+			return s.ok(w, map[string]string{"ref": ref}, s.letAnswer(v, p, []string{ref}))
 		}
 		ref, err := s.Store.AddInput(r.Context(), v.actor(), p, in.Kind, in.Text, in.About)
 		return s.ok(w, map[string]string{"ref": ref}, err)
@@ -201,7 +209,7 @@ func (s *Server) workRoutes() {
 		if err != nil || in.Text == "" {
 			return s.ok(w, nil, err)
 		}
-		return s.replies(w, v, p, []string{ref})
+		return s.ok(w, nil, s.letAnswer(v, p, []string{ref}))
 	})
 	s.byHand("POST /talk", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
@@ -218,7 +226,7 @@ func (s *Server) workRoutes() {
 		if in.Wish == "note" {
 			return s.ok(w, nil, nil)
 		}
-		return s.replies(w, v, p, in.Refs)
+		return s.ok(w, nil, s.letAnswer(v, p, in.Refs))
 	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
@@ -378,18 +386,17 @@ func (s *Server) byHand(pattern string, h inProject) {
 	})
 }
 
-// replies has the server's own model answer what a person wrote, where it has a key; without one, or while it is busy, the
-// message waits.
-func (s *Server) replies(w http.ResponseWriter, v *visitor, p *store.Project, refs []string) error {
-	if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
-		return err
-	}
-	return s.ok(w, nil, nil)
-}
-
 func markdown(w http.ResponseWriter, name, text string) error {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="`+name+`.md"`)
 	_, err := w.Write([]byte(text))
 	return err
+}
+
+// letAnswer lets the server's own model answer at once, if there is a key; without one, or while it is busy, the message waits.
+func (s *Server) letAnswer(v *visitor, p *store.Project, refs []string) error {
+	if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
+		return err
+	}
+	return nil
 }

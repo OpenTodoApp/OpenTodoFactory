@@ -12,6 +12,9 @@ project can turn on.
 - Home is short lists without boxes: what waits for you, who is at work with the time running, and what is in line. Between
   them is the line: five places from what came in today to what was released today, with how much stands at each and the
   newest of it. The bar at the bottom says how much waits for you and opens the first.
+- Home has a chat beside its list. Write a thought there, with pictures if you like: it becomes an idea in line for the agents,
+  and the chat shows its number, its place in line and what an agent answered. When nothing waits and nobody works, the
+  field stands in the middle of the page. The + beside the search still opens the whole page for a new idea.
 - Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
   N. It never opens by itself, so you can still see your answer or take it back.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,

@@ -6,6 +6,7 @@ import { useTurns } from '../Decide'
 import { LastCheck } from '../Hand'
 import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
+import { Beside, Thoughts, useThoughts, Write } from '../Thoughts'
 import { StageIcon, Standing } from '../List'
 import { BranchClosed } from '../MainBranch'
 import { inline } from '../md'
@@ -145,6 +146,7 @@ export default function HomePage() {
   const turns = useTurns()
   const open = useData<Change[]>(base + '/changes')
   const { data: inputs } = useData<Input[]>(base + '/inputs?state=new')
+  const thoughts = useThoughts()
   const { data: whole } = useData<{ counts: Counts }>(base)
   if (!turns || !open.data || !inputs || !whole)
     return (
@@ -156,9 +158,26 @@ export default function HomePage() {
   const waiting = open.data.filter(held)
   const left = open.data.filter((c) => c.left).toSorted((a, b) => b.updated - a.updated)
   const empty = !open.data.length && !turns.length && !whole.counts.features && !inputs.length
+  const working = live.filter((c) => !isQuiet(c.work!)).length
+  // Nothing to look at: the page asks what comes next, in the middle.
+  const calm = edit && !turns.length && !live.length
   return (
     <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
-      {empty ? (
+      {calm && (
+        <section className={`mx-auto grid max-w-xl grid-cols-1 gap-4 ${empty ? 'pt-[12vh]' : 'pt-6 pb-12'}`}>
+          <h2 className="text-center text-title text-strong">{t('What would you like to change?')}</h2>
+          <Write of={thoughts} />
+          <Thoughts of={thoughts} />
+        </section>
+      )}
+      {empty && calm ? (
+        <p className="mt-8 flex flex-wrap items-center justify-center gap-x-4 gap-y-3 text-body text-muted">
+          {t('Or read in what a repository already has.')}
+          <Link href={at('/settings/project')} className="ui-btn ui-btn--secondary ui-btn--md">
+            {t('Connect a repository')}
+          </Link>
+        </p>
+      ) : empty ? (
         <Empty icon="lightbulb" title={t('Nothing here yet')}>
           <p>{t('Write an idea, or read in what a repository already has.')}</p>
           <Link href={at('/settings/project')} className="ui-btn ui-btn--secondary ui-btn--md">
@@ -226,7 +245,9 @@ export default function HomePage() {
           <InLine changes={open.data} inputs={inputs} />
         </div>
       )}
+      {edit && !calm && <Beside of={thoughts} working={working} />}
       <Bar
+        chat={{ count: thoughts.all.length, pen: true, can: edit && !calm, open: thoughts.open }}
         state={
           turns.length ? (
             <Stands icon="bell" hue="orange">
@@ -239,20 +260,10 @@ export default function HomePage() {
           )
         }
       >
-        {(edit || turns.length > 0) && (
-          <>
-            {edit && (
-              <Link href={at('/new')} className="ui-btn ui-btn--secondary ui-btn--lg">
-                <Icon name="plus" />
-                {t('New idea')}
-              </Link>
-            )}
-            {turns.length > 0 && (
-              <Link href={turns[0].href} className="ui-btn ui-btn--primary ui-btn--lg">
-                {turns.length > 1 ? t('Open the first') : t('Look at it')}
-              </Link>
-            )}
-          </>
+        {turns.length > 0 && (
+          <Link href={turns[0].href} className="ui-btn ui-btn--primary ui-btn--lg">
+            {turns.length > 1 ? t('Open the first') : t('Look at it')}
+          </Link>
         )}
       </Bar>
     </Page>
