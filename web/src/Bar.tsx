@@ -82,6 +82,12 @@ function useNext(here?: string, turns?: Turn[]) {
   return turns && here && waited === here && !waits ? { turn: turns[0], left: turns.length } : undefined
 }
 
+/** While it waits and others do too: the one after it, in the order they wait in, the first again after the last. */
+function after(here?: string, turns: Turn[] = []) {
+  const at = turns.findIndex((d) => d.key.replace(/\?$/, '') === here)
+  return at >= 0 && turns.length > 1 ? turns[(at + 1) % turns.length] : undefined
+}
+
 /** The way on, also with the key N. */
 function Next({ name, href }: { name?: string; href: string }) {
   useEffect(() => {
@@ -139,6 +145,11 @@ export function Bar({
   useEffect(() => {
     if (goesOn) round.on()
   })
+  const later = round ? undefined : after(here, turns)
+  const more: (MenuItem | null | false)[] = [
+    !!later && { name: t('Later, show me the next'), icon: 'arrow-right', do: () => go(later.href) },
+    ...menu,
+  ]
   const acts = next ? (
     <>
       {round ? null : undo}
@@ -150,6 +161,7 @@ export function Bar({
   return (
     <In place="bar">
       <section
+        data-bar
         aria-label={t('What to do now')}
         className="border-t border-default bg-raised px-6 pb-[env(safe-area-inset-bottom)] max-sm:px-4"
       >
@@ -203,8 +215,8 @@ export function Bar({
               )}
             </div>
             <div className="flex items-center">
-              {menu.some(Boolean) && (
-                <Menu label={t('More')} items={menu} className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--lg">
+              {more.some(Boolean) && (
+                <Menu label={t('More')} items={more} className="ui-btn ui-btn--ghost ui-btn--icon ui-btn--lg">
                   <Icon name="ellipsis" />
                 </Menu>
               )}

@@ -341,6 +341,11 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                     {i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}
                   </Stands>
                 ),
+                undo: edit && (
+                  <Button size="lg" disabled={busy} onClick={() => press(() => settle('new'))}>
+                    {t('Open it again')}
+                  </Button>
+                ),
               }
             : i.state === 'done'
               ? {
@@ -390,6 +395,11 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                     </Button>
                   ) : (
                     <>
+                      {answer && (
+                        <Button size="lg" variant="ghost" onClick={() => setDismissing(true)}>
+                          {t('Dismiss')}
+                        </Button>
+                      )}
                       <Button
                         size="lg"
                         disabled={busy}
@@ -488,8 +498,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
             <Button
               variant="primary"
               onClick={async () => {
-                await settle('dismissed', why)
-                go(`/${project.slug}/${i.kind === 'feedback' ? 'feedback' : 'inbox'}`)
+                if ((await settle('dismissed', why)) !== undefined) setDismissing(false)
               }}
             >
               {t('Dismiss')}

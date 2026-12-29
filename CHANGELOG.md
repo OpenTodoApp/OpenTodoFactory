@@ -28,6 +28,8 @@ project can turn on.
   it is kept.
 - Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
   N. It never opens by itself, so you can still see your answer or take it back.
+  The button opens its page, never the panel beside the page. “Later”, behind the dots, takes you on without answering, and an
+  idea you dismiss stays there and offers the next.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,
   feedback and change once, with how far it is; the record of every step is one press away.
 - Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how
