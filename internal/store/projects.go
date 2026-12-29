@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 )
 
 // Project is a product: its features, the changes to come, and what people say about it.
@@ -242,11 +244,23 @@ func (s *Store) Counts(ctx context.Context, project int64) (Counts, error) {
 	  (SELECT count(*) FROM inputs WHERE project_id = ?1 AND state = 'new'),
 	  (SELECT count(*) FROM findings WHERE project_id = ?1 AND state = 'open'),
 	  (SELECT count(*) FROM decisions WHERE project_id = ?1 AND state IN ('open','heard')),
-	  (SELECT count(*) FROM changes c WHERE project_id = ?1 AND `+toTry+`),
 	  (SELECT count(*) FROM inputs WHERE project_id = ?1 AND state = 'new' AND kind = 'feedback'),
-	  (SELECT count(DISTINCT r.change_id) FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.hold = '')`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings, &c.Decisions, &c.Trials, &c.Feedback, &c.Working)
+	  (SELECT count(DISTINCT r.change_id) FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.hold = '')`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings, &c.Decisions, &c.Feedback, &c.Working)
 	if err != nil {
 		return c, err
+	}
+	tries, err := list(ctx, s.rd, func(r scanner) (n int, err error) {
+		var trial, tasks string
+		if err = r.Scan(&trial, &tasks); err == nil && toTry(trial, spec.Asks(tasks)) {
+			n = 1
+		}
+		return n, err
+	}, "SELECT trial, tasks FROM changes c WHERE project_id = ? AND "+mayTry, project)
+	if err != nil {
+		return c, err
+	}
+	for _, n := range tries {
+		c.Trials += n
 	}
 	for q, into := range map[string]map[string]int{
 		"SELECT stage, count(*) FROM changes WHERE project_id = ? GROUP BY stage": c.Stages,

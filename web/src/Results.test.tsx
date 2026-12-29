@@ -49,6 +49,7 @@ const out = (ref: string, title: string, shipped: number, more = {}) => ({
 
 let images: Image[]
 let waits: object[]
+let trials: object[]
 let more: object
 let inputs: object[]
 const sent: string[] = []
@@ -57,6 +58,7 @@ beforeEach(() => {
   images = [shot(7, 'before'), shot(8, 'after')]
   inputs = []
   waits = []
+  trials = []
   more = {}
   Element.prototype.scrollBy = () => {} // jsdom has none
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -70,19 +72,21 @@ beforeEach(() => {
             out('FAC-3', 'Pictures open large', 30, { before: 7, after: 8 }),
             out('FAC-4', 'In words', 20, { summary: 'Nothing to see.' }),
           ]
-        : url.endsWith('/changes')
-          ? waits
-          : url.includes('/trace/')
-            ? { inputs: [], changes: [] }
-            : url.includes('/inputs')
-              ? inputs
-              : url.endsWith('/queue')
-                ? { items: [{ ref: 'FAC-9' }], checked: 0, checkedBy: '' }
-                : url.endsWith('/ready')
-                  ? { ready: [], blocked: [] }
-                  : url.endsWith('/factory')
-                    ? { counts: { stages: { shipped: 3 } } }
-                    : []
+        : url.includes('/changes?stage=trial')
+          ? trials
+          : url.endsWith('/changes')
+            ? waits
+            : url.includes('/trace/')
+              ? { inputs: [], changes: [] }
+              : url.includes('/inputs')
+                ? inputs
+                : url.endsWith('/queue')
+                  ? { items: [{ ref: 'FAC-9' }], checked: 0, checkedBy: '' }
+                  : url.endsWith('/ready')
+                    ? { ready: [], blocked: [] }
+                    : url.endsWith('/factory')
+                      ? { counts: { stages: { shipped: 3 } } }
+                      : []
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
   })
 })
@@ -212,4 +216,13 @@ test('Looking through what came out, Next leads to the one before, whatever wait
   const bar = await show()
   const next = await within(bar).findByRole('link', { name: /^Next/ })
   expect(next.getAttribute('href')).toBe('/factory/changes/FAC-2?look')
+})
+
+test('Tried, with a task of an agent still open: it waits for nobody, and the bar leads on, whatever the list says', async () => {
+  more = { tried: { by: 'Ada', works: true, at: 1 }, tasks: 9, done: 8 }
+  trials = [out('FAC-3', 'Pictures open large', 30, more)]
+  await show()
+  const home = await screen.findByRole('link', { name: /To Home/ })
+  expect(home.getAttribute('href')).toBe('/factory')
+  expect(screen.getByText('You tried it, and it works')).toBeTruthy()
 })

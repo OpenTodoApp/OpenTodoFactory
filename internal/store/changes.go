@@ -280,8 +280,13 @@ func split(s string) []string {
 	return strings.Split(s, ",")
 }
 
-// toTry is what is out and a person still has something to do for.
-const toTry = "c.stage = 'shipped' AND (c.trial <> '' OR c.tasks LIKE '%[ ] %@person%')"
+// mayTry finds quickly what is out and a person may still have something to do for. Whether they do, toTry reads from the
+// tasks as the page of the change does, so that no list holds an entry whose page asks nothing.
+const mayTry = "c.stage = 'shipped' AND (c.trial <> '' OR c.tasks LIKE '%[ ]%')"
+
+func toTry(trial string, asks []spec.Ask) bool {
+	return trial != "" || slices.ContainsFunc(asks, func(a spec.Ask) bool { return a.Lacks == "" })
+}
 
 // Changes are the open ones in the order of the pipeline or, with a stage, those in it; what is over comes last first.
 func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int) ([]Change, error) {
@@ -290,7 +295,8 @@ func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int
 	case "":
 		return s.changes(ctx, p, "AND c.stage IN "+open, byStage)
 	case "trial": // not a stage: what is out and somebody has to try
-		return s.changes(ctx, p, "AND "+toTry, "c.shipped_at DESC")
+		all, err := s.changes(ctx, p, "AND "+mayTry, "c.shipped_at DESC")
+		return slices.DeleteFunc(all, func(c Change) bool { return !toTry(c.Trial, c.Asks) }), err
 	case Shipped, Dropped:
 		return s.changes(ctx, p, "AND c.stage = ?", fmt.Sprintf("max(c.shipped_at, c.updated_at) DESC LIMIT %d", limit), stage)
 	}

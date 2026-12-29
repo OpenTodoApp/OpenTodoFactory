@@ -85,7 +85,8 @@ export function useTurns(): Turn[] | undefined {
         (c) => need(c, project) === 'try' || (c.stage === 'review' && ['look', 'release'].includes(need(c, project))),
       )
       .map(make.review),
-    ...trials.map(make.trial),
+    // Only what its page asks for too: an entry without a button could never leave the list.
+    ...trials.filter((c) => need(c, project) === 'try').map(make.trial),
     ...changes
       .filter((c) => c.stage === 'proposed' && !c.waiting && !asked.has(c.ref) && !back.has(c.ref))
       .map((c) => make.proposed(c)),
