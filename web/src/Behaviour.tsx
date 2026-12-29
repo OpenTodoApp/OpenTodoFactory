@@ -273,33 +273,43 @@ function noticed(d: FeatureDelta): Shown[] {
   ]
 }
 
-const FEW = 5
+/** How many things people will notice of a change. */
+export const effects = (c: FullChange) => c.requirements.reduce((n, d) => n + noticed(d).length, 0)
 
-/** What people will notice of a change, by name; each opens on the rest. */
+const title = (c: FullChange) => (c.stage === 'shipped' ? t('What people notice') : t('What people will notice'))
+
+/** That people will notice something, and the way to all of it. */
 export function Noticed({ c, all }: { c: FullChange; all: string }) {
-  const some = c.requirements.flatMap(noticed)
-  if (!some.length) return null
+  const n = effects(c)
+  if (!n) return null
   return (
-    <section className="panel overflow-hidden">
-      <header className="panel-head">
-        <h2 className="font-semibold text-strong">
-          {c.stage === 'shipped' ? t('What people notice') : t('What people will notice')}
-        </h2>
-        <Num n={some.length} />
-      </header>
-      <ul>
-        {some.slice(0, FEW).map((x, n) => (
-          <BehaviourRow key={n} {...x} />
-        ))}
-        {some.length > FEW && (
-          <li className="border-t border-soft px-4 py-2 text-meta">
-            <Link href={all} className="text-accent hover:underline">
-              {t('Show all {n}', { n: some.length })}
-            </Link>
-          </li>
-        )}
-      </ul>
-    </section>
+    <Link href={all} className="group panel flex min-h-12 items-center gap-x-2.5 px-4 text-body hover:bg-hover">
+      <Icon name="eye" className="text-accent" />
+      <span className="font-semibold text-strong">{title(c)}</span>
+      <Num n={n} />
+      <Icon name="chevron-right" className="ms-auto text-muted group-hover:text-accent" />
+    </Link>
+  )
+}
+
+/** All that people will notice of a change, in the open. */
+export function Effects({ c }: { c: FullChange }) {
+  const some = c.requirements.map((d) => ({ d, cases: noticed(d) })).filter((x) => x.cases.length)
+  if (!some.length) return <Empty icon="eye" title={t('Nobody will notice anything')} />
+  return (
+    <div className="grid grid-cols-1 gap-7">
+      <h2 className="sr-only">{title(c)}</h2>
+      {some.map(({ d, cases }, n) => (
+        <section key={n}>
+          <h3 className="mb-3 text-title text-strong wrap-anywhere">{d.newName || d.name}</h3>
+          <ul className="grid grid-cols-1 gap-3">
+            {cases.map((x) => (
+              <Case key={x.b.name + x.mark} {...x} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   )
 }
 

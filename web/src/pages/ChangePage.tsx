@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
-import { Noticed, Requirements } from '../Behaviour'
+import { Effects, effects, Noticed, Requirements } from '../Behaviour'
 import { Pictures, TurnCard, useMake } from '../Decide'
 import { DropPictures } from '../Drop'
 import { Beside, Chat } from '../Chat'
@@ -72,8 +72,12 @@ export default function ChangePage({ name }: { name: string }) {
     : STAGE[c.stage]
   const to = (ref: string) => `/${project.slug}/changes/${ref}`
   const none = <span className="text-muted">{t('None')}</span>
+  const notice = effects(c)
   const tabs = [
     { id: '', name: t('Overview'), href: here, icon: 'message-square' as const },
+    ...(notice
+      ? [{ id: 'effects', name: t('What changes'), href: here + '?tab=effects', count: notice, icon: 'eye' as const }]
+      : []),
     {
       id: 'requirements',
       name: t('Requirements'),
@@ -118,7 +122,9 @@ export default function ChangePage({ name }: { name: string }) {
             edit={() => go(`/${project.slug}/edit/${c.ref}`)}
           />
           <Tabs at={tab} tabs={tabs} />
-          {tab === 'requirements' ? (
+          {tab === 'effects' ? (
+            <Effects c={c} />
+          ) : tab === 'requirements' ? (
             <Requirements all={c.requirements} at={here + '?tab=requirements'} />
           ) : tab === 'tasks' ? (
             c.taskList.trim() ? (
@@ -224,7 +230,7 @@ export default function ChangePage({ name }: { name: string }) {
                   </section>
                 )}
               </Comment>
-              <Noticed c={c} all={here + '?tab=requirements'} />
+              <Noticed c={c} all={here + '?tab=effects'} />
               <Shots c={c} />
               <Known
                 c={c}

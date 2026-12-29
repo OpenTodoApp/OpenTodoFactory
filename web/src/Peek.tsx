@@ -73,7 +73,7 @@ function OneChange({ name }: { name: string }) {
         ))}
       </Head>
       {(c.summary || c.gist) && <p className="text-prose text-strong">{inline(c.summary || c.gist, true)}</p>}
-      <Noticed c={c} all={`/${project.slug}/changes/${c.ref}?tab=requirements`} />
+      <Noticed c={c} all={`/${project.slug}/changes/${c.ref}?tab=effects`} />
       {c.summary && c.why.trim() && (
         <section>
           <h3 className="mb-2 text-h3 text-strong">{t('Why it came up')}</h3>
