@@ -90,18 +90,33 @@ func Map(w Whole) string {
 	return b.String()
 }
 
-const left = "left" // not a stage: what was begun and nobody is on
+// Not stages: what was begun and nobody is on, and what is built and waits.
+const (
+	left  = "left"
+	holds = "holds"
+)
+
+func heading(c store.Change) string {
+	switch {
+	case c.Left:
+		return left
+	case c.Work != nil && c.Work.Hold.Waits():
+		return holds
+	}
+	return c.Stage
+}
 
 func pipeline(b *page, all []store.Change) {
 	if len(all) == 0 {
 		b.line("Nothing is planned.")
 	}
 	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review", store.Release: "Merged, waiting for the release",
-		left: "Left unfinished: begun, and nobody is on them. See what is missing in the code before you go on"}
-	for _, stage := range []string{store.Building, store.Review, store.Release, store.Next, store.Backlog, store.Proposed, left} {
+		holds: "Built, waiting: nobody has to build these, and they go on when what they wait for is there",
+		left:  "Left unfinished: begun, and nobody is on them. See what is missing in the code before you go on"}
+	for _, stage := range []string{store.Building, holds, store.Review, store.Release, store.Next, store.Backlog, store.Proposed, left} {
 		first := true
 		for _, c := range all {
-			if c.Left != (stage == left) || !c.Left && c.Stage != stage {
+			if heading(c) != stage {
 				continue
 			}
 			if first {
@@ -115,6 +130,8 @@ func pipeline(b *page, all []store.Change) {
 		}
 	}
 }
+
+func stamp(at int64) string { return time.Unix(at, 0).UTC().Format("2006-01-02 15:04 UTC") }
 
 // ChangeLine is a change in a line.
 func ChangeLine(c store.Change) string {
@@ -153,8 +170,12 @@ func ChangeLine(c store.Change) string {
 	}
 	if c.Work != nil {
 		by := "with " + c.Work.Who
-		if c.Work.Quiet {
-			by += " (quiet since " + time.Unix(c.Work.Beat, 0).UTC().Format("2006-01-02 15:04") + " UTC)"
+		if h := c.Work.Hold; h.Waits() {
+			by = "built and waiting since " + stamp(h.Since) + ", " + by + ": " + strings.TrimRight(h.Says(), ". ") + ". The work is at " + h.At
+		} else if h != nil {
+			by = "it was built and waited, and what it waited for is there since " + stamp(h.Over) + "; it was " + by + ", and the work is at " + h.At
+		} else if c.Work.Quiet {
+			by += " (quiet since " + stamp(c.Work.Beat) + ")"
 		}
 		more = append(more, by)
 	}
@@ -225,6 +246,9 @@ func Merge(p *store.Project) string {
 - Merged: report_work with the pull request in “links” and the state merged` + map[string]string{"stay": ". A person moves the change on.", store.Release: `, and the stage "release".`, store.Shipped: `, and the stage "shipped".`}[p.AfterMerge] + ` Merging is not a release: publish nothing.`
 }
 
+// Hold is how agents say that something is built and cannot go on.
+const Hold = `Built, but it cannot go on yet, because the branch is closed, another pull request comes first or a person has to try something: report_work with “waiting”, why, and where the work is. It is then shown as built and waiting, is never quiet, does not count among what is built at once, and is offered to nobody else. When you go on with it, start_work or report the stage.`
+
 // Next is what waits for an agent, with the rules for each kind of it.
 func Next(p *store.Project, q *store.Queue) string {
 	var b page
@@ -246,7 +270,7 @@ func Next(p *store.Project, q *store.Queue) string {
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
 		{"merge", "Built, to be merged", Merge(p)},
-		{"finish", "Begun, and nobody is on it", `start_work with it, do the open tasks that are not a person's, tick each with report_work, then move it on. When something keeps you from it, say what in the note, and take the next. Built, but the pull request cannot be opened yet, say because the branch is frozen: keep “- [ ] Open the pull request” as an open task, so that people see what is missing.` + map[bool]string{false: ` This project does not let agents begin by themselves: leave these, except those a person asked for.`}[p.Starts]},
+		{"finish", "Begun, and nobody is on it", `start_work with it, do the open tasks that are not a person's, tick each with report_work, then move it on. When something keeps you from it, say what in the note, and take the next. Where it says that what it waited for is there, it is built already: go on from the place it names. ` + Hold + map[bool]string{false: ` This project does not let agents begin by themselves: leave these, except those a person asked for.`}[p.Starts]},
 		{"write", "Requests to a person that they cannot act on", `Check it yourself where you can, or mark it @agent. Otherwise rewrite it for someone who never saw the code: “- [ ] 2.3 @person What to try, in one sentence. Expect: what they will see.”, with the steps on indented lines, no code, no file names. Send the whole checklist with report_work.`},
 		{"shape", "New, and nobody looked into it", `Find out what it is about before a person has to: read what is near it, look into the code where that helps, and see if it is a duplicate, built or planned already. ` + map[bool]string{
 			true:  "Then propose the change, or close it with propose saying why.",
@@ -431,8 +455,14 @@ func Change(c *store.FullChange) string {
 	if len(c.Waits) > 0 {
 		b.line("Waits for %s: build those first.", strings.Join(c.Waits, ", "))
 	}
-	if c.Work != nil {
-		b.line("%s is on it since %s: %s", c.Work.Who, time.Unix(c.Work.Started, 0).UTC().Format("2006-01-02 15:04 UTC"), c.Work.Note)
+	if c.Work != nil && c.Work.Hold != nil {
+		h := c.Work.Hold
+		b.line("Built by %s, and waiting since %s: %s The work is at %s.", c.Work.Who, stamp(h.Since), h.Says(), h.At)
+		if !h.Waits() {
+			b.line("What it waited for is there since %s: go on from that work, and do not build it again.", stamp(h.Over))
+		}
+	} else if c.Work != nil {
+		b.line("%s is on it since %s: %s", c.Work.Who, stamp(c.Work.Started), c.Work.Note)
 	}
 	for _, l := range c.Links {
 		b.line("- %s: %s%s", l.Kind, l.URL, suffix(" (", l.State, ")"))
@@ -526,9 +556,10 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Every scenario below is a test to write. Report it with its place in the code ("path::name") and its state.
 - Report the stage "review" when the pull request is open, "release" when it is merged and waits to go out, "shipped" when people have it: that makes these requirements part of the features. Say in "try" what a person still has to try then, such as "on an iPhone".
 - An open task that only a person can do, such as a try on a real phone, has @person after its number: “- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: the task is in the Inbox.” Put each step on an indented line under it: what to open, press or say. “Expect” is something they can see, never that a build or a test passes. They see it at the top of the change with buttons to answer, so write it in plain words for someone who never saw the code: no code, no file names. Without steps, or with code in it, nobody is asked, and report_work refuses the stage review. Every other open task is an agent's. A task a person found wrong comes back with @agent and what they saw; give it back with @person once it is fixed. One they cannot try, without the device for it, comes back too: check it another way, or leave it out and say so.
+- %s
 - Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
-`, refs[0])
+`, refs[0], Hold)
 	var checked []string
 	for _, c := range all {
 		if c.CheckCode {

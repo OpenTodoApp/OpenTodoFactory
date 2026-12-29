@@ -3,6 +3,7 @@ import { useState, type DragEvent, type ReactNode } from 'react'
 import { ask, useData, type Change, type Counts, type Input, type Priority, type Ready, type Stage } from '../api'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
+import { held as onHold } from '../need'
 import { Label, Row, StageIcon, Standing, Tally, useAreas } from '../List'
 import {
   Confirm,
@@ -35,7 +36,7 @@ export default function ChangesPage() {
   const { project, edit } = useHere()
   const { query } = usePlace()
   const at = query.get('stage') ?? ''
-  const set = at === 'left' || at === 'shipped' || at === 'dropped' ? at : ''
+  const set = at === 'left' || at === 'waiting' || at === 'shipped' || at === 'dropped' ? at : ''
   const past = set === 'shipped' || set === 'dropped'
   const board = (query.get('view') ?? localStorage.getItem('otf.view')) === 'board' && !set
   const base = `/projects/${project.slug}`
@@ -56,18 +57,20 @@ export default function ChangesPage() {
   const [most, setMost] = useState(PAGE)
   const data = set === 'shipped' ? shipped : set === 'dropped' ? dropped : open.data
   const only = at && !set && at !== 'ready' ? (at as Stage) : stage
+  const waits = (open.data ?? []).filter(onHold).length
   const blocked = new Set(ready?.blocked.map((b) => b.ref))
   const words = filter.toLowerCase()
   const fits = (c: Change) =>
     (!words || (c.ref + ' ' + c.title + ' ' + c.features.join(' ')).toLowerCase().includes(words)) &&
     (!area || areas(c.features).includes(area)) &&
     (!priority || c.priority === priority)
-  const order = (c: Change) => OPEN.indexOf(c.stage)
+  const order = (c: Change) => OPEN.indexOf(c.stage) + (onHold(c) ? 0.5 : 0)
   const rows = (data ?? [])
     .filter(
       (c) =>
         (past || c.left === (set === 'left')) &&
-        (!only || set || c.stage === only) &&
+        (set !== 'waiting' || !!onHold(c)) &&
+        (!only || set || (c.stage === only && !onHold(c))) &&
         (at !== 'ready' || ((c.stage === 'next' || c.stage === 'backlog') && !blocked.has(c.ref))) &&
         fits(c),
     )
@@ -228,6 +231,7 @@ export default function ChangesPage() {
                   className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
                 >
                   {show('', t('Open'), open.data!.filter((c) => !c.left).length)}
+                  {(waits > 0 || set === 'waiting') && show('waiting', t('Built, waiting'), waits)}
                   {show('left', t('Unfinished'), open.data!.filter((c) => c.left).length)}
                   {show('shipped', t('Released'), counts?.counts.stages.shipped)}
                   {show('dropped', t('Dropped'), dropped?.length)}
@@ -390,11 +394,20 @@ function Board({ all, out, move }: { all: Change[]; out: Change[]; move: Move })
   const [over, setOver] = useState<string>()
   const fresh = (inputs ?? []).filter((i) => !i.held).toSorted((a, b) => b.created - a.created)
   const stages: Stage[] = ['proposed', 'backlog', 'next', 'building', 'review', 'release', 'shipped']
+  const waits = all.filter(onHold)
+  // What is built and waits has a column of its own: nobody has to do anything there, so nothing is dropped on it.
   const lists = stages
-    .map((s) => ({
-      s,
-      of: s === 'shipped' ? out.toSorted((a, b) => b.shipped - a.shipped) : all.filter((c) => c.stage === s),
-    }))
+    .flatMap((s) => [
+      {
+        s,
+        id: s as string,
+        of:
+          s === 'shipped'
+            ? out.toSorted((a, b) => b.shipped - a.shipped)
+            : all.filter((c) => c.stage === s && !onHold(c)),
+      },
+      ...(s === 'building' && waits.length ? [{ s, id: 'waiting', of: waits }] : []),
+    ])
     .filter(({ s, of }) => of.length || (s !== 'release' && s !== 'backlog'))
   const drop = (s: Stage, before?: string) => ({
     onDragOver: (e: DragEvent) => {
@@ -450,14 +463,14 @@ function Board({ all, out, move }: { all: Change[]; out: Change[]; move: Move })
             </Link>
           )),
         )}
-      {lists.map(({ s, of }) =>
+      {lists.map(({ s, id, of }) =>
         column(
-          s,
+          id,
           <>
             <span className="-mt-[3px]">
-              <StageIcon stage={s} />
+              <StageIcon of={id === 'waiting' ? of[0] : { stage: s }} />
             </span>
-            {t(STAGE[s].name)}
+            {id === 'waiting' ? t('Built, waiting') : t(STAGE[s].name)}
           </>,
           of.length,
           <>
@@ -478,14 +491,14 @@ function Board({ all, out, move }: { all: Change[]; out: Change[]; move: Move })
             ))}
             {of.length > FEW && (
               <Link
-                href={`/${project.slug}/pipeline?view=list&stage=${s}`}
+                href={`/${project.slug}/pipeline?view=list&stage=${id}`}
                 className="px-1 py-1 text-meta text-accent hover:underline"
               >
                 {t('Show all {n}', { n: of.length })}
               </Link>
             )}
           </>,
-          edit ? drop(s) : {},
+          edit && id !== 'waiting' ? drop(s) : {},
         ),
       )}
     </div>

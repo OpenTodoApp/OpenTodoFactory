@@ -5,11 +5,11 @@ import { Bar, Stands, type Field } from './Bar'
 import { useMake } from './Decide'
 import { useInLine } from './Hand'
 import { ago, many, t, when } from './i18n'
-import { TONE, type Check } from './List'
+import { TONE, whyHeld, type Check } from './List'
 import { inline } from './md'
-import { need, openPull, theirs, type Need } from './need'
+import { held, need, openPull, theirs, type Need } from './need'
 import { useQueue } from './queue'
-import { copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
+import { Ago, copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
 import { Link } from './router'
 import { clock, Pulse, QUIET, useNow } from './Timeline'
 import { Button } from './ui/Button'
@@ -77,11 +77,13 @@ export function ChangeBar({
   const over = c.stage === 'shipped'
   const asked = !over && c.stage !== 'dropped' && c.decisions.find((d) => d.state === 'open' || d.state === 'heard')
   const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
+  const on = !!c.work && !c.work.hold
   const queued =
     now !== 'try' &&
-    !c.work &&
+    !on &&
     (handed ||
       now === 'merge' ||
+      (now === 'held' && !!c.waiting) ||
       (['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) && (project.starts || c.waiting)))
   const pr = openPull(c)
   const left = theirs(c)
@@ -192,13 +194,27 @@ export function ChangeBar({
     start: () => ({
       state: (
         <Stands icon="circle-dashed" hue={c.left ? 'yellow' : 'slate'}>
-          {c.left ? t('Begun, and nobody is on it') : t('Nobody is on it')}
+          {c.work?.hold
+            ? t('What it waited for is there')
+            : c.left
+              ? t('Begun, and nobody is on it')
+              : t('Nobody is on it')}
         </Stands>
       ),
       acts: (
         <>
           {c.left && second(t('Mark as released'), release)}
           {primary(t('Hand to an agent'), hand, 'play')}
+        </>
+      ),
+    }),
+    held: () => ({
+      state: (
+        <>
+          <Stands icon="hourglass" hue="teal">
+            {t('Built and waiting')}
+          </Stands>
+          <span className="min-w-0 wrap-anywhere">{whyHeld(held(c)!)}</span>
         </>
       ),
     }),
@@ -279,7 +295,7 @@ export function ChangeBar({
           </Link>
         ),
       }
-    : c.work && !['try', 'look', 'release'].includes(now)
+    : on && !['try', 'look', 'release'].includes(now)
       ? { state: <Working c={c} /> }
       : (queued && inLine) || says[now]()
 
@@ -402,6 +418,32 @@ export function Todo({ c, at, choose }: { c: FullChange; at?: Ask; choose: (line
             </div>
           ),
         )}
+      </section>
+    )
+  const hold = c.stage === 'building' && c.work?.hold
+  if (hold)
+    return (
+      <section aria-label={t('Built and waiting')} className="panel grid gap-3 px-4 py-3.5 text-body">
+        <p className="text-strong wrap-anywhere">{inline(hold.note, true)}</p>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+          <dt className="text-muted">{t('The work is at')}</dt>
+          <dd className="wrap-anywhere">{inline(hold.at, true)}</dd>
+          {hold.pull && (
+            <>
+              <dt className="text-muted">{t('Waits for')}</dt>
+              <dd className="wrap-anywhere">{inline(hold.pull, true)}</dd>
+            </>
+          )}
+          <dt className="text-muted">{t('Built by')}</dt>
+          <dd className="wrap-anywhere">
+            {c.work!.who}, <Ago at={hold.since} />
+          </dd>
+        </dl>
+        <p className="text-muted">
+          {hold.over
+            ? t('An agent goes on from there.')
+            : t('Nobody has to do anything: no other agent begins it, and it goes on once what it waits for is there.')}
+        </p>
       </section>
     )
   if (now === 'look')

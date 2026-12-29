@@ -6,8 +6,9 @@ import { useTurns } from '../Decide'
 import { LastCheck } from '../Hand'
 import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
+import { Standing } from '../List'
 import { inline } from '../md'
-import { need } from '../need'
+import { held, need } from '../need'
 import { Empty, Num, Page, run, useHere, Waiting } from '../parts'
 import { plain } from '../plain'
 import { useQueue } from '../queue'
@@ -145,7 +146,8 @@ export default function HomePage() {
         <Waiting error={open.error} />
       </Page>
     )
-  const live = open.data.filter((c) => c.work)
+  const live = open.data.filter((c) => c.work && !c.work.hold)
+  const waiting = open.data.filter(held)
   const empty = !open.data.length && !turns.length && !whole.counts.features && !inputs.length
   return (
     <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
@@ -189,6 +191,22 @@ export default function HomePage() {
                     <Working c={c} />
                   </span>
                   <Steps done={c.done} all={c.tasks} live={!isQuiet(c.work!)} />
+                </span>
+              </One>
+            ))}
+          />
+          <List
+            name={t('Built, waiting')}
+            all={waiting.map((c) => (
+              <One key={c.ref}>
+                <span data-hue="teal" className="mt-[3px] text-hue-solid">
+                  <Icon name="hourglass" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <To href={at('/changes/' + c.ref)}>{c.title}</To>
+                  <span className="line-clamp-1 text-meta text-muted">
+                    <Standing of={c} />
+                  </span>
                 </span>
               </One>
             ))}

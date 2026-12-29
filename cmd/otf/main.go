@@ -54,6 +54,7 @@ const usage = `otf: OpenTodo Factory in a terminal
   otf brief REF...                         everything needed to build these
   otf start REF...                         say that you begin, and get the brief
   otf report REF [-note TEXT] [-tick 1.1,1.2] [-link URL] [-stage review] [-try TEXT]
+  otf report REF -waiting branch|pull|person|other -note WHY -at PLACE [-for URL]   built, and cannot go on yet
   otf ship REF -link URL                   it is merged: its requirements are built
   otf issues REF...                        make GitHub issues of changes
 
@@ -165,6 +166,9 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 	kind := f.String("kind", "", "of a picture: before, after or variant")
 	label := f.String("label", "", "what a picture shows")
 	tick := f.String("tick", "", "numbers of the tasks done, with commas")
+	waiting := f.String("waiting", "", "built, and it cannot go on because of: branch (it is closed), pull (another pull request), person or other")
+	place := f.String("at", "", "where the work is while it waits: a branch, a commit, or words")
+	awaited := f.String("for", "", "address of the pull request it waits for")
 	as := f.String("as", or(os.Getenv("OTF_AS"), "otf"), "who works, as people see it")
 	takeOver := f.Bool("take-over", false, "take work over from someone else")
 	// Flags may come after the words, as people write them.
@@ -289,6 +293,9 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		}
 		if *tick != "" {
 			a["ticked"] = strings.Split(*tick, ",")
+		}
+		if *waiting != "" {
+			a["waiting"] = args{"why": *waiting, "note": *note, "at": *place, "pull": *awaited}
 		}
 		if *try != "" {
 			a["try"] = *try
