@@ -83,7 +83,7 @@ function useNext(here?: string) {
 }
 
 /** The way on, also with the key N. */
-function Next({ name, href }: { name?: string; href: string }) {
+export function Next({ name, href }: { name?: string; href: string }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'n' || e.metaKey || e.ctrlKey || e.altKey) return
@@ -188,7 +188,7 @@ export function Bar({
               )}
             </div>
             {acts && (
-              <div className="ms-auto flex items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2.5 max-sm:*:whitespace-nowrap">
+              <div className="ms-auto flex min-w-0 max-w-full items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2.5 max-sm:*:whitespace-nowrap">
                 {acts}
               </div>
             )}
