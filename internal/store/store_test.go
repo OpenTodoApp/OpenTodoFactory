@@ -1209,3 +1209,33 @@ func TestTheRepositoryTakesNoTickAway(t *testing.T) {
 	}
 	read("a person edited an older list", 13, 0, 13)
 }
+
+func TestAThoughtIsInLineAtOnce(t *testing.T) {
+	s, p, ada, claude := opened(t)
+	ctx := t.Context()
+	pic, err := s.AddImage(ctx, ada, p, Image{}, []byte("\x89PNG\r\n\x1a\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := s.HandInput(ctx, ada, p, "idea", fmt.Sprintf("Darker at night\n\n![](image:%d)", pic), About{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := s.Queue(ctx, p)
+	if err != nil || len(q.Items) != 1 || q.Items[0].Ref != ref || q.Items[0].Why != "answer" {
+		t.Fatalf("it is not in line: %+v %v", q, err)
+	}
+	all, err := s.Inputs(ctx, p.ID, InputFilter{Ref: ref})
+	if err != nil || len(all) != 1 || len(all[0].Images) != 1 {
+		t.Fatalf("its picture is missing: %+v %v", all, err)
+	}
+	if _, err := s.HandInput(ctx, claude, p, "idea", "Mine", About{}); err == nil {
+		t.Fatal("an agent put its own idea in line")
+	}
+	if err := s.Discuss(ctx, claude, p, []string{ref}, "It can follow the sun.", ""); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := s.Queue(ctx, p); len(q.Items) != 0 {
+		t.Fatalf("answered, and still in line: %+v", q.Items)
+	}
+}

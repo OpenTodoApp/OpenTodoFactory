@@ -151,10 +151,18 @@ func (s *Server) workRoutes() {
 		var in struct {
 			Kind string `json:"kind"`
 			Text string `json:"text"`
+			Look bool   `json:"look"` // in line for an agent at once
 			store.About
 		}
 		if err := read(r, &in); err != nil {
 			return err
+		}
+		if in.Look {
+			ref, err := s.Store.HandInput(r.Context(), v.actor(), p, in.Kind, in.Text, in.About)
+			if err != nil {
+				return err
+			}
+			return s.ok(w, map[string]string{"ref": ref}, s.letAnswer(v, p, []string{ref}))
 		}
 		ref, err := s.Store.AddInput(r.Context(), v.actor(), p, in.Kind, in.Text, in.About)
 		return s.ok(w, map[string]string{"ref": ref}, err)
@@ -199,11 +207,7 @@ func (s *Server) workRoutes() {
 		if in.Wish == "note" {
 			return s.ok(w, nil, nil)
 		}
-		// With a key the server's own model answers at once; without one, or while it is busy, the message waits.
-		if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", in.Refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
-			return err
-		}
-		return s.ok(w, nil, nil)
+		return s.ok(w, nil, s.letAnswer(v, p, in.Refs))
 	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
@@ -368,4 +372,12 @@ func markdown(w http.ResponseWriter, name, text string) error {
 	w.Header().Set("Content-Disposition", `inline; filename="`+name+`.md"`)
 	_, err := w.Write([]byte(text))
 	return err
+}
+
+// letAnswer lets the server's own model answer at once, if there is a key; without one, or while it is busy, the message waits.
+func (s *Server) letAnswer(v *visitor, p *store.Project, refs []string) error {
+	if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
+		return err
+	}
+	return nil
 }
