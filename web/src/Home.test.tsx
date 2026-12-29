@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Project, type Status } from './api'
 import { Frame } from './Bar'
@@ -72,15 +72,15 @@ test('Something waits: the bar says how much, and opens what holds others up mos
   const bar = await show()
   expect(bar.textContent).toContain('2 things wait for you')
   expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-    ['New idea', '/factory/new'],
     ['Open the first', '/factory/decisions/FAC-9'],
   ])
 })
 
-test('Nothing waits: the bar says so, with only the button for a new idea', async () => {
+test('Nothing waits: the bar says so, and has no button to press', async () => {
   decisions = []
   const bar = await show()
-  expect(bar.textContent).toBe('Nothing waits for youNew idea')
+  expect(bar.textContent).toContain('Nothing waits for you')
+  expect(within(bar).queryByRole('link')).toBeNull()
 })
 
 test('What nobody is on is named after what somebody is on, and counted as being built', async () => {

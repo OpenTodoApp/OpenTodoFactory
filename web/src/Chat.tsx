@@ -84,7 +84,7 @@ export function exchange(talk: Note[], decisions: Decision[], events: Event[]): 
 }
 
 /** “Claude (Ada)” and “Claude, thread Reminders” are Claude here; the whole name shows when one points at it. */
-const short = (name: string) => name.replace(/( \(|, ).*$/, '')
+export const short = (name: string) => name.replace(/( \(|, ).*$/, '')
 
 const PRESSED: Record<string, string> = { go: 'Build it', look: 'Look into it first' }
 
@@ -117,18 +117,31 @@ export function useChat({
   return { of, all, count, write, closed, can: count > 0 || write, opened, open, close: () => setOpened(false) }
 }
 
-/** The chat beside the page, as high as the window; where there is no room for that, it opens over the page. */
-export function Chat({
-  chat: { of, all, count, write, closed, can, opened, close },
+/** The column beside the page, as high as the window; where there is no room for that, it opens over the page. */
+export function Side({
+  opened,
+  close,
+  head,
+  n,
+  none,
+  children,
+  foot,
 }: {
-  chat: ReturnType<typeof useChat>
+  opened: boolean
+  close: () => void
+  /** What stands above it; without, only where it can be closed. */
+  head?: ReactNode
+  /** How many things were said: at a new one it goes to the end. */
+  n: number
+  /** What it says as long as nothing was. */
+  none: string
+  children: ReactNode
+  foot?: ReactNode
 }) {
   const box = useRef<HTMLDivElement>(null)
-  const last = all.findLast((s) => s.kind !== 'line')
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [all.length, opened])
-  if (!can) return null
+  }, [n, opened])
   return (
     <In place="side">
       <aside
@@ -136,10 +149,16 @@ export function Chat({
         onKeyDown={(e) => e.key === 'Escape' && close()}
         className={`w-full min-w-0 flex-col border-default bg-sunken max-xl:absolute max-xl:inset-y-0 max-xl:end-0 max-xl:z-raised max-xl:shadow-3 sm:w-96 sm:border-s xl:flex ${opened ? 'flex' : 'hidden'}`}
       >
-        <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-soft ps-5 pe-2 xl:hidden">
-          <h2 className="text-body font-semibold text-strong">{t('Chat')}</h2>
-          <Num n={count || undefined} />
-          <Button variant="ghost" className="ui-btn--icon ms-auto" aria-label={t('Close')} onClick={close}>
+        <header
+          className={`flex min-h-12 shrink-0 items-center gap-2 border-b border-soft ps-5 pe-2 ${head ? '' : 'xl:hidden'}`}
+        >
+          {head ?? (
+            <>
+              <h2 className="text-body font-semibold text-strong">{t('Chat')}</h2>
+              <Num n={n || undefined} />
+            </>
+          )}
+          <Button variant="ghost" className="ui-btn--icon ms-auto xl:hidden" aria-label={t('Close')} onClick={close}>
             <Icon name="x" />
           </Button>
         </header>
@@ -151,23 +170,59 @@ export function Chat({
           aria-label={t('Chat')}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-5"
         >
-          {all.length ? (
-            <ol className="mt-auto grid grid-cols-1 gap-4">
-              {all.map((s) => (
-                <One key={s.id} s={s} of={of} now={!closed && s === last} />
-              ))}
-            </ol>
+          {n ? (
+            <ol className="mt-auto grid grid-cols-1 gap-4">{children}</ol>
           ) : (
-            <p className="mt-auto text-body text-muted">
-              {t('Nobody has said anything yet. What you write here goes to the agents.')}
-            </p>
+            <p className="mt-auto text-body text-muted">{none}</p>
           )}
         </div>
-        {write && <Write of={of} />}
+        {foot}
       </aside>
     </In>
   )
 }
+
+/** The chat of an entry, beside its page. */
+export function Chat({
+  chat: { of, all, count, write, closed, can, opened, close },
+}: {
+  chat: ReturnType<typeof useChat>
+}) {
+  const last = all.findLast((s) => s.kind !== 'line')
+  if (!can) return null
+  return (
+    <Side
+      opened={opened}
+      close={close}
+      n={count}
+      none={t('Nobody has said anything yet. What you write here goes to the agents.')}
+      foot={write && <Write of={of} />}
+    >
+      {all.map((s) => (
+        <One key={s.id} s={s} of={of} now={!closed && s === last} />
+      ))}
+    </Side>
+  )
+}
+
+/** Who said something, and when. */
+export const Teller = ({ name, at, mine }: { name: string; at: number; mine?: boolean }) => (
+  <p className="mb-1 text-meta text-muted">
+    <span className="font-medium text-default" data-tip={name}>
+      {mine ? t('You') : short(name)}
+    </span>{' '}
+    <Ago at={at} />
+  </p>
+)
+
+/** What was said, at the right in green when a person did. */
+export const Bubble = ({ mine, children }: { mine: boolean; children: ReactNode }) => (
+  <div
+    className={`max-w-full min-w-0 rounded-surface px-3.5 py-2.5 text-body wrap-anywhere ${mine ? 'rounded-se-none bg-accent-soft text-on-accent-soft' : 'rounded-ss-none border border-default bg-surface text-default'}`}
+  >
+    {children}
+  </div>
+)
 
 function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
   const { status, project, edit } = useHere()
@@ -212,15 +267,8 @@ function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
         </span>
       )}
       <div className={`flex max-w-full min-w-0 flex-col ${mine ? 'items-end' : 'items-start'}`}>
-        <p className="mb-1 text-meta text-muted">
-          <span className="font-medium text-default" data-tip={s.by}>
-            {mine && s.by === status.me?.name ? t('You') : short(s.by)}
-          </span>{' '}
-          <Ago at={s.at} />
-        </p>
-        <div
-          className={`max-w-full min-w-0 rounded-surface px-3.5 py-2.5 text-body wrap-anywhere ${mine ? 'rounded-se-none bg-accent-soft text-on-accent-soft' : 'rounded-ss-none border border-default bg-surface text-default'}`}
-        >
+        <Teller name={s.by} at={s.at} mine={mine && s.by === status.me?.name} />
+        <Bubble mine={mine}>
           {((s.needs && now) || open) && (
             <p className="mb-1.5">
               <Label hue="orange">{open ? t('Waits for your answer') : t('Needed from you')}</Label>
@@ -237,14 +285,67 @@ function One({ s, of, now }: { s: Said; of: string; now: boolean }) {
           ) : (
             s.text && <Markdown small>{s.text}</Markdown>
           )}
-        </div>
+        </Bubble>
         {foot && <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-meta text-muted">{foot}</p>}
       </div>
     </li>
   )
 }
 
-/** A field of one line, that grows with what is written and only then says what becomes of it. */
+/** A field of one line that grows with what is written, with the button that sends it. */
+export function Line({
+  label,
+  text,
+  set,
+  send,
+  can,
+  above,
+  start,
+}: {
+  label: string
+  text: string
+  set: (text: string) => void
+  send: () => Promise<void>
+  can: boolean
+  /** What goes along with the words, and what stands before them. */
+  above?: ReactNode
+  start?: ReactNode
+}) {
+  return (
+    <div className="rounded-surface border border-input bg-surface p-1 focus-within:border-(--ot-accent)">
+      {above}
+      <div className="flex items-end gap-1">
+        {start}
+        <textarea
+          id="write"
+          rows={1}
+          value={text}
+          aria-label={label}
+          placeholder={label}
+          onChange={(e) => set(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
+            e.preventDefault()
+            void send()
+          }}
+          className="field-sizing-content max-h-[30dvh] min-w-0 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-body text-strong outline-none placeholder:text-muted"
+        />
+        <Button
+          type="submit"
+          variant={text.trim() ? 'primary' : 'ghost'}
+          className="ui-btn--icon"
+          aria-label={t('Send')}
+          data-tip={t('Send')}
+          disabled={!can}
+        >
+          <Icon name="arrow-up" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** The field of an entry, which says what becomes of the words once there are some. */
 function Write({ of }: { of: string }) {
   const { status } = useHere()
   const { tell } = useTell()
@@ -268,32 +369,7 @@ function Write({ of }: { of: string }) {
         void send()
       }}
     >
-      <div className="flex items-end gap-1 rounded-surface border border-input bg-surface p-1 focus-within:border-(--ot-accent)">
-        <textarea
-          id="write"
-          rows={1}
-          value={text}
-          aria-label={t('Write to the agents')}
-          placeholder={t('Write to the agents')}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return
-            e.preventDefault()
-            void send()
-          }}
-          className="field-sizing-content max-h-[30dvh] min-w-0 flex-1 resize-none bg-transparent px-2.5 py-1.5 text-body text-strong outline-none placeholder:text-muted"
-        />
-        <Button
-          type="submit"
-          variant={text.trim() ? 'primary' : 'ghost'}
-          className="ui-btn--icon"
-          aria-label={t('Send')}
-          data-tip={t('Send')}
-          disabled={!text.trim() || busy}
-        >
-          <Icon name="arrow-up" />
-        </Button>
-      </div>
+      <Line label={t('Write to the agents')} text={text} set={setText} send={send} can={!!text.trim() && !busy} />
       {!!text.trim() && (
         <div className="px-1 pt-2 text-meta text-muted">
           <label className="flex min-h-7 cursor-pointer items-center gap-2 text-default">
