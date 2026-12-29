@@ -40,6 +40,8 @@ project can turn on.
 - After each report an agent reads how many tasks are done and which are open, and what does not fit: a note that says
   finished while a task is open, work that is all done and goes nowhere, a pull request whose task is not ticked. What still
   does not fit is a small sign on the change.
+- What was begun and nobody works on is in sight wherever what is being built is: counted on Home, in the menu, in the list
+  and on the board, always last and marked “nobody is on it”. Agents who ask how things stand read it too.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its

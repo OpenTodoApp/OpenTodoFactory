@@ -68,7 +68,7 @@ export function HomeLine({ open }: { open: Change[] }) {
   const newest = (all: Change[]) => all.toSorted((a, b) => b.updated - a.updated)[0]?.title
   const to = (stage: string) => `/${project.slug}/pipeline?stage=${stage}`
   const [next, building, review] = [at('next'), at('building'), at('review')]
-  const left = open.filter((c) => c.left).length
+  const left = open.filter((c) => c.left)
   const wait = open.filter(held).length
   const [later, ready] = [at('backlog').length, at('release').length]
   const places: { n: number; name: string; of?: string; href: string; also?: ([string, string] | false)[] }[] = [
@@ -86,13 +86,13 @@ export function HomeLine({ open }: { open: Change[] }) {
       also: [later > 0 && [t('{n} for later', { n: later }), to('backlog')]],
     },
     {
-      n: building.length,
+      n: building.length + left.length,
       name: t('Being built'),
-      of: newest(building),
+      of: newest(building) ?? newest(left),
       href: to('building'),
       also: [
         wait > 0 && [many('{n} built, waiting|{n} built, waiting', wait), to('waiting')],
-        left > 0 && [many('{n} left unfinished|{n} left unfinished', left), to('left')],
+        left.length > 0 && [many('{n} with nobody on it|{n} with nobody on them', left.length), to('left')],
       ],
     },
     {

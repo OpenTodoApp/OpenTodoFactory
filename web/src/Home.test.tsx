@@ -18,7 +18,18 @@ beforeEach(() => {
           : path.endsWith('/factory')
             ? { counts: { features: 1 } }
             : url.endsWith('/changes')
-              ? [{ ref: 'FAC-3', stage: 'building', links: [], waits: [], updated: 1 }]
+              ? [
+                  { ref: 'FAC-3', title: 'Left', stage: 'building', left: true, links: [], waits: [], updated: 1 },
+                  {
+                    ref: 'FAC-4',
+                    title: 'On it',
+                    stage: 'building',
+                    links: [],
+                    waits: [],
+                    updated: 1,
+                    work: { who: 'Claude', note: '', started: 1, beat: 1, quiet: false },
+                  },
+                ]
               : []
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
   })
@@ -65,4 +76,13 @@ test('Nothing waits: the bar says so, with only the button for a new idea', asyn
   decisions = []
   const bar = await show()
   expect(bar.textContent).toBe('Nothing waits for youNew idea')
+})
+
+test('What nobody is on is named after what somebody is on, and counted as being built', async () => {
+  decisions = []
+  await show()
+  const names = (await screen.findAllByRole('heading', { level: 2 })).map((h) => h.textContent)
+  expect(names).toEqual(['At work now', 'Unfinished'])
+  expect(screen.getByRole('link', { name: 'Left' }).getAttribute('href')).toBe('/factory/changes/FAC-3')
+  expect((await screen.findByText('Being built')).parentElement!.textContent).toBe('2Being built')
 })

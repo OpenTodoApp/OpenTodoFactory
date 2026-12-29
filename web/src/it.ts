@@ -934,7 +934,7 @@ export const it: Record<string, string> = {
   'What to show': 'Che cosa mostrare',
   '{done} of {all} tasks': '{done} attività su {all}',
   '{n} for later': '{n} per dopo',
-  '{n} left unfinished|{n} left unfinished': '{n} lasciata a metà|{n} lasciate a metà',
+  '{n} with nobody on it|{n} with nobody on them': '{n} senza nessuno|{n} senza nessuno',
   '{n} ready to go out|{n} ready to go out': '{n} pronta per uscire|{n} pronte per uscire',
   'A choice waits for you': 'Una scelta aspetta te',
   'All of it as one Markdown text': 'Tutto in un solo testo Markdown',

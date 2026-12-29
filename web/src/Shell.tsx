@@ -115,7 +115,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <nav aria-label={t('Project')} className="space-y-0.5">
             {item('', 'house', t('Home'), turns, true)}
-            {item('pipeline', 'git-pull-request', t('Changes'), changes?.filter((x) => !x.left).length)}
+            {item('pipeline', 'git-pull-request', t('Changes'), changes?.length)}
             {item('team', 'bot', t('Agents'), c?.working)}
           </nav>
           <nav aria-label={t('What comes in')} className="mt-4 space-y-0.5">

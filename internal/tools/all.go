@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -74,7 +75,7 @@ var All = []Tool{
 			}
 			return c.found(strings.Join(out, "\n---\n\n"))
 		}),
-	tool("status", "Where work stands", "Changes in a few lines each: stage, tasks, links, decisions. Use it instead of read when you need no requirements. What is no change is named at the end, with what it is. Without refs, all that is being built, in review, waiting for the release or to be tried.", false, nil,
+	tool("status", "Where work stands", "Changes in a few lines each: stage, tasks, links, decisions. Use it instead of read when you need no requirements. What is no change is named at the end, with what it is. Without refs, all that is being built, also what nobody is on, in review, waiting for the release or to be tried.", false, nil,
 		Schema{"project": project, "refs": array(text, "Changes such as OT-12, or feature slugs for all their open changes.")},
 		func(ctx context.Context, c *call, in someRefs) (string, error) { return c.status(ctx, in.Refs) }),
 	tool("search", "Search", "Finds features, single requirements, changes and pages by their words. Use it before adding anything, to see what exists.", false, []string{"query"},
@@ -640,6 +641,9 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 	return out, nil
 }
 
+// mostLeft is how many changes nobody is on are named at once: a project can have many that were begun long ago.
+const mostLeft = 10
+
 func (c *call) status(ctx context.Context, refs []string) (string, error) {
 	if len(refs) == 0 {
 		all, err := c.Store.Changes(ctx, c.project, "", 0)
@@ -651,13 +655,26 @@ func (c *call) status(ctx context.Context, refs []string) (string, error) {
 			return "", err
 		}
 		out := ""
-		for _, x := range append(all, trials...) {
-			if !x.Left && slices.Contains([]string{store.Building, store.Review, store.Release, store.Shipped}, x.Stage) {
+		var left []store.Change
+		for _, x := range append(slices.Clone(all), trials...) {
+			if x.Left {
+				left = append(left, x)
+			} else if slices.Contains([]string{store.Building, store.Review, store.Release, store.Shipped}, x.Stage) {
 				out += "- " + x.Stage + ": " + dossier.ChangeLine(x) + "\n"
 			}
 		}
 		if out == "" {
-			out = "Nothing is under way.\n"
+			out = "Nobody is on anything.\n"
+		}
+		if len(left) > 0 {
+			slices.SortStableFunc(left, func(a, b store.Change) int { return cmp.Compare(b.Updated, a.Updated) })
+			out += fmt.Sprintf("\n## Begun, and nobody is on it: %d\n\n", len(left))
+			for _, x := range left[:min(len(left), mostLeft)] {
+				out += "- " + dossier.ChangeLine(x) + "\n"
+			}
+			if more := len(left) - mostLeft; more > 0 {
+				out += fmt.Sprintf("- and %d more, begun longer ago: pipeline has them all\n", more)
+			}
 		}
 		if bare := slices.DeleteFunc(all, func(x store.Change) bool { return x.Summary != "" }); len(bare) > 0 {
 			out += fmt.Sprintf("\n## %d open changes nobody can decide on at a glance\n\nThey have no summary. Read them, then `propose` for each its ref, a title in plain words and a summary of what people get.\n\n", len(bare))

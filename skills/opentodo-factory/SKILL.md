@@ -15,7 +15,7 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Know what can be built now, and what can go side by side | `ready` | `otf ready` |
 | Get everything to build changes | `start_work`, or `brief` to only read | `otf start OT-12 OT-13`, `otf brief` |
 | Say how it goes | `report_work` | `otf report OT-12 -tick 1.1,1.2 -note "…" -link URL` |
-| See how work stands, in a few lines | `status` | `otf status OT-12` |
+| See how work stands, in a few lines, also what was begun and nobody is on | `status` | `otf status OT-12` |
 | Read one thing, or several | `read` | `otf read habits OT-12 docs/setup` |
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |

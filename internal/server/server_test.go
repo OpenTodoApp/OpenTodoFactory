@@ -658,3 +658,29 @@ func TestAReportIsCheckedAgainstTheTasks(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestWhatNobodyIsOnIsInSight(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	var changes []any
+	var refs []string
+	for i := range 13 {
+		name := fmt.Sprintf("way-%d", i+1)
+		refs = append(refs, fmt.Sprintf("DM-%d", i+1))
+		changes = append(changes, map[string]any{"slug": name, "title": "Export " + name, "summary": "Take your tasks with you.",
+			"requirements": []any{map[string]any{"feature": "export", "op": "add", "name": name, "text": req}}})
+	}
+	if out, ok := s.tool(token, "propose", map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it."}}, "changes": changes}); !ok {
+		t.Fatal(out)
+	}
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": refs, "stage": "building"}, nil)
+	if out, ok := s.tool(token, "start_work", map[string]any{"refs": refs[:1], "as": "Claude"}); !ok {
+		t.Fatal(out)
+	}
+	out, ok := s.tool(token, "status", map[string]any{})
+	on, left, found := strings.Cut(out, "## Begun, and nobody is on it: 12")
+	if !ok || !found || !strings.Contains(on, "DM-1 ") || strings.Contains(left, "DM-1 ") || strings.Count(left, "- DM-") != 10 || !strings.Contains(left, "and 2 more") {
+		t.Error(out)
+	}
+}
