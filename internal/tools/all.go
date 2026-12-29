@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
+	"github.com/OpenTodoApp/OpenTodoFactory/internal/spec"
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/store"
 )
 
@@ -350,31 +350,15 @@ var All = []Tool{
 			return c.brief(ctx, in.Refs)
 		}),
 	tool("report_work", "Report progress", "Says how a change is going: people follow it live. Tick tasks, add the pull request, report tests, and move it on.", true, []string{"ref"},
-		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2."),
-			"tasks": str("The whole checklist, when it changed. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
+		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
+			"tasks": str("The whole checklist, when its words changed. A task whose number and words stay the same keeps its tick, also when you send it open. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
 			"stage": oneOf("review when it waits to be reviewed; release when it is merged and waits to go out; shipped when people have it (a pull request or commit has to be linked); next to give it back.", stages...)},
 		func(ctx context.Context, c *call, in struct {
-			Project string   `json:"project"`
-			Ref     string   `json:"ref"`
-			As      string   `json:"as"`
-			Ticked  []string `json:"ticked"`
+			Project string `json:"project"`
+			Ref     string `json:"ref"`
+			As      string `json:"as"`
 			store.Report
 		}) (string, error) {
-			if len(in.Ticked) > 0 {
-				have, err := c.Store.Change(ctx, c.project, in.Ref)
-				if err != nil {
-					return "", err
-				}
-				list := have.TaskList
-				if in.Tasks != nil {
-					list = *in.Tasks
-				}
-				list, missing := tick(list, in.Ticked)
-				if len(missing) > 0 {
-					return "", refuse("There is no task %s. The checklist is:\n\n%s", strings.Join(missing, ", "), have.TaskList)
-				}
-				in.Tasks = &list
-			}
 			if err := c.Store.Report(ctx, c.Actor, c.project, in.Ref, in.As, in.Report); err != nil {
 				return "", err
 			}
@@ -383,6 +367,12 @@ var All = []Tool{
 				return "", err
 			}
 			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref)
+			if in.Tasks != nil {
+				sent, _ := spec.Mark(*in.Tasks, in.Ticked, true)
+				if kept, _ := spec.Apart(now.TaskList, sent); len(kept) > 0 {
+					out += fmt.Sprintf("\n\nDone before, so they stay done, though your list has them open (“unticked” opens one again):\n- %s", strings.Join(kept, "\n- "))
+				}
+			}
 			if open := now.Tasks - now.Done - len(now.Asks) - len(now.Unclear); open > 0 && slices.Contains([]string{store.Review, store.Release, store.Shipped}, in.Stage) {
 				out += fmt.Sprintf("\n\n%d of its open tasks are the agents': do them, or say in “tasks” with @person which only a person can do.", open)
 			}
@@ -828,26 +818,6 @@ func (s *Set) Issues(ctx context.Context, who store.Actor, p *store.Project, ref
 		out = append(out, issue)
 	}
 	return out, nil
-}
-
-var taskNumber = regexp.MustCompile(`^(\s*[-*]\s+\[)[ xX](\]\s+)(\d[\d.]*)`)
-
-// tick marks tasks as done by their number.
-func tick(list string, numbers []string) (string, []string) {
-	lines := strings.Split(list, "\n")
-	left := slices.Clone(numbers)
-	for i, line := range lines {
-		m := taskNumber.FindStringSubmatch(line)
-		if m == nil {
-			continue
-		}
-		at := slices.IndexFunc(left, func(n string) bool { return strings.Trim(n, ". ") == strings.Trim(m[3], ".") })
-		if at >= 0 {
-			lines[i] = m[1] + "x" + m[2] + strings.TrimPrefix(line, m[0][:len(m[0])-len(m[3])])
-			left = slices.Delete(left, at, at+1)
-		}
-	}
-	return strings.Join(lines, "\n"), left
 }
 
 // Brief is the text of the tool of that name, for a person to copy.
