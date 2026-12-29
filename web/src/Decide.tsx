@@ -1,6 +1,7 @@
 // What waits for a person, with what is needed to answer it: a choice an agent put, a change to accept, something to try.
 import { useState, type ReactNode } from 'react'
 import { ask, useData, type Change, type Decision, type Finding, type Image, type Input } from './api'
+import { PICTURES, useAddPictures } from './Drop'
 import { t } from './i18n'
 import { inline } from './md'
 import { Label, Verdict } from './List'
@@ -519,14 +520,24 @@ export function Pictures({ of, images }: { of: string; images: Image[] }) {
   const { project, edit } = useHere()
   const [kind, setKind] = useState<Image['kind']>()
   const base = `/projects/${project.slug}/images`
-  const send = async (file: File, as: string) => {
-    await run(async () => {
-      const q = new URLSearchParams({ ref: of, kind: as, label: '' })
-      const res = await fetch(`/api/v1${base}?${q}`, { method: 'POST', body: file })
-      if (!res.ok) throw new Error(((await res.json()) as { error: { message: string } }).error.message)
-    })
-    setKind(undefined)
-  }
+  const add = useAddPictures(of)
+  const choose = (as: string, name: string, className: string) => (
+    <label key={as} className={`cursor-pointer focus-within:outline-2 ${className}`}>
+      {name}
+      <input
+        type="file"
+        multiple
+        accept={PICTURES.join(',')}
+        className="sr-only"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = '' // the same one can be chosen again
+          setKind(undefined)
+          if (files.length) void add(files, as)
+        }}
+      />
+    </label>
+  )
   return (
     <div className="grid gap-3">
       {images.length > 0 && (
@@ -560,19 +571,18 @@ export function Pictures({ of, images }: { of: string; images: Image[] }) {
         </div>
       )}
       {edit && (
-        <div className="flex flex-wrap gap-2">
-          {(kind === undefined ? [''] : ['', 'before', 'after', 'variant']).map((k) => (
-            <label key={k} className="ui-btn ui-btn--ghost ui-btn--sm cursor-pointer focus-within:outline-2">
-              <Icon name="upload" size="xs" />
-              {t(k ? KIND[k as Side] : 'Add a picture')}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="sr-only"
-                onChange={(e) => e.target.files?.[0] && void send(e.target.files[0], k)}
-              />
-            </label>
-          ))}
+        <div className="flex flex-wrap items-center gap-2 text-body text-muted">
+          <span className="flex min-w-0 gap-2">
+            <Icon name="upload" className="mt-[3px]" />
+            <span>
+              <span className="pointer-coarse:hidden">{t('Drop pictures anywhere on this page, paste them, or')} </span>
+              {choose('', t('choose files'), 'text-accent hover:underline')}
+            </span>
+          </span>
+          {kind !== undefined &&
+            (['before', 'after', 'variant'] as const).map((k) =>
+              choose(k, t(KIND[k]), 'ui-btn ui-btn--ghost ui-btn--sm'),
+            )}
           {kind === undefined && (
             <button type="button" className="ui-btn ui-btn--ghost ui-btn--sm" onClick={() => setKind('')}>
               {t('Before, after or a variant')}

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
 import { AddInput } from '../AddInput'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
+import { DropPictures } from '../Drop'
 import { Conversation, HandOver, InLine, InputList } from '../Hand'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
@@ -250,6 +251,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   return (
     <>
+      <DropPictures of={i.ref} />
       <Head
         title={title}
         number={i.ref}

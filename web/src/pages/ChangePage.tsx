@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
 import { Noticed, Requirements } from '../Behaviour'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
+import { DropPictures } from '../Drop'
 import { Conversation } from '../Hand'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
@@ -110,6 +111,7 @@ export default function ChangePage({ name }: { name: string }) {
         </Head>
       }
     >
+      <DropPictures of={c.ref} />
       <Peeking here={c.ref}>
         <Bar
           c={c}

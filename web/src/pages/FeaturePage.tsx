@@ -14,6 +14,7 @@ import {
 } from '../api'
 import { Behaviours } from '../Behaviour'
 import { Decided, Pictures } from '../Decide'
+import { DropPictures } from '../Drop'
 import { t } from '../i18n'
 import { Row } from '../List'
 import { inline, Markdown } from '../md'
@@ -196,6 +197,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
       )}
       {tab === 'history' && <History base={base} />}
       {open === 'edit' && <EditFeature f={f} base={base} onClose={() => setOpen(undefined)} />}
+      <DropPictures of={f.slug} />
       {open === 'feedback' && <AddInput feature={f.slug} onClose={() => setOpen(undefined)} />}
       {open === 'delete' && (
         <Confirm
