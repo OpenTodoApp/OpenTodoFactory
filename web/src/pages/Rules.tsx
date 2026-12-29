@@ -28,7 +28,7 @@ export default function RulesPage() {
     <Page title={t('Rules')} head={<></>}>
       <div className="mx-auto grid max-w-3xl grid-cols-1 gap-6">
         <header>
-          <h1 className="text-h2 text-strong">{t('Rules')}</h1>
+          <h1 className="text-display max-sm:text-h1 text-strong">{t('Rules')}</h1>
           <p className="mt-0.5 text-body text-muted">
             {t('What you always answer the same way is decided without asking you. Only people make rules.')}
           </p>

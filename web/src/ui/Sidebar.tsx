@@ -3,16 +3,18 @@
 // places, then the person's own things with something unread, then the rest. Icons are quieter than names.
 import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { Link } from '../router'
+import type { Hue } from './Chip'
 import { Icon, type IconName } from './Icon'
 
-const ACTIVE = 'bg-sidebar-current font-medium text-strong inset-ring inset-ring-(--ot-border)'
-const IDLE = 'hover:bg-hover hover:text-default focus-visible:text-default'
-const TONES = { place: 'font-medium text-muted', own: 'text-own', quiet: 'text-quiet' }
+const ACTIVE = 'bg-surface font-semibold text-strong shadow-lift ring-1 ring-(--ot-border-soft)'
+const IDLE = 'hover:bg-selected/60'
+const TONES = { place: 'font-medium text-default', own: 'text-own', quiet: 'text-quiet' }
 
 export function SidebarItem({
   label,
   icon,
   leading,
+  hue,
   count,
   loud = false,
   active = false,
@@ -26,6 +28,8 @@ export function SidebarItem({
   /** An icon from the set, or `leading` for a colour dot. */
   icon?: IconName
   leading?: ReactNode
+  /** The colour of the place, which stays whether one is there or not. */
+  hue?: Hue
   /** A live count, shown quietly on the right. */
   count?: number
   /** The count is something to do, not only a number. */
@@ -46,7 +50,8 @@ export function SidebarItem({
     >
       {icon ? (
         <span
-          className={`flex w-5 shrink-0 justify-center ${active ? 'text-accent' : 'text-quiet'}`}
+          data-hue={hue}
+          className={`flex w-5 shrink-0 justify-center ${hue ? 'text-hue-solid' : active ? 'text-accent' : 'text-quiet'}`}
           aria-hidden="true"
         >
           <Icon name={icon} />

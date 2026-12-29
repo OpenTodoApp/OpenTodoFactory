@@ -337,7 +337,7 @@ export function Page({
     document.title = [words, project.name, 'Factory'].filter(Boolean).join(' · ')
   }, [words, project.name])
   return (
-    <div className={`mx-auto w-full px-4 pt-6 pb-16 sm:px-6 ${wide ? '' : 'max-w-[80rem]'}`}>
+    <div className={`mx-auto w-full px-4 pt-6 pb-16 sm:px-6 lg:pt-10 ${wide ? '' : 'max-w-[80rem]'}`}>
       {crumbs && (
         <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-body text-muted" aria-label={t('Where it is')}>
           {crumbs.map((c) => (
@@ -351,9 +351,9 @@ export function Page({
         </nav>
       )}
       {head ?? (
-        <header className="mb-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <header className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-3">
           <div className="min-w-0 flex-1 basis-80">
-            <h1 className="text-h2 text-strong wrap-anywhere">{title}</h1>
+            <h1 className="text-display max-sm:text-h1 text-strong wrap-anywhere">{title}</h1>
             {lead && <p className="mt-0.5 max-w-3xl text-body text-muted wrap-anywhere">{lead}</p>}
           </div>
           {tools}

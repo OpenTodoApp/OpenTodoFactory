@@ -20,7 +20,7 @@ export function Frame({ children }: { children: ReactNode }) {
   return (
     <Places value={{ bar, side }}>
       <div className="relative flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col lg:overflow-hidden lg:rounded-[1.25rem] lg:border lg:border-soft lg:bg-(--ot-sheet)">
           <div data-scroll className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
             {children}
           </div>
@@ -145,7 +145,7 @@ export function Bar({
     <In place="bar">
       <section
         aria-label={t('What to do now')}
-        className="border-t border-default bg-raised px-6 pb-[env(safe-area-inset-bottom)] max-sm:px-4"
+        className="relative mx-4 mb-4 rounded-surface border border-default bg-pop px-5 pe-3 shadow-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-[calc(100%+1px)] before:h-6 before:bg-linear-to-t before:from-(--ot-sheet) before:to-transparent max-sm:mx-2 max-sm:mb-[max(--spacing(2),env(safe-area-inset-bottom))] max-sm:px-3"
       >
         {field ? (
           <Words key={field.label} of={field} />
@@ -188,7 +188,7 @@ export function Bar({
               )}
             </div>
             {acts && (
-              <div className="ms-auto flex items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2">
+              <div className="ms-auto flex items-center gap-2 max-sm:basis-full max-sm:*:flex-auto max-sm:*:px-2.5 max-sm:*:whitespace-nowrap">
                 {acts}
               </div>
             )}

@@ -451,7 +451,7 @@ export function Head({
   return (
     <header className="mb-3">
       <div className="flex items-start gap-4 max-sm:flex-col max-sm:gap-2">
-        <h1 className="min-w-0 flex-1 text-h1 font-semibold text-strong wrap-anywhere">
+        <h1 className="min-w-0 flex-1 text-display max-sm:text-h1 text-strong wrap-anywhere">
           {title} <span className="font-normal text-muted">{number}</span>
         </h1>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -593,7 +593,7 @@ export function Doing({ change: c }: { change: Change }) {
 /** What a page is about: its name with its number, and one sentence. */
 export const Title = ({ name, number, children }: { name: string; number: string; children?: ReactNode }) => (
   <header className="grid gap-2">
-    <h1 className="text-h2 text-strong wrap-anywhere">
+    <h1 className="text-display max-sm:text-h1 text-strong wrap-anywhere">
       {name} <span className="font-normal text-muted">{number}</span>
     </h1>
     {children && <div className="text-prose text-muted wrap-anywhere">{children}</div>}

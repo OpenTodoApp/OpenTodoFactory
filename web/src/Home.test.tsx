@@ -67,10 +67,11 @@ const asked = (ref: string, about: string, created: number) => ({
   created,
 })
 
-test('Something waits: the bar says how much, and opens what holds others up most', async () => {
+test('Something waits: the page says how much, and the bar opens what holds others up most', async () => {
   decisions = [asked('FAC-8', 'FAC-1', 1), asked('FAC-9', 'FAC-3', 2)]
   const bar = await show()
-  expect(bar.textContent).toContain('2 things wait for you')
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('2 things wait for you')
+  expect(bar.textContent).toContain('First: FAC-9')
   expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['Open the first', '/factory/decisions/FAC-9'],
   ])

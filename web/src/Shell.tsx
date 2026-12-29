@@ -9,6 +9,7 @@ import { Menu, run, useHere } from './parts'
 import { go, usePlace } from './router'
 import { AppMark } from './ui/AppMark'
 import { Button } from './ui/Button'
+import type { Hue } from './ui/Chip'
 import { Face } from './ui/Face'
 import { Icon, type IconName } from './ui/Icon'
 import { Kbd } from './ui/Kbd'
@@ -57,8 +58,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const turns = useTurns()?.length
-  const item = (id: string, icon: IconName, label: string, count?: number, loud?: boolean) => (
+  const item = (id: string, icon: IconName, hue: Hue, label: string, count?: number, loud?: boolean) => (
     <SidebarItem
+      hue={hue}
       href={`/${project.slug}${id && '/' + id}`}
       icon={icon}
       label={label}
@@ -115,22 +117,22 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <nav aria-label={t('Project')} className="space-y-0.5">
-            {item('', 'house', t('Home'), turns, true)}
-            {item('pipeline', 'git-pull-request', t('Changes'), changes?.length)}
-            {item('team', 'bot', t('Agents'), c?.working)}
-            {item('rules', 'zap', t('Rules'), rules?.proposals.length)}
+            {item('', 'house', 'green', t('Home'), turns, true)}
+            {item('pipeline', 'git-pull-request', 'blue', t('Changes'), changes?.length)}
+            {item('team', 'bot', 'violet', t('Agents'), c?.working)}
+            {item('rules', 'zap', 'orange', t('Rules'), rules?.proposals.length)}
           </nav>
           <nav aria-label={t('What comes in')} className="mt-4 space-y-0.5">
-            {item('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}
-            {item('feedback', 'message-square', t('Feedback'), c?.feedback)}
+            {item('inbox', 'lightbulb', 'yellow', t('Ideas'), c && c.inputs - c.feedback)}
+            {item('feedback', 'message-square', 'pink', t('Feedback'), c?.feedback)}
           </nav>
           <nav aria-label={t('The product')} className="mt-4 space-y-0.5">
-            {item('features', 'layers', t('Features'))}
-            {item('docs', 'book-open', t('Docs'))}
+            {item('features', 'layers', 'teal', t('Features'))}
+            {item('docs', 'book-open', 'indigo', t('Docs'))}
           </nav>
         </div>
         <nav aria-label={t('Settings')} className="space-y-0.5 pt-2">
-          {item('settings', 'settings', t('Settings'))}
+          {item('settings', 'settings', 'slate', t('Settings'))}
           <Menu
             label={status.me!.name}
             className="flex min-h-9 w-full items-center gap-2 rounded-control px-2 text-start text-body hover:bg-hover"
@@ -156,7 +158,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <main
         id="page"
-        className="relative flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:overflow-hidden lg:rounded-surface lg:border lg:border-default lg:[--ot-canvas:var(--ot-sheet)]"
+        className="relative flex min-w-0 flex-1 flex-col bg-(--ot-sheet) lg:my-2.5 lg:me-2.5 lg:bg-transparent"
       >
         <div className="flex min-h-12 items-center gap-1 border-b border-soft px-2 lg:hidden">
           <button type="button" className={iconButton} aria-label={t('Menu')} onClick={() => setOpen(true)}>
