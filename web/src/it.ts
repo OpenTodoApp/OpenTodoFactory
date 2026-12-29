@@ -811,6 +811,21 @@ export const it: Record<string, string> = {
   '{name} began to build it': '{name} ha iniziato a costruirla',
   'Check OpenTodo Factory (project “{project}”) and do what is waiting.':
     'Guarda OpenTodo Factory (progetto “{project}”) e fai ciò che aspetta.',
+  'Open on {site}': 'Apri su {site}',
+  'No agent looked at {time}.': 'Nessun agente ha guardato alle {time}.',
+  'No agent has looked for a while.': 'Da un po’ nessun agente guarda.',
+  'What waits is safe, in line. To start one, paste this to Claude:':
+    'Quello che aspetta è al sicuro, in fila. Per farne partire uno, incolla questo in Claude:',
+  'Why it can happen': 'Perché può succedere',
+  'The limit of your subscription is reached. It starts again by itself.':
+    'Il limite del tuo abbonamento è finito. Riparte da solo.',
+  'The scheduled check is switched off in Claude.': 'Il controllo programmato è spento in Claude.',
+  'The connection with Factory has expired.': 'Il collegamento con Factory è scaduto.',
+  'Factory cannot see which one it is.': 'Factory non può vedere quale sia.',
+  'The agents are late': 'Gli agenti sono in ritardo',
+  'Have it go on': 'Falla riprendere',
+  'What is done is kept. The next agent goes on from there.':
+    'Quello che è fatto resta. Il prossimo agente riparte da lì.',
   'Copy what to tell Claude': 'Copia cosa dire a Claude',
   'Do it sooner': 'Falla prima',
   Earlier: 'Prima',

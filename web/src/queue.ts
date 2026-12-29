@@ -17,6 +17,12 @@ export function useQueue() {
 
 export const place = (n: number) => (n === 1 ? t('first in line') : t('number {n} in line', { n }))
 
+/** Seconds after which a look that was due counts as missed. */
+const LATE = 600
+/** When agents should have looked and did not, while something waits for them; 0 when nothing says that they are late. */
+export const missed = (q: Queue | undefined) =>
+  q?.items.length && q.next && Date.now() / 1000 - q.next > LATE ? q.next : 0
+
 /** Written by an automation of the repository, not by a person. */
 export const isAlert = (i: Pick<Input, 'by'>) => i.by.endsWith('[bot]')
 

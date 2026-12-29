@@ -49,6 +49,15 @@ export function inline(text: string, keys = false, refs = false): ReactNode[] {
   return out
 }
 
+/** The first page elsewhere that a text leads to, and the name of its site. */
+export function elsewhere(text: string): { href: string; site: string } | undefined {
+  const href = /https?:\/\/[^\s<>)\]"]+[^\s<>)\].,;:!?'"]/.exec(text)?.[0]
+  if (!href || !URL.canParse(href)) return undefined
+  const { host, origin } = new URL(href)
+  if (origin === location.origin) return undefined
+  return { href, site: host === 'github.com' ? 'GitHub' : host.replace(/^www\./, '') }
+}
+
 /** An entry named in a text leads to it, when it is one of this project. */
 function Entry({ children: ref }: { children: string }) {
   const here = useContext(HereContext)
@@ -85,7 +94,13 @@ const words = (text: string) => inline(text, false, true)
 function anchor(key: number, href: string, body: ReactNode) {
   if (!/^(https?:\/\/|mailto:)/i.test(href)) return <Fragment key={key}>{body}</Fragment> // a file of the repository
   return (
-    <a key={key} href={href} target="_blank" rel="noreferrer noopener">
+    <a
+      key={key}
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="text-accent underline decoration-current/40 underline-offset-2 hover:decoration-current"
+    >
       {body}
     </a>
   )

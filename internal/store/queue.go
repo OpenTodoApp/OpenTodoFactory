@@ -36,7 +36,8 @@ type Queue struct {
 	// Checked is when an agent last asked what waits, and CheckedBy who; 0 when none ever did.
 	Checked   int64  `json:"checked"`
 	CheckedBy string `json:"checkedBy"`
-	// Next is about when agents look next, when their looks have a rhythm; 0 when nothing can be promised.
+	// Next is about when the look after the last is due, when the looks have a rhythm; 0 when nothing can be promised. Once it is
+	// past, agents are late.
 	Next int64 `json:"next"`
 }
 
@@ -54,7 +55,9 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 	if err != nil {
 		return nil, err
 	}
-	q.Next = nextLook(looks, s.Now().Unix())
+	if len(looks) > 0 {
+		q.Next = nextLook(looks, slices.Max(looks))
+	}
 	talks, err := s.talks(ctx, p)
 	if err != nil {
 		return nil, err
