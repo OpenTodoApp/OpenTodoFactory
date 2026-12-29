@@ -83,6 +83,16 @@ func (s *Server) projectRoutes() {
 		all, err := s.Store.Events(r.Context(), p.ID, r.FormValue("ref"), before, 100)
 		return s.ok(w, all, err)
 	})
+	s.in("GET /latest", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		before, _ := strconv.ParseInt(r.FormValue("before"), 10, 64)
+		all, err := s.Store.Latest(r.Context(), p.ID, before, 100)
+		return s.ok(w, all, err)
+	})
+	s.in("GET /flow", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		since, _ := strconv.ParseInt(r.FormValue("since"), 10, 64) // where the day began for who looks
+		flow, err := s.Store.Flow(r.Context(), p.ID, since)
+		return s.ok(w, flow, err)
+	})
 	s.in("GET /export", store.Viewer, s.export)
 	s.in("POST /import", store.Editor, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
