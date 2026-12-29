@@ -123,6 +123,9 @@ func ChangeLine(c store.Change) string {
 	if c.WordsOnly {
 		more = append(more, "corrects words only")
 	}
+	if c.CheckCode && c.Stage != store.Shipped && c.Stage != store.Dropped {
+		more = append(more, "a person checks its code before it is merged")
+	}
 	if c.Priority != "none" {
 		more = append(more, c.Priority)
 	}
@@ -210,6 +213,9 @@ func Ready(p *store.Project, ready []store.Ready, blocked []store.Blocked, limit
 	}
 	return b.String()
 }
+
+// Checked is what agents do with a change whose code a person wants to look at.
+const Checked = `A person wants to look at the code before it is merged. Open the pull request, see that its checks pass, and report the stage "review": they are asked by themselves. Do not merge it: when they agree, next has it, to be merged.`
 
 // Merge is how agents finish a change where the project lets them merge.
 func Merge(p *store.Project) string {
@@ -523,8 +529,17 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0])
-	if p.AgentsMerge {
+	var checked []string
+	for _, c := range all {
+		if c.CheckCode {
+			checked = append(checked, c.Ref)
+		}
+	}
+	if p.AgentsMerge && len(checked) < len(all) {
 		b.line("## When it is built\n\n%s\n", Merge(p))
+	}
+	if len(checked) > 0 {
+		b.line("## %s: not to be merged yet\n\n%s\n", strings.Join(checked, ", "), Checked)
 	}
 	for _, c := range all {
 		b.line("---\n\n%s", Change(c))

@@ -232,6 +232,8 @@ export interface Change {
   summary: string
   /** It corrects how built requirements read, and a person’s yes is all it needs. */
   wordsOnly: boolean
+  /** A person wants to look at its code before it is merged. */
+  checkCode: boolean
   /** The first words of why. */
   gist: string
   /** While someone is on it, the tasks around where they are. */

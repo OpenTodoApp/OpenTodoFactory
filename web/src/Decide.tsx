@@ -251,7 +251,11 @@ export function useMake() {
       key: c.ref,
       ...(({
         try: { kind: t('To try'), icon: 'bell', hue: 'orange' },
-        look: { kind: t('Pull request to read'), icon: 'git-pull-request', hue: 'green' },
+        look: {
+          kind: project.agentsMerge ? t('Code to check') : t('Pull request to read'),
+          icon: 'git-pull-request',
+          hue: 'green',
+        },
       }[need(c, project) as string] ?? { kind: t('Built, say when it is out'), icon: 'rocket', hue: 'teal' }) as Look),
       asks: c.asks?.map((a) => a.text),
       href: at('/changes/' + c.ref),

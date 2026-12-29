@@ -470,6 +470,27 @@ export const it: Record<string, string> = {
     'Una o due frasi semplici, per chi non ha mai visto il codice.',
   'One person says it|{n} people say it': 'Lo dice una persona|Lo dicono in {n}',
   'Open the pull request': 'Apri la pull request',
+  'Good, merge it': 'Va bene, uniscila',
+  'Good. An agent merges it once its checks pass.': 'Bene. Un agente la unisce quando passano i controlli.',
+  'Built, check the code': 'Costruito, controlla il codice',
+  'Code to check': 'Codice da controllare',
+  'You wanted to check the code of this one. If something is wrong, write it in the chat, and an agent goes on.':
+    'Di questo volevi controllare il codice. Se qualcosa non va, scrivilo nella chat e un agente prosegue.',
+  'You do not have to merge pull requests yourself. Agents can, for what you accepted, once the checks pass.':
+    'Non devi unire tu le pull request. Possono farlo gli agenti, per ciò che hai accettato, quando passano i controlli.',
+  'Let agents merge': 'Lascia unire gli agenti',
+  'From now on agents merge what you accepted. You find it in Settings, Automation.':
+    'D’ora in poi gli agenti uniscono ciò che hai accettato. Lo trovi in Impostazioni, Automazione.',
+  'I want to check the code': 'Voglio controllare il codice',
+  'You are asked before it is merged': 'Ti viene chiesto prima di unirlo',
+  'On: you are asked before it is merged': 'Attivo: ti viene chiesto prima di unirlo',
+  'A person checks it before it is merged': 'Una persona lo controlla prima che sia unito',
+  'The agents merge it': 'Lo uniscono gli agenti',
+  Code: 'Codice',
+  'wants to check the code': 'vuole controllare il codice',
+  'agreed to merge it': 'ha dato il via libera a unirlo',
+  'Once everything is done and the checks of the pull request pass. What fails they repair. You are asked only where you marked “I want to check the code”.':
+    'Quando tutto è fatto e passano i controlli della pull request. Ciò che fallisce lo riparano loro. Ti viene chiesto solo dove hai segnato “Voglio controllare il codice”.',
   'Out, to be tried': 'Uscita, da provare',
   Pictures: 'Immagini',
   'Pull request': 'Pull request',
@@ -657,7 +678,6 @@ export const it: Record<string, string> = {
     'Dopo l’unione aspetta il rilascio, e la segni come rilasciata quando è uscita.',
   'After the merge it stays here until you mark it as released.':
     'Dopo l’unione resta qui finché non la segni come rilasciata.',
-  'You can let agents merge what you accepted:': 'Puoi lasciare che siano gli agenti a unire ciò che hai accettato:',
   'Somebody is asked on Home once it is out': 'La Home lo chiede quando è uscita',
   'The agents know, and give it back once it is fixed.': 'Gli agenti lo sanno, e te la ridanno quando è sistemata.',
   'The product': 'Il prodotto',
@@ -706,7 +726,6 @@ export const it: Record<string, string> = {
   Address: 'Indirizzo',
   Bold: 'Grassetto',
   Bullets: 'Elenco puntato',
-  Code: 'Codice',
   'Code block': 'Blocco di codice',
   Discard: 'Scarta',
   Heading: 'Titolo',
@@ -750,8 +769,6 @@ export const it: Record<string, string> = {
   'Nothing here waits for you': 'Qui niente aspetta te',
   'built, the agents merge it': 'fatta, la uniscono gli agenti',
   'Agents merge what was accepted': 'Gli agenti uniscono ciò che è stato accettato',
-  'Once everything is done and the checks of the pull request pass. What fails they repair. Nobody asks you to read the code.':
-    'Quando tutto è fatto e i controlli della pull request passano. Ciò che non va lo riparano loro. Nessuno ti chiede di leggere il codice.',
   'Off: every pull request waits for you to read and merge it.':
     'Spento: ogni pull request aspetta che tu la legga e la unisca.',
   'nothing for you, one task left for the agents|nothing for you, {n} tasks left for the agents':

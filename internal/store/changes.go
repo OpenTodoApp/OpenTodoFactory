@@ -74,6 +74,8 @@ type Change struct {
 	Summary string `json:"summary"`
 	// WordsOnly is a correction of how built requirements read: the product stays as it is, and a person's yes is all it needs.
 	WordsOnly bool `json:"wordsOnly"`
+	// CheckCode says that a person wants to look at its code before it is merged, also where agents merge.
+	CheckCode bool `json:"checkCode"`
 	// Gist is the first words of why, for whoever has to say yes without reading it all.
 	Gist string `json:"gist"`
 	// Steps are, while someone is on it, the tasks around where they are: the last that are done, then the next.
@@ -179,7 +181,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var num, started, beat int64
 		var priority int
 		var tasks, features, waits, who, note string
-		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.WordsOnly, &c.Gist,
+		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.WordsOnly, &c.CheckCode, &c.Gist,
 			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &c.Waiting, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
@@ -197,7 +199,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 			c.Steps = spec.Around(tasks, 2, 2)
 		}
 		return c, err
-	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, c.words_only, substr(c.why, 1, 1200), c.tasks,
+	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, c.words_only, c.check_code, substr(c.why, 1, 1200), c.tasks,
 	  coalesce((SELECT group_concat(DISTINCT f.slug) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = c.id), ''),
 	  coalesce((SELECT group_concat('`+p.Key+`-' || o.num) FROM waits w JOIN changes o ON o.id = w.on_id WHERE w.change_id = c.id AND o.stage IN `+open+`), ''),
 	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
@@ -368,6 +370,7 @@ type ChangeEdit struct {
 	Waits        *[]string       `json:"waits,omitempty"`
 	Requirements *[]FeatureDelta `json:"requirements,omitempty"`
 	WordsOnly    *bool           `json:"wordsOnly,omitempty"`
+	CheckCode    *bool           `json:"checkCode,omitempty"`
 }
 
 type row struct {
@@ -495,6 +498,14 @@ func (t *tx) editChange(c *row, e ChangeEdit) error {
 			return err
 		}
 	}
+	if e.CheckCode != nil {
+		if !*e.CheckCode && t.who.Kind != Human {
+			return problem("A person wants to look at the code of %s before it is merged. Only they can say that it may be: with the button in the app.", t.project.ref(c.num))
+		}
+		if err := t.exec("UPDATE changes SET check_code = ? WHERE id = ?", *e.CheckCode, c.id); err != nil {
+			return err
+		}
+	}
 	if e.WordsOnly != nil && *e.WordsOnly != c.words {
 		if c.stage != Proposed {
 			return problem("%s is %s: only a change that is still proposed can become a correction of words, or stop being one.", t.project.ref(c.num), c.stage)
@@ -614,6 +625,9 @@ func (s *Store) EditChange(ctx context.Context, who Actor, p *Project, ref strin
 		}
 		if err := t.editChange(&c, e); err != nil {
 			return err
+		}
+		if e.CheckCode != nil {
+			return t.note(map[bool]string{true: "to check", false: "checked"}[*e.CheckCode], p.ref(c.num), c.title, "")
 		}
 		return t.note("edited", p.ref(c.num), c.title, "")
 	})

@@ -3,7 +3,7 @@ import { ask, refresh, useData, type Person, type Project, type Token } from '..
 import { LastCheck } from '../Hand'
 import { lang, setLang, t } from '../i18n'
 import { NothingRead } from '../NothingRead'
-import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, Waiting } from '../parts'
+import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, useSet, Waiting } from '../parts'
 import { theLine } from '../queue'
 import { go } from '../router'
 import { Button } from '../ui/Button'
@@ -42,11 +42,6 @@ export default function SettingsPage({ at }: { at: string }) {
       </div>
     </Page>
   )
-}
-
-function useSet() {
-  const { project } = useHere()
-  return (more: Partial<Project>, done?: string) => run(() => ask('PUT', `/projects/${project.slug}`, more), done)
 }
 
 function ProjectForm() {
@@ -322,7 +317,7 @@ function Automation() {
             description={
               project.agentsMerge
                 ? t(
-                    'Once everything is done and the checks of the pull request pass. What fails they repair. Nobody asks you to read the code.',
+                    'Once everything is done and the checks of the pull request pass. What fails they repair. You are asked only where you marked “I want to check the code”.',
                   )
                 : t('Off: every pull request waits for you to read and merge it.')
             }

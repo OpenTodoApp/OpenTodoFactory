@@ -16,8 +16,9 @@ Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/Op
   is not trusted.
 - A correction of how a requirement reads needs no pull request, so it waits for a person's yes in every project, also where
   agents may accept.
-- A person merges, unless a person who runs the project lets agents merge what was accepted (off at first; an agent cannot
-  turn it on). The server itself never merges: agents do, with their own access to GitHub, so protect the branch there if a
+- Agents merge what a person accepted, where whoever runs the project lets them: a new project begins with it, and an agent
+  can never switch it on. A change whose code a person wants to check is theirs to agree to first; an agent can set that
+  mark and not take it away. The server itself never merges: agents do, with their own access to GitHub, so protect the branch there if a
   rule must hold. While it is on, a pull request from outside is not linked to a change by the number in its title.
 
 ## Words written by strangers

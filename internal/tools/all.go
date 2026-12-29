@@ -136,6 +136,7 @@ var All = []Tool{
 				"design": str("How to build it, when that is not plain. Markdown."), "tasks": str("A checklist: “- [ ] 1.1 Do this” lines. “- [ ] 1.2 @person Try it on an iPhone. Expect: …”, with its steps on indented lines, is one only a person can do; they are asked for it once it is in review."), "priority": oneOf("Default none.", store.Priorities...),
 				"waits":     array(text, "Changes that have to ship first: refs, or slugs of this same proposal."),
 				"wordsOnly": Schema{"type": "boolean", "description": "true when only the description is wrong: you checked in the code that the product already does what the new text says. It may modify and rename built requirements, and has no tasks. Nobody builds it: a person's yes puts the new words in place. When the code has to change too, leave it out."},
+				"checkCode": Schema{"type": "boolean", "description": "true when a person says that they want to look at the code before it is merged. Only they can take that back, in the app."},
 				"requirements": array(object([]string{"feature", "op", "name"}, Schema{"feature": str("Its slug."), "op": oneOf("What it does to the requirement.", "add", "modify", "remove", "rename"), "name": str("The requirement's name; for modify, remove and rename exactly as it is built."),
 					"newName": str("Only for rename."), "text": str("The whole text. For remove: why it goes.")}), "What the change does. For an existing change these replace all it had."),
 				"tests": reports, "links": links, "inputs": array(text, "The inputs it answers, such as OT-3.")}), "Work to add or alter."),
@@ -393,7 +394,9 @@ var All = []Tool{
 			if open := now.Tasks - now.Done - len(now.Asks) - len(now.Unclear); open > 0 && slices.Contains([]string{store.Review, store.Release, store.Shipped}, in.Stage) {
 				out += fmt.Sprintf("\n\n%d of its open tasks are the agents': do them, or say in “tasks” with @person which only a person can do.", open)
 			}
-			if c.project.AgentsMerge && in.Stage == store.Review && now.Tasks == now.Done {
+			if now.CheckCode && in.Stage == store.Review {
+				out += "\n\n" + dossier.Checked
+			} else if c.project.AgentsMerge && in.Stage == store.Review && now.Tasks == now.Done {
 				out += "\n\n" + dossier.Merge(c.project)
 			}
 			for _, a := range now.Unclear {
