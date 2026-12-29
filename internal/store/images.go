@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Image is a picture of a change, an idea or a feature: how it was, how it is, or one way it could be.
@@ -22,6 +23,9 @@ type Image struct {
 const (
 	MaxImage  = 8 << 20
 	maxImages = 30
+	// Pictures of a text that is not kept yet belong to nothing: so many may, and for so long.
+	maxLoose   = 300
+	looseLives = 30 * 24 * time.Hour
 )
 
 // ImageKinds are what a picture can show.
@@ -65,6 +69,18 @@ func (t *tx) imageOf(i Image) (string, error) {
 	if !slices.Contains(ImageKinds, i.Kind) {
 		return "", problem("The kind of a picture is before, after, variant or nothing.")
 	}
+	if i.Ref == "" && t.who.Kind == Human { // shown in a text that is still being written
+		if err := t.exec("DELETE FROM images WHERE project_id = ? AND ref = '' AND created_at < ?", t.project.ID, t.now-int64(looseLives.Seconds())); err != nil {
+			return "", err
+		}
+		var n int
+		if err := t.QueryRowContext(t.ctx, "SELECT count(*) FROM images WHERE project_id = ? AND ref = ''", t.project.ID).Scan(&n); err != nil {
+			return "", err
+		} else if n >= maxLoose {
+			return "", problem("Too many pictures belong to texts that were never added.")
+		}
+		return "", nil
+	}
 	refs, err := t.refs([]string{i.Ref})
 	if err != nil {
 		return "", err
@@ -96,6 +112,9 @@ func (s *Store) AddImage(ctx context.Context, who Actor, p *Project, i Image, bo
 		id, err = t.insert("INSERT INTO images (project_id, ref, kind, label, type, body, by, by_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", p.ID, ref, i.Kind, i.Label, kind, body, who.Name, who.Kind, t.now)
 		if err != nil {
 			return err
+		}
+		if ref == "" {
+			return nil
 		}
 		return t.note("pictured", ref, i.Label, i.Kind)
 	})

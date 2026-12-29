@@ -16,7 +16,8 @@ const (
 	maxUploads  = 1000 // waiting at once
 )
 
-// uploads are the addresses given to agents that each take one picture: an agent on MCP holds no token it could send.
+// uploads are the addresses given to agents that each take one picture, or show one: an agent on MCP holds no token it
+// could send.
 type uploads struct {
 	sync.Mutex
 	all map[string]upload
@@ -26,10 +27,19 @@ type upload struct {
 	who     store.Actor
 	project store.Project
 	image   store.Image
+	show    bool // the picture that is there, instead of taking one
 	until   time.Time
 }
 
 func (s *Server) upload(who store.Actor, p *store.Project, i store.Image) (string, error) {
+	return s.await(upload{who: who, project: *p, image: i})
+}
+
+func (s *Server) show(who store.Actor, p *store.Project, id int64) (string, error) {
+	return s.await(upload{who: who, project: *p, image: store.Image{ID: id}, show: true})
+}
+
+func (s *Server) await(u upload) (string, error) {
 	s.uploads.Lock()
 	defer s.uploads.Unlock()
 	if s.uploads.all == nil {
@@ -44,18 +54,42 @@ func (s *Server) upload(who store.Actor, p *store.Project, i store.Image) (strin
 		return "", store.Problems{"Too many pictures are awaited. Send those first."}
 	}
 	secret := store.Secret()
-	s.uploads.all[secret] = upload{who, *p, i, time.Now().Add(uploadLives)}
+	u.until = time.Now().Add(uploadLives)
+	s.uploads.all[secret] = u
 	return s.tools.Address + pathUpload + secret, nil
 }
 
-func (s *Server) uploaded(w http.ResponseWriter, r *http.Request, _ *visitor) error {
-	secret := r.PathValue("secret")
+// awaited is what an address was given for; it works once.
+func (s *Server) awaited(secret string, show bool) (upload, error) {
 	s.uploads.Lock()
+	defer s.uploads.Unlock()
 	u, ok := s.uploads.all[secret]
+	if !ok || u.show != show || time.Now().After(u.until) {
+		return u, errNotFound
+	}
 	delete(s.uploads.all, secret)
-	s.uploads.Unlock()
-	if !ok || time.Now().After(u.until) {
-		return errNotFound
+	return u, nil
+}
+
+func (s *Server) shown(w http.ResponseWriter, r *http.Request, _ *visitor) error {
+	u, err := s.awaited(r.PathValue("secret"), true)
+	if err != nil {
+		return err
+	}
+	kind, body, err := s.Store.ImageBody(r.Context(), u.project.ID, u.image.ID)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", kind)
+	w.Header().Set("Cache-Control", "no-store")
+	_, err = w.Write(body)
+	return err
+}
+
+func (s *Server) uploaded(w http.ResponseWriter, r *http.Request, _ *visitor) error {
+	u, err := s.awaited(r.PathValue("secret"), false)
+	if err != nil {
+		return err
 	}
 	return s.takeImage(w, r, u.who, &u.project, u.image)
 }

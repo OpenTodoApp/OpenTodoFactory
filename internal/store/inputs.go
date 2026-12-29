@@ -3,6 +3,10 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -21,12 +25,31 @@ type Input struct {
 	Closed  int64    `json:"closed"`
 	Changes []string `json:"changes"` // what it became
 	Source  string   `json:"source"`  // the issue it was
+	Tags    []string `json:"tags"`
+	Refs    []string `json:"refs"`   // other entries it is linked to
+	Links   []string `json:"links"`  // addresses of pages elsewhere
+	Images  []int64  `json:"images"` // the numbers of its pictures
 	// Known says that someone of the project wrote it or let it in. Held is what it means where agents work without a
 	// person's yes: they do not see it, and nothing is made of it.
 	Known bool   `json:"known"`
 	Held  bool   `json:"held"`
 	Notes []Note `json:"notes"`
 }
+
+// About is what an input belongs to, all of it optional.
+type About struct {
+	Feature string   `json:"feature"`
+	Tags    []string `json:"tags"`
+	Refs    []string `json:"refs"`
+	Links   []string `json:"links"`
+}
+
+// Limits of what an input belongs to.
+const (
+	maxTags  = 10
+	maxTag   = 30 // letters
+	maxLinks = 30 // links, and linked entries
+)
 
 // InputFilter chooses inputs; its zero value is all of them.
 type InputFilter struct {
@@ -38,27 +61,116 @@ type InputFilter struct {
 func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Input, error) {
 	return list(ctx, s.rd, func(r scanner) (Input, error) {
 		var i Input
-		var changes, notes string
-		if err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &i.Source, &i.Known, &i.Held, &notes, &changes); err != nil {
+		var changes, notes, tags, refs, links, images string
+		if err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &i.Source, &i.Known, &i.Held, &notes, &changes, &tags, &refs, &links, &images); err != nil {
 			return i, err
 		}
 		i.Changes = split(changes)
-		return i, json.Unmarshal([]byte(notes), &i.Notes)
+		return i, errors.Join(json.Unmarshal([]byte(notes), &i.Notes), json.Unmarshal([]byte(tags), &i.Tags), json.Unmarshal([]byte(refs), &i.Refs),
+			json.Unmarshal([]byte(links), &i.Links), json.Unmarshal([]byte(images), &i.Images))
 	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at, i.source, i.trust, i.trust = 0 AND p.agents_accept = 1,
 	  `+talkOf("i")+`,
-	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), '')
+	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), ''), i.tags, i.refs, i.links,
+	  (SELECT json_group_array(m.id ORDER BY m.id) FROM images m WHERE m.project_id = i.project_id AND m.ref = p.key || '-' || i.num)
 	  FROM inputs i JOIN projects p ON p.id = i.project_id LEFT JOIN features f ON f.id = i.feature_id
 	  WHERE i.project_id = ?1 AND (?2 = '' OR i.state = ?2) AND (?3 = '' OR f.slug = ?3) AND (?4 = '' OR p.key || '-' || i.num = ?4)
 	  AND (?5 = 0 OR i.id IN (SELECT input_id FROM input_changes WHERE change_id = ?5)) ORDER BY i.id DESC LIMIT 500`, project, f.State, f.Feature, f.Ref, f.change)
 }
 
-// AddInput keeps what someone said. It is about a feature, or about the whole product.
-func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, feature, words string) (ref string, err error) {
+// AddInput keeps what someone said. Pictures its text shows, sent before it had a number, are its own from now on.
+func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, words string, about About) (ref string, err error) {
 	err = s.write(ctx, who, p, func(t *tx) error {
-		ref, err = t.addInput(who, kind, feature, words, "", true)
-		return err
+		if ref, err = t.addInput(who, kind, "", words, "", true); err != nil {
+			return err
+		}
+		if err := t.setAbout(ref, about); err != nil {
+			return err
+		}
+		for _, m := range shown.FindAllStringSubmatch(words, -1) {
+			if err := t.exec("UPDATE images SET ref = ? WHERE id = ? AND project_id = ? AND ref = '' AND by = ? AND by_kind = ?", ref, m[1], p.ID, who.Name, who.Kind); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return ref, err
+}
+
+// shown finds the pictures in a text: ![what it shows](image:12).
+var shown = regexp.MustCompile(`!\[[^\]]*\]\(image:(\d{1,15})\)`)
+
+// SetAbout says anew what an input belongs to.
+func (s *Store) SetAbout(ctx context.Context, who Actor, p *Project, ref string, about About) error {
+	return s.write(ctx, who, p, func(t *tx) error {
+		_, words, err := t.input(ref)
+		if err != nil {
+			return err
+		}
+		if err := t.setAbout(ref, about); err != nil {
+			return err
+		}
+		return t.note("edited", strings.ToUpper(ref), short(words), "")
+	})
+}
+
+func (t *tx) setAbout(ref string, a About) error {
+	n, err := ParseRef(t.project, ref)
+	if err != nil {
+		return err
+	}
+	var bad Problems
+	var feature any
+	if a.Feature != "" {
+		if feature, err = t.feature(a.Feature); err != nil {
+			bad, feature = append(bad, fmt.Sprintf("There is no feature %q.", a.Feature)), nil
+		}
+	}
+	tags := []string{}
+	for _, tag := range a.Tags {
+		tag = strings.Join(strings.Fields(strings.ReplaceAll(tag, ",", " ")), " ")
+		if tag == "" || slices.ContainsFunc(tags, func(x string) bool { return strings.EqualFold(x, tag) }) {
+			continue
+		}
+		if len([]rune(tag)) > maxTag {
+			bad = append(bad, fmt.Sprintf("A tag has up to %d letters: %q is longer.", maxTag, tag))
+		}
+		tags = append(tags, tag)
+	}
+	if len(tags) > maxTags {
+		bad = append(bad, fmt.Sprintf("Up to %d tags.", maxTags))
+	}
+	links := []string{}
+	for _, link := range a.Links {
+		link = strings.TrimSpace(link)
+		if u, err := url.Parse(link); err != nil || u.Host == "" || u.Scheme != "https" && u.Scheme != "http" || len(link) > 2000 {
+			bad = append(bad, fmt.Sprintf("%q is no address: it begins with https:// or http://.", short(link)))
+		} else if !slices.Contains(links, link) {
+			links = append(links, link)
+		}
+	}
+	refs, err := t.refs(a.Refs)
+	var wrong Problems
+	if errors.As(err, &wrong) {
+		bad = append(bad, wrong...)
+	} else if err != nil {
+		return err
+	}
+	refs = slices.DeleteFunc(refs, func(r string) bool { return r == t.project.ref(n) })
+	if len(links) > maxLinks || len(refs) > maxLinks {
+		bad = append(bad, fmt.Sprintf("Up to %d links and %d linked entries.", maxLinks, maxLinks))
+	}
+	if len(bad) > 0 {
+		return bad
+	}
+	var raw [3]string
+	for i, v := range [][]string{tags, refs, links} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		raw[i] = string(b)
+	}
+	return t.exec("UPDATE inputs SET feature_id = ?, tags = ?, refs = ?, links = ? WHERE project_id = ? AND num = ?", feature, raw[0], raw[1], raw[2], t.project.ID, n)
 }
 
 func (t *tx) addInput(by Actor, kind, feature, words, source string, trusted bool) (string, error) {

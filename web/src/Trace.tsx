@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { useData, type Event, type Input, type Pass, type Stage, type Trace } from './api'
 import { many, t } from './i18n'
-import { inline } from './md'
+import { inline, Markdown } from './md'
 import { Ago, LinkMark, OP, Progress, QualityBar, Ref, STAGE, StageMark, TestDot, useHere, Waiting, Who } from './parts'
 import { Link } from './router'
 import { Chip, type Hue } from './ui/Chip'
@@ -99,8 +99,10 @@ export function Said({ input: i, link }: { input: Input; link?: boolean }) {
   const { project } = useHere()
   return (
     <figure className="min-w-0">
-      <blockquote className="border-s-2 border-default ps-3 text-body whitespace-pre-line text-default wrap-anywhere">
-        {link && i.text.length > 600 ? i.text.slice(0, 600) + '…' : i.text}
+      <blockquote className="border-s-2 border-default ps-3">
+        <Markdown small>
+          {link && i.text.length > 600 ? i.text.slice(0, 600).replace(/\s+\S*$/, '') + ' …' : i.text}
+        </Markdown>
       </blockquote>
       <figcaption className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted">
         <Who name={i.by} kind={i.byKind} />

@@ -47,3 +47,13 @@ test('what is made bold, or typed, is Markdown', () => {
   at.innerHTML = 'a <b>b </b>c&nbsp;<i>d</i> <code>x</code> <a href="https://a.b">l</a><br>'
   expect(read(at)).toBe('a **b** c *d* `x` [l](https://a.b)')
 })
+
+test('a picture on its own line is a block, and entries of the project are marked', () => {
+  const x = 'See\n![a b](image:12)\nFAC-3, not XFAC-3 or `FAC-4`'
+  expect(split(x).map((b) => b.kind)).toEqual(['p', 'img', 'p'])
+  expect(join(split(x))).toBe(x)
+  const at = document.createElement('div')
+  at.innerHTML = html(split(x)[2].text, 'FAC')
+  expect(at.querySelectorAll('[data-raw]')).toHaveLength(1)
+  expect(read(at)).toBe('FAC-3, not XFAC-3 or `FAC-4`')
+})

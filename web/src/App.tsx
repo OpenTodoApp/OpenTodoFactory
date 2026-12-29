@@ -18,6 +18,8 @@ const FeaturePage = lazy(() => import('./pages/FeaturePage'))
 const FeaturesPage = lazy(() => import('./pages/Features'))
 const FindingsPage = lazy(() => import('./pages/Findings'))
 const InboxPage = lazy(() => import('./pages/Inbox'))
+const GotoPage = lazy(() => import('./pages/Goto'))
+const NewInputPage = lazy(() => import('./pages/NewInput'))
 const HomePage = lazy(() => import('./pages/Home'))
 const ChangesPage = lazy(() => import('./pages/Changes'))
 const EditPage = lazy(() => import('./pages/EditPage'))
@@ -36,7 +38,7 @@ export function App() {
 
 function Inside() {
   const { data: status, error, again } = useData<Status>('/status')
-  const { parts } = usePlace()
+  const { parts, query } = usePlace()
   const project = status?.projects?.find((p) => p.slug === parts[0])
   useLive(project?.slug)
   useEffect(() => {
@@ -78,6 +80,10 @@ function Inside() {
         <Suspense fallback={null}>
           {!page ? (
             <HomePage key={key} />
+          ) : page === 'new' && project.role !== 'viewer' ? (
+            <NewInputPage key={key + query} />
+          ) : new RegExp(`^${project.key}-\\d+$`).test(page) ? (
+            <GotoPage key={key} name={page} />
           ) : page === 'inbox' ? (
             <InboxPage key={key} open={id} />
           ) : page === 'feedback' ? (

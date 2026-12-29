@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
-import { AddInput } from '../AddInput'
 import { Pictures, TurnCard, useMake } from '../Decide'
 import { Beside, Chat } from '../Chat'
 import { DropPictures } from '../Drop'
+import { useFacts, type About } from '../Facts'
 import { HandOver, InLine, InputList } from '../Hand'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
-import { Box, Comment, Head, isPull, Label, Row, Sheet, State, useAreas, Verdict } from '../List'
+import { Box, Comment, Head, isPull, Label, OnlyTag, Row, Sheet, State, Verdict } from '../List'
 import { Markdown } from '../md'
 import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
 import { plain, tidy } from '../plain'
@@ -26,7 +26,7 @@ export default function InboxPage({ open }: { open?: string }) {
   const { data: decisions } = useData<Decision[]>(open ? null : base + '/decisions?state=waiting')
   const job = useJob()
   const [handing, setHanding] = useState<string[]>()
-  const [adding, setAdding] = useState(false)
+  const tag = query.get('tag')
   if (open) {
     const i = data?.find((x) => x.ref === open)
     return (
@@ -39,7 +39,9 @@ export default function InboxPage({ open }: { open?: string }) {
       </Page>
     )
   }
-  const ideas = data?.filter((i) => i.kind === 'idea').toSorted((a, b) => b.created - a.created)
+  const ideas = data
+    ?.filter((i) => i.kind === 'idea' && (!tag || i.tags.includes(tag)))
+    .toSorted((a, b) => b.created - a.created)
   const asks = new Set(decisions?.flatMap((d) => d.refs))
   return (
     <Page
@@ -47,7 +49,7 @@ export default function InboxPage({ open }: { open?: string }) {
       actions={
         edit && (
           <>
-            <Button variant="primary" onClick={() => setAdding(true)}>
+            <Button variant="primary" onClick={() => go(`/${project.slug}/new`)}>
               <Icon name="plus" />
               {t('New idea')}
             </Button>
@@ -56,6 +58,7 @@ export default function InboxPage({ open }: { open?: string }) {
       }
     >
       <IdeasTabs at={state} />
+      {tag && <OnlyTag tag={tag} href={`/${project.slug}/inbox`} />}
       <JobPanel job={job} />
       {!data && <Waiting error={error} />}
       {ideas && !ideas.length && (
@@ -80,7 +83,6 @@ export default function InboxPage({ open }: { open?: string }) {
           label={(i) => asks.has(i.ref) && <Label hue="orange">{t('Waits for you')}</Label>}
         />
       )}
-      {adding && <AddInput open kind="idea" onClose={() => setAdding(false)} />}
       {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>
   )
@@ -227,7 +229,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const { data: trace } = useData<Trace>(i.changes.length ? `${root}/trace/${i.ref}` : null)
   const { data: images } = useData<Image[]>(`${root}/images?ref=${i.ref}`)
   const make = useMake()
-  const areas = useAreas()
   const [dismissing, setDismissing] = useState(false)
   const [why, setWhy] = useState('')
   const settle = (state: string, outcome = '') => run(() => ask('PUT', base, { state, outcome }))
@@ -238,6 +239,19 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const out = made.length > 0 && made.every((c) => c.stage === 'shipped' || c.stage === 'dropped')
   const at = made.length ? (proposed.length ? 2 : out ? 4 : 3) : chosen.length && !asked.length ? 2 : 1
   const { title, rest } = plain(i.text)
+  const { facts, dialog } = useFacts(
+    i,
+    edit
+      ? (more: Partial<About>) => {
+          const { feature, tags, refs, links } = i
+          void run(() => ask('PUT', base + '/about', { feature, tags, refs, links, ...more }))
+        }
+      : undefined,
+    i.kind,
+    i.ref,
+  )
+  // Those the text shows are not shown again under it.
+  const loose = images?.filter((x) => !i.text.includes(`](image:${x.id})`))
   const alert = isAlert(i)
   const line = find(i.ref)
   const answer = i.notes.findLast((n) => n.byKind === 'agent')
@@ -298,17 +312,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
               ))}
             </ol>,
           ],
-          !!i.feature && [
-            t('About'),
-            <span key="about" className="flex flex-wrap items-center gap-2">
-              {areas([i.feature]).map((a) => (
-                <Label key={a}>{a}</Label>
-              ))}
-              <Link href={`/${project.slug}/features/${i.feature}`} className="text-accent hover:underline">
-                {i.feature}
-              </Link>
-            </span>,
-          ],
           !!i.source && [
             t('Came from'),
             <a
@@ -330,6 +333,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
             )),
           ],
         ]}
+        wide={facts}
       >
         <JobPanel job={job} />
         {i.state === 'dismissed' && (
@@ -389,10 +393,11 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
         )}
         <Comment by={i.by} kind={i.byKind} at={i.created}>
           <Markdown small>{rest || tidy(i.text)}</Markdown>
-          {images && images.length > 0 && <Pictures of={i.ref} images={images} />}
+          {loose && loose.length > 0 && <Pictures of={i.ref} images={loose} />}
         </Comment>
-        {edit && !images?.length && <Pictures of={i.ref} images={[]} />}
+        {edit && !loose?.length && <Pictures of={i.ref} images={[]} />}
       </Sheet>
+      {dialog}
       {dismissing && (
         <Dialog
           title={t('Dismiss {ref}', { ref: i.ref })}

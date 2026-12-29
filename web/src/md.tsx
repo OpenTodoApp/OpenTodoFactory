@@ -1,20 +1,27 @@
 // Markdown as React elements: what the specs, changes and pages of a project use. Nothing in it is ever HTML, and a link
 // leads only to http(s), mail or a page of the app.
-import { Fragment, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, type ReactNode } from 'react'
 import { t } from './i18n'
+import { Enlarge, type Picture } from './Large'
 import { pieces } from './outline'
+import { HereContext } from './parts'
+import { PICTURE } from './rich'
+import { Link } from './router'
 
 const INLINE =
   /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
 
+const WITH_REFS = new RegExp(INLINE.source + /|(?<![\w/-])([A-Z][A-Z0-9]{0,9}-\d{1,7})(?![\w-])/.source)
+
 const KEYS = /^(?:(?:g|G) )?(?:[A-Za-z0-9?/]|Esc|Enter|Tab|Space|(?:Ctrl|Cmd|Alt|Shift|Mod)(?:\+\S{1,6})+)$/
 
-/** One line of Markdown. With `keys`, a key in backticks looks like the key it is. */
-export function inline(text: string, keys = false): ReactNode[] {
+/** One line of Markdown. With `keys`, a key in backticks looks like the key it is; with `refs`, entries of the project are
+ * links, which nothing inside a link may be. */
+export function inline(text: string, keys = false, refs = false): ReactNode[] {
   const out: ReactNode[] = []
   let rest = text
   for (let key = 0; rest; key++) {
-    const m = INLINE.exec(rest)
+    const m = (refs ? WITH_REFS : INLINE).exec(rest)
     if (!m) {
       out.push(rest)
       break
@@ -32,14 +39,48 @@ export function inline(text: string, keys = false): ReactNode[] {
           )),
       )
     else if (m[2] !== undefined) out.push(<code key={key}>{m[2].trim()}</code>)
-    else if (m[3] !== undefined) out.push(<strong key={key}>{inline(m[3], keys)}</strong>)
-    else if (m[4] !== undefined || m[5] !== undefined) out.push(<em key={key}>{inline(m[4] ?? m[5], keys)}</em>)
+    else if (m[3] !== undefined) out.push(<strong key={key}>{inline(m[3], keys, refs)}</strong>)
+    else if (m[4] !== undefined || m[5] !== undefined) out.push(<em key={key}>{inline(m[4] ?? m[5], keys, refs)}</em>)
     else if (m[8] !== undefined) out.push(anchor(key, m[8], m[8].replace(/^https:\/\/(github\.com\/)?/, '')))
+    else if (m[9] !== undefined) out.push(<Entry key={key}>{m[9]}</Entry>)
     else out.push(anchor(key, m[7], inline(m[6] || m[7])))
     rest = rest.slice(m.index + m[0].length)
   }
   return out
 }
+
+/** An entry named in a text leads to it, when it is one of this project. */
+function Entry({ children: ref }: { children: string }) {
+  const here = useContext(HereContext)
+  if (!here || !ref.startsWith(here.project.key + '-')) return ref
+  return <Link href={`/${here.project.slug}/${ref}`}>{ref}</Link>
+}
+
+/** All the pictures of a text, to go from one to the next. */
+const Pictured = createContext<Picture[]>([])
+
+/** A picture kept in Factory, where the text shows it. */
+function Shown({ id, label }: { id: string; label: string }) {
+  const here = useContext(HereContext)
+  const all = useContext(Pictured)
+  if (!here) return label
+  const at = all.findIndex((p) => p.id === Number(id))
+  return (
+    <figure className="overflow-hidden rounded-card border border-default">
+      <Enlarge all={all} at={at} className="block w-full">
+        <img
+          src={`/api/v1/projects/${here.project.slug}/images/${id}`}
+          alt={label || t('Picture')}
+          loading="lazy"
+          className="max-h-[32rem] w-full bg-sunken object-contain"
+        />
+      </Enlarge>
+      {label && <figcaption className="border-t border-soft px-3 py-2 text-meta text-muted">{label}</figcaption>}
+    </figure>
+  )
+}
+
+const words = (text: string) => inline(text, false, true)
 
 function anchor(key: number, href: string, body: ReactNode) {
   if (!/^(https?:\/\/|mailto:)/i.test(href)) return <Fragment key={key}>{body}</Fragment> // a file of the repository
@@ -83,12 +124,18 @@ function blocks(lines: string[], onTick?: (line: string) => void, airy = false):
     const heading = /^(#{1,6})\s+(.*)$/.exec(line)
     if (heading) {
       const Tag = (['h2', 'h2', 'h3', 'h4', 'h5', 'h5'] as const)[heading[1].length - 1]
-      out.push(<Tag key={key}>{inline(heading[2])}</Tag>)
+      out.push(<Tag key={key}>{words(heading[2])}</Tag>)
       i++
       continue
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
       out.push(<hr key={key} />)
+      i++
+      continue
+    }
+    const picture = PICTURE.exec(line)
+    if (picture) {
+      out.push(<Shown key={key} label={picture[1]} id={picture[2]} />)
       i++
       continue
     }
@@ -115,7 +162,7 @@ function blocks(lines: string[], onTick?: (line: string) => void, airy = false):
           <thead>
             <tr>
               {head.map((c, n) => (
-                <th key={n}>{inline(c)}</th>
+                <th key={n}>{words(c)}</th>
               ))}
             </tr>
           </thead>
@@ -123,7 +170,7 @@ function blocks(lines: string[], onTick?: (line: string) => void, airy = false):
             {lines.slice(from, i).map((row, r) => (
               <tr key={r}>
                 {cells(row).map((c, n) => (
-                  <td key={n}>{inline(c)}</td>
+                  <td key={n}>{words(c)}</td>
                 ))}
               </tr>
             ))}
@@ -168,15 +215,15 @@ function blocks(lines: string[], onTick?: (line: string) => void, airy = false):
                       disabled={!onTick}
                       onChange={() => onTick?.(item.line)}
                     />
-                    <span className={task[1] !== ' ' ? 'text-muted' : ''}>{inline(task[2])}</span>
+                    <span className={task[1] !== ' ' ? 'text-muted' : ''}>{words(task[2])}</span>
                   </label>
                 ) : airy && TERM.test(own) ? (
                   <>
-                    <strong className="block">{inline(TERM.exec(own)![1])}</strong>
-                    {inline(own.replace(TERM, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}
+                    <strong className="block">{words(TERM.exec(own)![1])}</strong>
+                    {words(own.replace(TERM, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}
                   </>
                 ) : (
-                  inline(own)
+                  words(own)
                 )}
                 {under.length > 0 &&
                   blocks(
@@ -192,12 +239,19 @@ function blocks(lines: string[], onTick?: (line: string) => void, airy = false):
       continue
     }
     const from = i++
-    while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|\s*```)/.test(lines[i]) && !ITEM.test(lines[i])) i++
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(#{1,6}\s|>|\s*```)/.test(lines[i]) &&
+      !ITEM.test(lines[i]) &&
+      !PICTURE.test(lines[i])
+    )
+      i++
     const said = lines.slice(from, i).join(' ')
     const all = airy ? (
-      pieces(said).map((x, n) => <p key={key + '.' + n}>{inline(x)}</p>)
+      pieces(said).map((x, n) => <p key={key + '.' + n}>{words(x)}</p>)
     ) : (
-      <p key={key}>{inline(said)}</p>
+      <p key={key}>{words(said)}</p>
     )
     // What else was thought of, and not taken, stands apart.
     if (airy && /^\**Alternatives?\b[^.]{0,30}:/i.test(said)) {
@@ -230,9 +284,16 @@ export function Markdown({
 }) {
   if (!children.trim()) return <p className="text-body text-muted">{t('Nothing written yet.')}</p>
   const text = children.replace(/<\/?(details|summary)[^>]*>/g, '').replace(/<!--[\s\S]*?-->/g, '')
+  const lines = text.split('\n')
+  const shown = lines.flatMap((l) => {
+    const m = PICTURE.exec(l)
+    return m ? [{ id: Number(m[2]), name: m[1] || t('Picture') }] : []
+  })
   return (
-    <div className={`prose-md ${small ? 'prose-md--small' : ''} ${airy ? 'prose-md--airy' : ''}`}>
-      {blocks(text.split('\n'), onTick, airy)}
-    </div>
+    <Pictured value={shown}>
+      <div className={`prose-md ${small ? 'prose-md--small' : ''} ${airy ? 'prose-md--airy' : ''}`}>
+        {blocks(lines, onTick, airy)}
+      </div>
+    </Pictured>
   )
 }

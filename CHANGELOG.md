@@ -29,6 +29,10 @@ project can turn on.
   GitHub and what happens then.
 - Pictures are dropped anywhere on the page of an idea, feedback, a change or a feature, or pasted there, several at once.
   While they are dragged, the page says where they go.
+- An idea or feedback is written on a page of its own, as it will look or as Markdown, with pictures pasted or dropped into
+  the text. Type `#` to link another entry. Its feature, tags, linked entries and links stand beside it, and can be changed
+  later on its page, which also says what links to it. Tags show in the lists and narrow them down. What you did not add yet
+  is still there after a reload. Agents get all of it, and can look at the pictures with `see_image`.
 - When a repository has nothing to read in, a window says what that means and how to go on: an agent writes down what the
   product does, you begin with an idea, or you bring your own files, with an example.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its

@@ -126,6 +126,12 @@ export interface Input {
   known: boolean
   held: boolean
   notes: Note[]
+  tags: string[]
+  /** Other entries it is linked to. */
+  refs: string[]
+  /** Addresses of pages elsewhere. */
+  links: string[]
+  images: number[]
 }
 /** A message under an idea, feedback or a change. */
 export interface Note {

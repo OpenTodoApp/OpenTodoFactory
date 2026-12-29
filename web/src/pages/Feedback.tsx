@@ -1,15 +1,14 @@
 // What users say, put together by what they mean, with something to do about it.
 import { useState } from 'react'
-import { AddInput } from '../AddInput'
 import { useData, type Decision, type Input } from '../api'
 import { TurnCard, useMake } from '../Decide'
 import { InputList } from '../Hand'
 import { HandOff } from '../HandOff'
 import { many, t } from '../i18n'
-import { Box, InputRow } from '../List'
+import { Box, InputRow, OnlyTag } from '../List'
 import { Empty, Page, Tabs, useHere, Waiting } from '../parts'
 import { isAlert } from '../queue'
-import { Link, usePlace } from '../router'
+import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
@@ -20,7 +19,7 @@ export default function FeedbackPage() {
   const base = `/projects/${project.slug}`
   const { data: inputs, error } = useData<Input[]>(base + '/inputs')
   const { data: waiting } = useData<Decision[]>(base + '/decisions?state=waiting')
-  const [adding, setAdding] = useState(false)
+  const tag = query.get('tag')
   const make = useMake()
   const [handing, setHanding] = useState<string[]>()
   const here = `/${project.slug}/feedback`
@@ -30,7 +29,7 @@ export default function FeedbackPage() {
         <Waiting error={error} />
       </Page>
     )
-  const said = inputs.filter((i) => i.kind === 'feedback')
+  const said = inputs.filter((i) => i.kind === 'feedback' && (!tag || i.tags.includes(tag)))
   const fresh = said.filter((i) => i.state === 'new' && !i.held).toSorted((a, b) => b.created - a.created)
   const over = said.filter((i) => i.state !== 'new')
   const groups = waiting.map((d) => ({ d, of: fresh.filter((i) => d.refs.includes(i.ref)) })).filter((g) => g.of.length)
@@ -48,7 +47,7 @@ export default function FeedbackPage() {
       title={t('Feedback')}
       actions={
         edit && (
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="primary" onClick={() => go(`/${project.slug}/new?kind=feedback`)}>
             <Icon name="plus" />
             {t('Add feedback')}
           </Button>
@@ -62,6 +61,7 @@ export default function FeedbackPage() {
           { id: 'done', name: t('What became of it'), href: here + '?state=done', count: over.length },
         ]}
       />
+      {tag && <OnlyTag tag={tag} href={`/${project.slug}/feedback`} />}
       {done ? (
         over.length ? (
           <Box title={t('What became of it')} count={over.length}>
@@ -99,7 +99,6 @@ export default function FeedbackPage() {
           )}
         </div>
       )}
-      {adding && <AddInput kind="feedback" onClose={() => setAdding(false)} />}
       {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>
   )

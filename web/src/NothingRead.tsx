@@ -1,6 +1,5 @@
 // The repository has nothing Factory could read in: what that means, and the ways to go on from there.
 import { useState } from 'react'
-import { AddInput } from './AddInput'
 import { ask } from './api'
 import { LastCheck } from './Hand'
 import { t } from './i18n'
@@ -31,7 +30,6 @@ export function NothingRead({ onClose, again }: { onClose: () => void; again: ()
   const { project } = useHere()
   const [queued, setQueued] = useState('')
   const [busy, setBusy] = useState(false)
-  const [adding, setAdding] = useState(false)
   const base = `/projects/${project.slug}`
   const hand = async () => {
     setBusy(true)
@@ -54,7 +52,6 @@ export function NothingRead({ onClose, again }: { onClose: () => void; again: ()
     if (ref) setQueued(ref)
     setBusy(false)
   }
-  if (adding) return <AddInput kind="idea" open onClose={onClose} />
   const line = theLine(project.slug)
   return (
     <Dialog title={t('Nothing to read in yet')} onClose={onClose}>
@@ -109,7 +106,7 @@ export function NothingRead({ onClose, again }: { onClose: () => void; again: ()
               'Best for something new. Features are added here as changes are built, with no files in the repository.',
             )}
           </p>
-          <Button className="justify-self-start" onClick={() => setAdding(true)}>
+          <Button className="justify-self-start" onClick={() => (onClose(), go(`/${project.slug}/new`))}>
             <Icon name="lightbulb" />
             {t('Write an idea')}
           </Button>

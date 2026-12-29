@@ -217,6 +217,10 @@ ALTER TABLE projects ADD COLUMN checked_at INTEGER NOT NULL DEFAULT 0; -- when a
 ALTER TABLE projects ADD COLUMN checked_by TEXT NOT NULL DEFAULT '';
 `, `
 ALTER TABLE projects ADD COLUMN agents_merge INTEGER NOT NULL DEFAULT 0; -- agents merge what was accepted, once its checks pass
+`, `
+ALTER TABLE inputs ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE inputs ADD COLUMN refs TEXT NOT NULL DEFAULT '[]'; -- other entries it is linked to
+ALTER TABLE inputs ADD COLUMN links TEXT NOT NULL DEFAULT '[]'; -- addresses of pages elsewhere
 `}
 
 // Open opens the database of a data folder, making both when they are not there.
