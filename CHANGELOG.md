@@ -16,6 +16,8 @@ project can turn on.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
+- Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
+  from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the

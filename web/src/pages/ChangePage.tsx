@@ -4,6 +4,7 @@ import { Effects, effects, Noticed, Requirements } from '../Behaviour'
 import { Pictures, TurnCard, useMake } from '../Decide'
 import { DropPictures } from '../Drop'
 import { Beside, Chat } from '../Chat'
+import { Enlarge, type Picture } from '../Large'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
 import { t, when } from '../i18n'
@@ -434,12 +435,16 @@ function Shots({ c }: { c: FullChange }) {
   const after = c.images.findLast((i) => i.kind === 'after')
   const others = c.images.filter((i) => i !== before && i !== after)
   if (!c.images.length && !edit) return null
+  const both = [
+    ...(before ? [{ id: before.id, name: t('Before') }] : []),
+    ...(after ? [{ id: after.id, name: t('After') }] : []),
+  ]
   return (
     <section className="grid grid-cols-1 gap-3">
       {(before || after) && (
         <div className={`grid gap-4 ${before && after ? 'md:grid-cols-2' : ''}`}>
-          {before && <Look i={before} name={t('Before')} />}
-          {after && <Look i={after} name={t('After')} />}
+          {before && <Look i={before} name={t('Before')} all={both} at={0} />}
+          {after && <Look i={after} name={t('After')} all={both} at={both.length - 1} />}
         </div>
       )}
       <Pictures of={c.ref} images={others} />
@@ -447,7 +452,7 @@ function Shots({ c }: { c: FullChange }) {
   )
 }
 
-function Look({ i, name }: { i: Image; name: string }) {
+function Look({ i, name, all, at }: { i: Image; name: string; all: Picture[]; at: number }) {
   const { project } = useHere()
   const src = `/api/v1/projects/${project.slug}/images/${i.id}`
   return (
@@ -456,9 +461,9 @@ function Look({ i, name }: { i: Image; name: string }) {
         <span className="font-semibold text-strong">{name}</span>
         <span className="min-w-0 truncate text-muted">{i.label}</span>
       </figcaption>
-      <a href={src} target="_blank" rel="noreferrer" className="grid min-h-40 flex-1 place-items-center bg-sunken p-4">
+      <Enlarge all={all} at={at} className="grid min-h-40 w-full flex-1 place-items-center bg-sunken p-4">
         <img src={src} alt={i.label || name} className="max-h-112 max-w-full rounded-control object-contain" />
-      </a>
+      </Enlarge>
     </figure>
   )
 }
