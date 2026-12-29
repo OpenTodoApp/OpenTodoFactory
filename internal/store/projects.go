@@ -245,8 +245,8 @@ func (s *Store) Counts(ctx context.Context, project int64) (Counts, error) {
 		return c, err
 	}
 	for q, into := range map[string]map[string]int{
-		"SELECT stage, count(*) FROM changes WHERE project_id = ? GROUP BY stage":                                              c.Stages,
-		"SELECT t.state, count(*) FROM tests t JOIN features f ON f.id = t.feature_id WHERE f.project_id = ? GROUP BY t.state": c.Tests,
+		"SELECT stage, count(*) FROM changes WHERE project_id = ? GROUP BY stage": c.Stages,
+		"SELECT t.state, count(DISTINCT f.id || ' ' || CASE t.ref WHEN '' THEN t.id ELSE t.ref END) FROM tests t JOIN features f ON f.id = t.feature_id WHERE f.project_id = ? GROUP BY t.state": c.Tests,
 	} {
 		type pair struct {
 			name string

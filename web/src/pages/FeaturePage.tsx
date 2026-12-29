@@ -14,7 +14,7 @@ import {
 import { Behaviours } from '../Behaviour'
 import { Decided, Pictures } from '../Decide'
 import { DropPictures } from '../Drop'
-import { t } from '../i18n'
+import { many, t } from '../i18n'
 import { Row } from '../List'
 import { inline, Markdown } from '../md'
 import {
@@ -116,7 +116,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
           at('', t('What it does'), f.requirements.length),
           at('doc', t('How it works')),
           at('changes', t('Changes'), mine.length),
-          at('tests', t('Tests'), f.testList.length),
+          at('tests', t('Tests'), once(f.testList).length),
           at('decisions', t('Decisions')),
           at('feedback', t('Feedback'), f.said.length),
         ]}
@@ -298,6 +298,16 @@ function ComingCard({ c }: { c: Coming }) {
   )
 }
 
+/** once puts what one test checks together: a test is one, however many cases it checks. */
+export function once(tests: Test[]): Test[][] {
+  const all = new Map<string, Test[]>()
+  for (const x of tests) {
+    const k = x.ref ? `${x.feature} ${x.ref}` : String(x.id)
+    all.set(k, [...(all.get(k) ?? []), x])
+  }
+  return [...all.values()]
+}
+
 export function TestList({ tests }: { tests: Test[] }) {
   if (!tests.length)
     return (
@@ -307,23 +317,32 @@ export function TestList({ tests }: { tests: Test[] }) {
     )
   return (
     <ul className="panel">
-      {tests.map((x) => (
-        <li
-          key={x.id}
-          className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-4 py-1.5 last:border-0"
-        >
-          <TestDot state={x.state} />
-          <span className="min-w-0 flex-1 basis-64">
-            <span className="block truncate text-body">{x.title || x.scenario || x.requirement}</span>
-            <span className="block truncate text-meta text-muted">
-              {x.requirement}
-              {x.scenario && ` › ${x.scenario}`}
+      {once(tests).map((cases) => {
+        const x = cases[0]!
+        return (
+          <li
+            key={x.id}
+            className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-0.5 border-b border-soft px-4 py-1.5 last:border-0"
+          >
+            <TestDot state={x.state} />
+            <span className="min-w-0 flex-1 basis-64">
+              <span className="block truncate text-body">
+                {cases.length > 1
+                  ? many('One test for one case|One test for {n} cases', cases.length)
+                  : x.title || x.scenario || x.requirement}
+              </span>
+              {cases.map((c) => (
+                <span key={c.id} className="block truncate text-meta text-muted">
+                  {c.requirement}
+                  {c.scenario && ` › ${c.scenario}`}
+                </span>
+              ))}
             </span>
-          </span>
-          {x.kind && <Chip>{x.kind}</Chip>}
-          {x.ref && <span className="max-w-72 truncate font-mono text-hint text-muted">{x.ref}</span>}
-        </li>
-      ))}
+            {x.kind && <Chip>{x.kind}</Chip>}
+            {x.ref && <span className="max-w-72 truncate font-mono text-hint text-muted">{x.ref}</span>}
+          </li>
+        )
+      })}
     </ul>
   )
 }
