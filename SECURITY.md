@@ -11,6 +11,8 @@ Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/Op
   never change accounts, keys or tokens. A token can be read-only.
 - An agent cannot accept a proposal unless the project allows it, and never one that comes from an input of somebody who
   is not trusted.
+- A correction of how a requirement reads needs no pull request, so it waits for a person's yes in every project, also where
+  agents may accept.
 - A person merges, unless a person who runs the project lets agents merge what was accepted (off at first; an agent cannot
   turn it on). The server itself never merges: agents do, with their own access to GitHub, so protect the branch there if a
   rule must hold. While it is on, a pull request from outside is not linked to a change by the number in its title.

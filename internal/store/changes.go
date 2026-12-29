@@ -72,6 +72,8 @@ type Change struct {
 	Unclear []spec.Ask `json:"unclear,omitempty"`
 	// Summary is what changes for who uses the product, in a sentence or two of plain words.
 	Summary string `json:"summary"`
+	// WordsOnly is a correction of how built requirements read: the product stays as it is, and a person's yes is all it needs.
+	WordsOnly bool `json:"wordsOnly"`
 	// Gist is the first words of why, for whoever has to say yes without reading it all.
 	Gist string `json:"gist"`
 	// Steps are, while someone is on it, the tasks around where they are: the last that are done, then the next.
@@ -139,7 +141,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var num, started, beat int64
 		var priority int
 		var tasks, features, waits, who, note string
-		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.Gist,
+		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.WordsOnly, &c.Gist,
 			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &c.Waiting, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
@@ -157,7 +159,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 			c.Steps = spec.Around(tasks, 2, 2)
 		}
 		return c, err
-	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, substr(c.why, 1, 1200), c.tasks,
+	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, c.words_only, substr(c.why, 1, 1200), c.tasks,
 	  coalesce((SELECT group_concat(DISTINCT f.slug) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = c.id), ''),
 	  coalesce((SELECT group_concat('`+p.Key+`-' || o.num) FROM waits w JOIN changes o ON o.id = w.on_id WHERE w.change_id = c.id AND o.stage IN `+open+`), ''),
 	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
@@ -307,11 +309,13 @@ type ChangeEdit struct {
 	Priority     *string         `json:"priority,omitempty"`
 	Waits        *[]string       `json:"waits,omitempty"`
 	Requirements *[]FeatureDelta `json:"requirements,omitempty"`
+	WordsOnly    *bool           `json:"wordsOnly,omitempty"`
 }
 
 type row struct {
 	id, num            int64
 	slug, title, stage string
+	words              bool // corrects words only
 }
 
 func (t *tx) change(ref string) (row, error) {
@@ -320,8 +324,8 @@ func (t *tx) change(ref string) (row, error) {
 	if err != nil {
 		num = -1
 	}
-	return one(c, t.QueryRowContext(t.ctx, "SELECT id, num, slug, title, stage FROM changes WHERE project_id = ? AND (num = ? OR slug = ?)", t.project.ID, num, ref).
-		Scan(&c.id, &c.num, &c.slug, &c.title, &c.stage))
+	return one(c, t.QueryRowContext(t.ctx, "SELECT id, num, slug, title, stage, words_only FROM changes WHERE project_id = ? AND (num = ? OR slug = ?)", t.project.ID, num, ref).
+		Scan(&c.id, &c.num, &c.slug, &c.title, &c.stage, &c.words))
 }
 
 // maxSummary keeps what a person decides from to a glance.
@@ -382,6 +386,24 @@ func (t *tx) editChange(c *row, e ChangeEdit) error {
 		}
 		if err := t.setDeltas(c.id, *e.Requirements); err != nil {
 			return err
+		}
+	}
+	if e.WordsOnly != nil && *e.WordsOnly != c.words {
+		if c.stage != Proposed {
+			return problem("%s is %s: only a change that is still proposed can become a correction of words, or stop being one.", t.project.ref(c.num), c.stage)
+		}
+		c.words = *e.WordsOnly
+		if err := t.exec("UPDATE changes SET words_only = ? WHERE id = ?", c.words, c.id); err != nil {
+			return err
+		}
+	}
+	if c.words {
+		var more bool
+		if err := t.QueryRowContext(t.ctx, "SELECT tasks <> '' OR EXISTS (SELECT 1 FROM deltas WHERE change_id = c.id AND op NOT IN ('modify','rename')) FROM changes c WHERE id = ?", c.id).Scan(&more); err != nil {
+			return err
+		}
+		if more {
+			return problem("A change with “wordsOnly” may only modify or rename requirements that are built, and has no tasks. This is an ordinary change: leave “wordsOnly” out.")
 		}
 	}
 	if err := t.exec("UPDATE changes SET updated_at = ? WHERE id = ?", t.now, c.id); err != nil {
@@ -473,7 +495,7 @@ func (t *tx) addChange(slug, title, stage, origin string) (row, error) {
 	if taken(err) == ErrTaken {
 		return row{}, problem("There is a change with the slug %q already: revise it by its ref, or choose another slug.", slug)
 	}
-	return row{id, n, slug, title, stage}, err
+	return row{id, n, slug, title, stage, false}, err
 }
 
 // EditChange alters a change.
@@ -560,6 +582,19 @@ func (t *tx) moveTo(c *row, stage, note string) error {
 		return nil
 	}
 	ref := t.project.ref(c.num)
+	if c.words && stage != Dropped && stage != Proposed {
+		switch {
+		case c.stage == Shipped && stage == Next:
+			return nil // the yes that would put it in line was all it needed
+		case c.stage == Shipped: // said below
+		case t.who.Kind != Human:
+			return problem("%s corrects words only: there is nothing to build, and it is done as soon as a person says yes, which only they can.", ref)
+		case stage != Next && stage != Shipped:
+			return problem("%s corrects words only: there is nothing to plan or to build. Say yes, and the new words are in place, or no.", ref)
+		default:
+			return t.correct(c, t.who.Name, note)
+		}
+	}
 	if c.stage == Shipped {
 		return problem("%s is shipped: what it did is in the features. Make a new change, or restore an earlier revision of the feature.", ref)
 	}
@@ -597,6 +632,19 @@ func (t *tx) endWork(change int64) error {
 	return t.exec("UPDATE runs SET ended_at = ? WHERE change_id = ? AND ended_at = 0", t.now, change)
 }
 
+// correct puts the new words of a change in place, on the yes of a person, though an agent may have carried it here.
+func (t *tx) correct(c *row, by, said string) error {
+	was := t.who
+	t.who = Actor{UserID: was.UserID, Name: by, Kind: Human}
+	defer func() { t.who = was }()
+	if err := t.note("accepted", t.project.ref(c.num), c.title, said); err != nil {
+		return err
+	}
+	return t.ship(c, "")
+}
+
+const corrected = "(words corrected with "
+
 // ship makes a change true: its features now have what it added, altered and removed.
 func (t *tx) ship(c *row, note string) error {
 	ref := t.project.ref(c.num)
@@ -627,6 +675,14 @@ func (t *tx) ship(c *row, note string) error {
 	for _, d := range all {
 		if err := t.revise(d.feature, ref+" "+c.title); err != nil {
 			return err
+		}
+		if c.words { // what built it stays what built it
+			had, err := text(t.QueryRowContext(t.ctx, "SELECT evidence FROM requirements WHERE feature_id = ? AND name IN (?, ?)", d.feature, d.Name, renamed[fmt.Sprint(d.feature, d.Name)]))
+			if err != nil && !noRows(err) {
+				return err
+			}
+			had, _, _ = strings.Cut(had, corrected)
+			evidence = strings.TrimSpace(fmt.Sprintf("%s %s%s, yes from %s on %s)", strings.TrimSpace(had), corrected, ref, t.who.Name, time.Unix(t.now, 0).UTC().Format(time.DateOnly)))
 		}
 		name := d.Name
 		if to := renamed[fmt.Sprint(d.feature, name)]; to != "" {
@@ -679,6 +735,10 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 			}
 			if c.stage == Shipped || c.stage == Dropped {
 				bad = append(bad, fmt.Sprintf("%s is %s.", ref, c.stage))
+				continue
+			}
+			if c.words {
+				bad = append(bad, ref+" corrects words only: there is nothing to build, and a person's yes puts the new words in place.")
 				continue
 			}
 			var other string

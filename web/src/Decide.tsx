@@ -8,7 +8,7 @@ import { Label, Verdict } from './List'
 import { need } from './need'
 import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
-import { Link } from './router'
+import { go, Link } from './router'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
 import { Icon, type IconName } from './ui/Icon'
@@ -82,7 +82,7 @@ export function useTurns(): Turn[] | undefined {
     ...trials.map(make.trial),
     ...changes
       .filter((c) => c.stage === 'proposed' && !c.waiting && !asked.has(c.ref) && !back.has(c.ref))
-      .map(make.proposed),
+      .map((c) => make.proposed(c)),
     ...inputs.filter((i) => i.held).map(make.held),
     ...inputs
       .filter((i) => !i.held && i.notes.at(-1)?.byKind === 'agent' && !decisions.some((d) => d.refs.includes(i.ref)))
@@ -155,9 +155,10 @@ export function useMake() {
         by: { name: d.by, kind: d.byKind, at: d.created },
       }
     },
-    proposed: (c: Change): Turn => ({
+    /** `read` says that the old and the new words stand beside it. */
+    proposed: (c: Change, read?: boolean): Turn => ({
       key: c.ref,
-      kind: t('Proposed'),
+      kind: c.wordsOnly ? t('Words to correct') : t('Proposed'),
       icon: 'circle-dot',
       hue: 'violet',
       href: at('/changes/' + c.ref),
@@ -166,24 +167,45 @@ export function useMake() {
       context: c.summary || c.gist,
       advice: c.byKind === 'agent' ? t('{name} suggests it.', { name: c.by }) : t('{name} wishes it.', { name: c.by }),
       reason: c.summary ? c.gist : undefined,
-      choices: [
-        {
-          label: t('Build it'),
-          effect: t('It is next up, and an agent can take it.'),
-          best: true,
-          do: () => move(c.ref, 'next', t('{ref} is next up.', { ref: c.ref })),
-        },
-        {
-          label: t('Later'),
-          effect: t('It goes to the backlog, after what is next up.'),
-          do: () => move(c.ref, 'backlog', t('It waits in the backlog.')),
-        },
-        {
-          label: t('No'),
-          effect: t('It is given up, and stays on record.'),
-          do: () => move(c.ref, 'dropped', t('It is given up, and stays on record.')),
-        },
-      ],
+      choices: c.wordsOnly
+        ? [
+            read
+              ? {
+                  label: t('Put these words in place'),
+                  effect: t('The description reads like this from now on. Nothing is built.'),
+                  best: true,
+                  do: () => move(c.ref, 'next', t('The new words are in place.')),
+                }
+              : {
+                  label: t('Read the old and the new'),
+                  effect: t('The product stays as it is: only its description is corrected.'),
+                  best: true,
+                  do: async () => go(at('/changes/' + c.ref)),
+                },
+            {
+              label: t('No'),
+              effect: t('The words stay as they are. It is given up, and stays on record.'),
+              do: () => move(c.ref, 'dropped', t('It is given up, and stays on record.')),
+            },
+          ]
+        : [
+            {
+              label: t('Build it'),
+              effect: t('It is next up, and an agent can take it.'),
+              best: true,
+              do: () => move(c.ref, 'next', t('{ref} is next up.', { ref: c.ref })),
+            },
+            {
+              label: t('Later'),
+              effect: t('It goes to the backlog, after what is next up.'),
+              do: () => move(c.ref, 'backlog', t('It waits in the backlog.')),
+            },
+            {
+              label: t('No'),
+              effect: t('It is given up, and stays on record.'),
+              do: () => move(c.ref, 'dropped', t('It is given up, and stays on record.')),
+            },
+          ],
       words: {
         ask: t('Ask for something else'),
         do: (text) =>

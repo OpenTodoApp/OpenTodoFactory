@@ -51,14 +51,14 @@ export const sentences = (text: string) =>
 const parts = (s: string) => s.match(/`[^`]*`|[\p{L}\p{N}]+|\s+|[^\p{L}\p{N}\s]/gu) ?? []
 
 /** How much two sentences have in common, from 0 to 1. */
-function alike(a: string, b: string): number {
+export function alike(a: string, b: string): number {
   const x = new Set(parts(a).filter((w) => w.trim()))
   const y = new Set(parts(b).filter((w) => w.trim()))
   return [...x].filter((w) => y.has(w)).length / Math.max(x.size, y.size, 1)
 }
 
 /** The new sentence, with what is new in it marked. */
-export function Marked({ before, after }: { before: string; after: string }) {
+export function Marked({ before, after, gone }: { before: string; after: string; gone?: boolean }) {
   const out: { fresh: boolean; text: string }[] = []
   for (const d of diff(parts(before), parts(after))) {
     if (d.op === '-') continue
@@ -68,7 +68,10 @@ export function Marked({ before, after }: { before: string; after: string }) {
   }
   return out.map((p, n) =>
     p.fresh ? (
-      <mark key={n} className="rounded-chip bg-success-soft px-0.5 text-on-success-soft">
+      <mark
+        key={n}
+        className={`rounded-chip px-0.5 ${gone ? 'bg-danger-soft text-on-danger-soft' : 'bg-success-soft text-on-success-soft'}`}
+      >
         {inline(p.text, true)}
       </mark>
     ) : (

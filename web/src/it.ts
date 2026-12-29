@@ -615,6 +615,24 @@ export const it: Record<string, string> = {
   '{n} of {all} checks fail': '{n} controlli su {all} falliscono',
   'An idea': 'Un’idea',
   'Built, say when it is out': 'Costruita, di’ quando è uscita',
+  'Say whether the new words are right': 'Di’ se le parole nuove vanno bene',
+  'The product stays as it is: only its description is corrected. Your yes puts the new words in place at once.':
+    'Il prodotto resta com’è: si corregge solo la descrizione. Con il tuo sì le parole nuove valgono subito.',
+  'The product stays as it is: only its description is corrected.':
+    'Il prodotto resta com’è: si corregge solo la descrizione.',
+  'Words to correct': 'Parole da correggere',
+  'Put these words in place': 'Usa queste parole',
+  'The description reads like this from now on. Nothing is built.':
+    'Da ora la descrizione dice così. Non si sviluppa nulla.',
+  'The new words are in place.': 'Le parole nuove valgono da ora.',
+  'Read the old and the new': 'Leggi il vecchio e il nuovo',
+  'The words stay as they are. It is given up, and stays on record.':
+    'Le parole restano come sono. Viene scartata, e resta agli atti.',
+  'Done: the new words are in place': 'Fatto: le parole nuove valgono già',
+  'The words': 'Le parole',
+  'As it reads now': 'Come dice ora',
+  'As it will read': 'Come dirà',
+  'What was put in place': 'Che cosa dice da allora',
   'Decide whether it is built': 'Decidi se costruirla',
   'Feedback from someone who uses it': 'Feedback di chi la usa',
   'Good. It is done.': 'Bene. È fatta.',
