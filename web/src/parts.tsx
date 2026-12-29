@@ -311,6 +311,8 @@ export function LinkMark({ link }: { link: Change['links'][number] }) {
 // ---- Frames
 
 /** The frame of a page: what it is, what can be done, and its content in one column. The shell scrolls it. */
+/** Every page has the same width and begins at the same edge: `column` in index.css. What is in it fills it, and only running text is
+ * narrower. */
 export function Page({
   title,
   lead,
@@ -325,7 +327,7 @@ export function Page({
   crumbs?: { name: string; href: string }[]
   /** What finds or filters what is on the page. What does something is in the bar. */
   tools?: ReactNode
-  /** As wide as the window, for a board. */
+  /** Open to the right, for a board, whose columns need the room. It begins where every page does. */
   wide?: boolean
   /** A head of its own in place of the title, which stays the name of the tab. */
   head?: ReactNode
@@ -337,7 +339,7 @@ export function Page({
     document.title = [words, project.name, 'Factory'].filter(Boolean).join(' · ')
   }, [words, project.name])
   return (
-    <div className={`mx-auto w-full px-4 pt-6 pb-16 sm:px-6 lg:pt-10 ${wide ? '' : 'max-w-[80rem]'}`}>
+    <div className={`column pt-6 pb-16 lg:pt-10 ${wide ? 'column--open' : ''}`}>
       {crumbs && (
         <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-body text-muted" aria-label={t('Where it is')}>
           {crumbs.map((c) => (

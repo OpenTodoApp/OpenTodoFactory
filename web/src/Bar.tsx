@@ -181,7 +181,7 @@ export function Bar({
       <section
         data-bar
         aria-label={t('What to do now')}
-        className="relative mx-4 mb-4 rounded-surface border border-default bg-pop px-5 pe-3 shadow-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-[calc(100%+1px)] before:h-6 before:bg-linear-to-t before:from-(--ot-sheet) before:to-transparent max-sm:mx-2 max-sm:mb-[max(--spacing(2),env(safe-area-inset-bottom))] max-sm:px-3"
+        className="column-bar relative mb-4 rounded-surface border border-default bg-pop px-5 pe-3 shadow-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-[calc(100%+1px)] before:h-6 before:bg-linear-to-t before:from-(--ot-sheet) before:to-transparent max-sm:mb-[max(--spacing(2),env(safe-area-inset-bottom))] max-sm:px-3"
       >
         {round && (
           <div aria-hidden="true" className="-mx-6 flex gap-1 max-sm:-mx-4">

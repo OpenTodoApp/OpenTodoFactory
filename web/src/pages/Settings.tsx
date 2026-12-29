@@ -34,7 +34,7 @@ export default function SettingsPage({ at }: { at: string }) {
           tab('account', t('Your account')),
         ]}
       />
-      <div className="grid max-w-3xl gap-8">
+      <div className="grid gap-8">
         {at === 'project' && admin && <ProjectForm />}
         {at === 'automation' && admin && <Automation />}
         {at === 'people' && admin && <People />}

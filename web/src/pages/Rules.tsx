@@ -26,7 +26,7 @@ export default function RulesPage() {
   const today = data.rules.flatMap((r) => r.decided).filter((d) => !d.undone && d.decided >= midnight).length
   return (
     <Page title={t('Rules')} head={<></>}>
-      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <header>
           <h1 className="text-display max-sm:text-h1 text-strong">{t('Rules')}</h1>
           <p className="mt-0.5 text-body text-muted">
