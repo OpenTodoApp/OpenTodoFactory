@@ -36,6 +36,8 @@ type Queue struct {
 	// Checked is when an agent last asked what waits, and CheckedBy who; 0 when none ever did.
 	Checked   int64  `json:"checked"`
 	CheckedBy string `json:"checkedBy"`
+	// Next is about when agents look next, when their looks have a rhythm; 0 when nothing can be promised.
+	Next int64 `json:"next"`
 }
 
 // Queue lists what waits for an agent: messages of people first, then what waited for the main branch, then work that was begun, then what is accepted in the
@@ -45,6 +47,14 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 	if err := s.rd.QueryRowContext(ctx, "SELECT checked_at, checked_by FROM projects WHERE id = ?", p.ID).Scan(&q.Checked, &q.CheckedBy); err != nil {
 		return nil, err
 	}
+	looks, err := list(ctx, s.rd, func(r scanner) (at int64, err error) {
+		err = r.Scan(&at)
+		return at, err
+	}, "SELECT at FROM looks WHERE project_id = ?", p.ID)
+	if err != nil {
+		return nil, err
+	}
+	q.Next = nextLook(looks, s.Now().Unix())
 	talks, err := s.talks(ctx, p)
 	if err != nil {
 		return nil, err
@@ -179,6 +189,12 @@ func (s *Store) Checked(ctx context.Context, who Actor, p *Project) error {
 	}
 	return s.write(ctx, who, p, func(t *tx) error {
 		if err := t.exec("UPDATE messages SET read_at = ?, read_by = ? WHERE project_id = ? AND waits = 1 AND read_at = 0", t.now, who.Name, p.ID); err != nil {
+			return err
+		}
+		if err := t.exec("INSERT OR IGNORE INTO looks VALUES (?, ?)", p.ID, t.now); err != nil {
+			return err
+		}
+		if err := t.exec("DELETE FROM looks WHERE project_id = ? AND at < ?", p.ID, t.now-lookKept); err != nil {
 			return err
 		}
 		return t.exec("UPDATE projects SET checked_at = ?, checked_by = ? WHERE id = ?", t.now, who.Name, p.ID)

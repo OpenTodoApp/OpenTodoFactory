@@ -48,6 +48,7 @@ const VERB: Record<string, string> = {
   found: 'found it',
   discussed: 'wrote under it',
   'handed over': 'handed it to the agents',
+  'took back': 'took their answer back',
   'let in': 'let it in',
   tended: 'took it up by itself',
   wrote: 'wrote the page',

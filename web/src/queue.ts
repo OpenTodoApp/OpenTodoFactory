@@ -23,3 +23,6 @@ export const isAlert = (i: Pick<Input, 'by'>) => i.by.endsWith('[bot]')
 /** What to say to an agent that is connected; it finds the rest in Factory. */
 export const theLine = (project: string) =>
   t('Check OpenTodo Factory (project “{project}”) and do what is waiting.', { project })
+
+/** “Claude (Ada)” and “Claude, thread Reminders” are Claude here; the whole name shows when one points at it. */
+export const short = (name: string) => name.replace(/( \(|, ).*$/, '')

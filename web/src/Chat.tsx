@@ -2,14 +2,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { In } from './Bar'
 import { useData, type Decision, type Event, type Note } from './api'
-import { useTell } from './Hand'
+import { Answers, Questions, useAsked } from './Asks'
+import { useTell, WhenRead } from './Hand'
 import { ago, t } from './i18n'
 import { Enlarge } from './Large'
 import { Label } from './List'
 import { Drawn, Points, round, unlisted } from './Marks'
 import { Markdown } from './md'
 import { Ago, Num, useHere } from './parts'
-import { place, useQueue } from './queue'
+import { place, short, useQueue } from './queue'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import { Face } from './ui/Face'
@@ -89,9 +90,6 @@ export function exchange(talk: Note[], decisions: Decision[], events: Event[]): 
   return all.sort((a, b) => a.at - b.at)
 }
 
-/** “Claude (Ada)” and “Claude, thread Reminders” are Claude here; the whole name shows when one points at it. */
-export const short = (name: string) => name.replace(/( \(|, ).*$/, '')
-
 const PRESSED: Record<string, string> = { go: 'Build it', look: 'Look into it first' }
 
 /** The chat of an entry: what was said, and whether it is open where there is no room for it beside the page. */
@@ -113,6 +111,7 @@ export function useChat({
   const { data: events } = useData<Event[]>(reports ? `/projects/${project.slug}/events?ref=${of}` : null)
   const [opened, setOpened] = useState(false)
   const all = exchange(talk, decisions, events ?? [])
+  const asked = useAsked(of)
   const count = all.filter((s) => s.kind !== 'line').length
   const write = edit && !closed
   const open = () => {
@@ -120,7 +119,7 @@ export function useChat({
     // After it is drawn.
     setTimeout(() => (document.getElementById('write') ?? document.getElementById('chat'))?.focus())
   }
-  return { of, all, count, write, closed, can: count > 0 || write, opened, open, close: () => setOpened(false) }
+  return { of, all, asked, count, write, closed, can: count > 0 || write, opened, open, close: () => setOpened(false) }
 }
 
 /** The column beside the page, as high as the window; where there is no room for that, it opens over the page. */
@@ -129,6 +128,7 @@ export function Side({
   close,
   head,
   n,
+  asked,
   none,
   children,
   foot,
@@ -139,6 +139,8 @@ export function Side({
   head?: ReactNode
   /** How many things were said: at a new one it goes to the end. */
   n: number
+  /** What was asked of Factory itself, which stands after all that. */
+  asked: ReturnType<typeof useAsked>
   /** What it says as long as nothing was. */
   none: string
   children: ReactNode
@@ -148,7 +150,7 @@ export function Side({
   const toEnd = () => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight
   }
-  useEffect(toEnd, [n, opened])
+  useEffect(toEnd, [n, asked.all, opened])
   return (
     <In place="side">
       <aside
@@ -178,7 +180,7 @@ export function Side({
           aria-label={t('Chat')}
           className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-5"
         >
-          {n ? (
+          {n || asked.all.length ? (
             <ol className="mt-auto grid grid-cols-1 gap-4">{children}</ol>
           ) : (
             <p className="mt-auto text-body text-muted">{none}</p>
@@ -228,11 +230,12 @@ function Pointed({ n, talk }: { n: Note; talk: Note[] }) {
 
 /** The chat of an entry, beside its page. */
 export function Chat({
-  chat: { of, all, count, write, closed, can, opened, close },
+  chat: { of, all, asked, count, write, closed, can, opened, close },
 }: {
   chat: ReturnType<typeof useChat>
 }) {
   const last = all.findLast((s) => s.kind !== 'line')
+  const waits = all.findLast((s) => s.note?.waits && !s.note.read)
   const talk = all.flatMap((s) => s.note ?? [])
   if (!can) return null
   return (
@@ -240,12 +243,14 @@ export function Chat({
       opened={opened}
       close={close}
       n={count}
+      asked={asked}
       none={t('Nobody has said anything yet. What you write here goes to the agents.')}
-      foot={write && <Write of={of} />}
+      foot={write && <Write of={of} asked={asked} />}
     >
       {all.map((s) => (
-        <One key={s.id} s={s} of={of} now={!closed && s === last} talk={talk} />
+        <One key={s.id} s={s} of={of} now={!closed && s === last} when={s === waits} talk={talk} />
       ))}
+      <Answers asked={asked} asks={all.flatMap((s) => (s.asks && s.asks.state !== 'decided' ? [s.asks.ref] : []))} />
     </Side>
   )
 }
@@ -269,7 +274,7 @@ export const Bubble = ({ mine, children }: { mine: boolean; children: ReactNode 
   </div>
 )
 
-function One({ s, of, now, talk }: { s: Said; of: string; now: boolean; talk: Note[] }) {
+function One({ s, of, now, when, talk }: { s: Said; of: string; now: boolean; when: boolean; talk: Note[] }) {
   const { status, project, edit } = useHere()
   const { unsay } = useTell()
   const line = useQueue().find(of)
@@ -296,6 +301,7 @@ function One({ s, of, now, talk }: { s: Said; of: string; now: boolean; talk: No
         ) : (
           t('Waits for an agent')
         )}
+        {when && <WhenRead />}
         {edit && n.by === status.me!.name && (
           <button type="button" className="text-accent hover:underline" onClick={() => unsay(n.id)}>
             {t('Take it back')}
@@ -393,7 +399,7 @@ export function Line({
 }
 
 /** The field of an entry, which says what becomes of the words once there are some. */
-function Write({ of }: { of: string }) {
+function Write({ of, asked }: { of: string; asked: ReturnType<typeof useAsked> }) {
   const { status } = useHere()
   const { tell } = useTell()
   const [text, setText] = useState('')
@@ -416,6 +422,7 @@ function Write({ of }: { of: string }) {
         void send()
       }}
     >
+      {!text.trim() && <Questions asked={asked} />}
       <Line label={t('Write to the agents')} text={text} set={setText} send={send} can={!!text.trim() && !busy} />
       {!!text.trim() && (
         <div className="px-1 pt-2 text-meta text-muted">

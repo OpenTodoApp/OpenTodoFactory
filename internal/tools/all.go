@@ -222,7 +222,7 @@ var All = []Tool{
 			"options": array(object([]string{"label", "effect"}, Schema{"label": str("What the button says, up to 60 characters."), "effect": str("What happens then, and what it costs, in a sentence."), "image": Schema{"type": "integer", "description": "The number of a picture from add_image that shows it."},
 				"is":      oneOf("Only with a kind: which of its answers this option gives. solved: close (post the reply and close the issue) or open (post it and leave the issue open). look: designs (show designs first) or build (without). merge: merge.", "close", "open", "designs", "build", "merge"),
 				"accepts": array(text, "Proposed changes that choosing it accepts."), "drops": array(text, "Proposed changes that choosing it gives up.")}), "Two to four that differ in more than size. A person can also answer in their own words."),
-			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features."),
+			"recommended": Schema{"type": "integer", "description": "The option you would take, counted from 0."}, "reason": str("Why, in a sentence."), "takes": oneOf("What answering takes of the person: a minute, a phone in the hand, a computer, or calm to look and compare. Without it, one with pictures counts as calm and any other as a minute.", store.Takes...), "refs": array(text, "What it is about: every input it answers (all the feedback that says the same), changes, features."),
 			"kind": oneOf("Only when it is exactly this. solved: a report is solved already, and what is asked is whether to post the reply. look: something people see changes, and what is asked is whether to show designs first. merge: whether to merge a change whose checks pass. Never for a release, deleting or rules: leave it out.", store.KindSolved, store.KindLook, store.KindMerge)},
 		func(ctx context.Context, c *call, in struct {
 			Project     string         `json:"project"`
@@ -232,9 +232,10 @@ var All = []Tool{
 			Options     []store.Option `json:"options"`
 			Recommended int            `json:"recommended"`
 			Reason      string         `json:"reason"`
+			Takes       string         `json:"takes"`
 			Refs        []string       `json:"refs"`
 		}) (string, error) {
-			d, why, err := c.Store.AskOrRule(ctx, c.Actor, c.project, store.Decision{Kind: in.Kind, Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Refs: in.Refs})
+			d, why, err := c.Store.AskOrRule(ctx, c.Actor, c.project, store.Decision{Kind: in.Kind, Question: in.Question, Context: in.Context, Options: in.Options, Recommended: in.Recommended, Reason: in.Reason, Takes: in.Takes, Refs: in.Refs})
 			at := c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
 			if err != nil {
 				return "", err

@@ -1,10 +1,10 @@
 // The way from a person's word to an agent: handing something over, where it is in the line.
 import { useState, type ReactNode } from 'react'
 import { ask, type Input, type Note, type Queued } from './api'
-import { ago, t } from './i18n'
+import { ago, hour, t } from './i18n'
 import { InputRow } from './List'
 import { copy, Num, run, TextArea, useHere, useMinute } from './parts'
-import { place, theLine, useQueue } from './queue'
+import { place, short, theLine, useQueue } from './queue'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import { Icon } from './ui/Icon'
@@ -93,6 +93,38 @@ export function LastCheck({ wait }: { wait?: boolean }) {
           {t('Copy what to tell Claude')}
         </button>
       )}
+    </span>
+  )
+}
+
+/** When what waits is read: about when agents usually look, or else when one last did; and how to make one look now. */
+export function WhenRead({ last }: { /** Say also when one last looked. */ last?: boolean }) {
+  const { project } = useHere()
+  const { queue } = useQueue()
+  useMinute()
+  if (!queue) return null
+  const line = theLine(project.slug)
+  // A look that is due may come any moment; one that did not come is no rhythm any more.
+  const next = queue.next && Date.now() / 1000 - queue.next < 300 ? queue.next : 0
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {(last || !next) && (
+        <span>
+          {queue.checked
+            ? t('{name} looked {time}', { name: short(queue.checkedBy), time: ago(queue.checked) })
+            : t('No agent has looked yet')}
+        </span>
+      )}
+      {!!next && <span>{t('Agents usually look around {time}', { time: hour(next) })}</span>}
+      <button
+        type="button"
+        data-tip={line}
+        className="inline-flex items-center gap-1.5 text-accent hover:underline"
+        onClick={() => void copy(line, t('Copied. Paste it to Claude.'))}
+      >
+        <Icon name="copy" size="xs" />
+        {t('Copy what to tell Claude')}
+      </button>
     </span>
   )
 }

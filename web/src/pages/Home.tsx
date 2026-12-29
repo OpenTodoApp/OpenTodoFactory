@@ -1,12 +1,13 @@
 // Where a person begins: what waits for them, the line of the factory, who is at work and what is next. The bar opens the first.
-import { useState, type ReactNode } from 'react'
-import { ask, useData, type Change, type Counts, type Input } from '../api'
+import { useEffect, useState, type ReactNode } from 'react'
+import { ask, useData, type Change, type Counts, type Input, type Takes } from '../api'
 import { Bar, Stands } from '../Bar'
-import { useTurns } from '../Decide'
+import { useTurns, type Turn } from '../Decide'
 import { LastCheck } from '../Hand'
 import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
 import { Beside, Thoughts, useThoughts, Write } from '../Thoughts'
+import { begin, leave, TAKES } from '../Round'
 import { StageIcon, Standing } from '../List'
 import { BranchClosed } from '../MainBranch'
 import { inline } from '../md'
@@ -17,6 +18,7 @@ import { useQueue } from '../queue'
 import { Link } from '../router'
 import { Steps } from '../Timeline'
 import { isQuiet, LetMerge, Working } from '../Yours'
+import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
 const FEW = 6
@@ -139,6 +141,34 @@ function InLine({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
   )
 }
 
+/** What waits, by what it takes of the person. A group is answered one after the other. */
+function ByTime({ groups }: { groups: [Takes, Turn[]][] }) {
+  const { project } = useHere()
+  return (
+    <section>
+      <h2 className="mb-2 px-3 text-meta font-semibold text-muted">{t('How much time do you have?')}</h2>
+      <ul className="grid gap-3 sm:grid-cols-2">
+        {groups.map(([takes, all]) => (
+          <li key={takes} data-hue={TAKES[takes].hue}>
+            <button
+              type="button"
+              onClick={() => begin(project.slug, all)}
+              className="flex h-full w-full flex-col gap-1.5 rounded-card border border-default bg-surface p-4 text-start hover:border-strong"
+            >
+              <span className="flex w-full items-center gap-2.5">
+                <Icon name={TAKES[takes].icon} size="md" className="text-hue-solid" />
+                <span className="flex-1 text-title text-strong">{t(TAKES[takes].name)}</span>
+                <span className="text-title font-semibold text-strong tabular-nums">{all.length}</span>
+              </span>
+              <span className="line-clamp-2 text-body text-muted">{all.map((d) => d.question).join(' · ')}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export default function HomePage() {
   const { project, edit } = useHere()
   const base = `/projects/${project.slug}`
@@ -147,6 +177,7 @@ export default function HomePage() {
   const open = useData<Change[]>(base + '/changes')
   const { data: inputs } = useData<Input[]>(base + '/inputs?state=new')
   const thoughts = useThoughts()
+  useEffect(() => void leave(), []) // who comes back here ended the round
   const { data: whole } = useData<{ counts: Counts }>(base)
   if (!turns || !open.data || !inputs || !whole)
     return (
@@ -158,6 +189,11 @@ export default function HomePage() {
   const waiting = open.data.filter(held)
   const left = open.data.filter((c) => c.left).toSorted((a, b) => b.updated - a.updated)
   const empty = !open.data.length && !turns.length && !whole.counts.features && !inputs.length
+  // A few stay a list; of many, one sees what fits the time there is.
+  const groups = (Object.keys(TAKES) as Takes[])
+    .map((takes): [Takes, Turn[]] => [takes, turns.filter((d) => d.takes === takes)])
+    .filter(([, all]) => all.length)
+  const lots = edit && turns.length > FEW
   const working = live.filter((c) => !isQuiet(c.work!)).length
   // Nothing to look at: the page asks what comes next, in the middle.
   const calm = edit && !turns.length && !live.length
@@ -187,9 +223,10 @@ export default function HomePage() {
       ) : (
         <div className="mx-auto grid max-w-4xl min-w-0 grid-cols-1 gap-8">
           <BranchClosed />
+          {lots && <ByTime groups={groups} />}
           <List
             name={t('Waits for you')}
-            all={turns.map((d) => (
+            all={(lots ? [] : turns).map((d) => (
               <One key={d.key}>
                 <span data-hue={d.hue} className="mt-[3px] text-hue-solid">
                   <Icon name={d.icon} />
@@ -260,10 +297,17 @@ export default function HomePage() {
           )
         }
       >
-        {turns.length > 0 && (
-          <Link href={turns[0].href} className="ui-btn ui-btn--primary ui-btn--lg">
-            {turns.length > 1 ? t('Open the first') : t('Look at it')}
-          </Link>
+        {lots && groups[0][0] === 'minute' ? (
+          <Button size="lg" variant="primary" onClick={() => begin(project.slug, groups[0][1])}>
+            {t('I have a minute')}
+            <Icon name="arrow-right" />
+          </Button>
+        ) : (
+          turns.length > 0 && (
+            <Link href={turns[0].href} className="ui-btn ui-btn--primary ui-btn--lg">
+              {turns.length > 1 ? t('Open the first') : t('Look at it')}
+            </Link>
+          )
         )}
       </Bar>
     </Page>

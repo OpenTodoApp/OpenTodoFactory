@@ -251,6 +251,15 @@ ALTER TABLE messages ADD COLUMN marks TEXT NOT NULL DEFAULT 'null'; -- places on
 ALTER TABLE inputs ADD COLUMN pieces TEXT NOT NULL DEFAULT 'null'; -- what its message is divided into, as JSON
 `, `
 ALTER TABLE messages ADD COLUMN points TEXT NOT NULL DEFAULT ''; -- what an agent understood, one by one, as JSON
+`, `
+CREATE TABLE looks ( -- when agents asked what waits, of the last days, to know when they usually do
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL, PRIMARY KEY (project_id, at)) STRICT, WITHOUT ROWID;
+`, `
+ALTER TABLE decisions ADD COLUMN takes TEXT NOT NULL DEFAULT ''; -- what answering takes of the person, when the agent said it
+CREATE TABLE answers ( -- the last answer of each person that they can take back, and what it changed, as JSON
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL, refs TEXT NOT NULL, what TEXT NOT NULL, PRIMARY KEY (project_id, user_id)) STRICT;
 `}
 
 // Open opens the database of a data folder, making both when they are not there.
@@ -415,8 +424,24 @@ func (s *Store) write(ctx context.Context, who Actor, p *Project, do func(*tx) e
 	}
 	defer func() { _ = raw.Rollback() }()
 	t := &tx{Tx: raw, ctx: ctx, who: who, project: p, now: s.Now().Unix(), touched: map[int64]bool{}}
+	keep := who.Kind == Human && ctx.Value(keeping{}) != nil
+	var before map[string]map[int64]cells
+	var message int64
+	if keep {
+		if before, err = t.look(); err != nil {
+			return err
+		}
+		if message, err = t.lastMessage(); err != nil {
+			return err
+		}
+	}
 	if err := do(t); err != nil {
 		return err
+	}
+	if keep {
+		if err := t.remember(before, message); err != nil {
+			return err
+		}
 	}
 	for id := range t.touched {
 		if err := t.indexFeature(id); err != nil {

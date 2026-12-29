@@ -45,5 +45,12 @@ export function ago(at: number): string {
   return new Date(at * 1000).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** The time of day, with the day when it is not today. */
+export function hour(at: number): string {
+  const d = new Date(at * 1000)
+  const today = d.toDateString() === new Date().toDateString()
+  return d.toLocaleString(lang, { hour: '2-digit', minute: '2-digit', ...(today ? {} : { weekday: 'long' }) })
+}
+
 export const when = (at: number) =>
   new Date(at * 1000).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })
