@@ -234,6 +234,8 @@ ALTER TABLE runs ADD COLUMN over_at INTEGER NOT NULL DEFAULT 0; -- when what it 
 ALTER TABLE projects ADD COLUMN closed_why TEXT NOT NULL DEFAULT ''; -- why nothing goes to the main branch now, empty while it is open
 ALTER TABLE projects ADD COLUMN closed_by TEXT NOT NULL DEFAULT '';
 ALTER TABLE projects ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0;
+`, `
+ALTER TABLE messages ADD COLUMN marks TEXT NOT NULL DEFAULT 'null'; -- places on a picture it is about, or the answers to them, as JSON
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

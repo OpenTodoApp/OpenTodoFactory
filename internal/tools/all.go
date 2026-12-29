@@ -117,14 +117,24 @@ var All = []Tool{
 			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Text, in.About)
 			return ref + " is in the inbox: " + c.Address + "/" + c.project.Slug + "/inbox/" + ref, err
 		}),
-	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref", "text"},
-		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask.")},
+	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. Where a person pointed at places on a picture, answer each point, and show the new picture: they see it beside the old one. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref"},
+		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask. Not needed with answers."),
+			"answers": array(object([]string{"point", "text"}, Schema{"point": Schema{"type": "integer", "description": "Its number."}, "text": str("What you did about it, or what you need to know, in a sentence.")}), "One for each point a person put on a picture."),
+			"image":   Schema{"type": "integer", "description": "The new picture that answers the points: its number from add_image."},
+			"to":      Schema{"type": "integer", "description": "The message with the points, when more than one waits."}},
 		func(ctx context.Context, c *call, in struct {
-			Project string `json:"project"`
-			Ref     string `json:"ref"`
-			Text    string `json:"text"`
+			Project string              `json:"project"`
+			Ref     string              `json:"ref"`
+			Text    string              `json:"text"`
+			To      int64               `json:"to"`
+			Image   int64               `json:"image"`
+			Answers []store.PointAnswer `json:"answers"`
 		}) (string, error) {
-			return "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref), c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
+			out := "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref)
+			if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
+				return out, c.Store.AnswerMarks(ctx, c.Actor, c.project, in.Ref, in.Text, in.To, in.Image, in.Answers)
+			}
+			return out, c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
 		}),
 	tool("propose", "Propose features, changes and findings",
 		"Writes work into the project, whole or not at all: new features, changes to them, findings (duplicates, inconsistencies, gaps, opportunities, questions) and what became of inputs. It says everything that is wrong at once, so correct it and send it again. "+
@@ -254,21 +264,32 @@ var All = []Tool{
 			url, err := c.Upload(c.Actor, c.project, i)
 			return "Send a PNG, JPEG, WebP or GIF of up to 8 MB within 15 minutes:\n\n    curl --fail-with-body --data-binary @picture.png '" + url + "'\n\nThe address works once.", err
 		}),
-	tool("see_image", "See a picture", "Shows one picture by its number: “image 12”, or “image:12” in the text of an idea. read and brief bring the pictures of an entry by themselves; this is for one that did not fit. The answer also has an address to fetch it as a file.", false, []string{"image"},
-		Schema{"project": project, "image": Schema{"type": "integer", "description": "Its number."}},
+	tool("see_image", "See a picture", "Shows one picture by its number: “image 12”, or “image:12” in the text of an idea. read and brief bring the pictures of an entry by themselves; this is for one that did not fit. With “marks” it is the picture with what a person pointed at in that message drawn in. The answer also has an address to fetch it as a file.", false, nil,
+		Schema{"project": project, "image": Schema{"type": "integer", "description": "Its number. Not needed with marks."}, "marks": Schema{"type": "integer", "description": "The number of the message that points at places on it."}},
 		func(ctx context.Context, c *call, in struct {
 			Project string `json:"project"`
 			Image   int64  `json:"image"`
+			Marks   int64  `json:"marks"`
 		}) (string, error) {
-			kind, _, err := c.Store.ImageBody(ctx, c.project.ID, in.Image)
+			var kind string
+			var err error
+			name := fmt.Sprintf("image %d", in.Image)
+			if in.Marks != 0 {
+				if in.Image, kind, _, err = c.Marked(ctx, c.project.ID, in.Marks); errors.Is(err, errDraw) {
+					return "", refuse("Nothing can be drawn into this picture. The places are in the words of the message; see it without “marks”.")
+				}
+				name = fmt.Sprintf("image %d, with what message %d points at drawn in", in.Image, in.Marks)
+			} else {
+				kind, _, err = c.Store.ImageBody(ctx, c.project.ID, in.Image)
+			}
 			if err != nil {
 				return "", err
 			}
 			if c.Show == nil {
 				return "", refuse("This server shows no pictures here.")
 			}
-			c.shots = []shot{{in.Image, fmt.Sprintf("image %d", in.Image)}}
-			url, err := c.Show(c.Actor, c.project, in.Image)
+			c.shots = []shot{{in.Image, name, in.Marks}}
+			url, err := c.Show(c.Actor, c.project, in.Image, in.Marks)
 			return "As a file (" + kind + "), to fetch within 15 minutes and then open:\n\n    curl --fail -o image-" + strconv.FormatInt(in.Image, 10) + " '" + url + "'\n\nThe address works once.", err
 		}),
 	tool("pipeline", "Pipeline", "The open changes by stage and in order, with who is on each. With stage shipped or dropped, the last of those.", false, nil,
@@ -442,6 +463,7 @@ var All = []Tool{
 				}
 			}
 			if now.Waiting > 0 {
+				c.points(now.Ref, now.Talk)
 				out += "\n\nA person wrote under it and waits. Take it into account, and answer with discuss.\n" + dossier.Talk(now.Talk)
 			}
 			if len(now.Decisions) > 0 {
@@ -619,6 +641,7 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 		x, err := c.Store.Change(ctx, c.project, ref)
 		if err == nil {
 			if !outline {
+				c.points(x.Ref, x.Talk)
 				c.speaks(x.Ref, x.Images, x.FullInputs...)
 			}
 			return dossier.Change(x), nil
@@ -659,6 +682,7 @@ func (c *call) read(ctx context.Context, ref string, outline bool) (string, erro
 			return "", err
 		}
 		if !outline {
+			c.points(x.Ref, x.Talk)
 			c.speaks(x.Ref, x.Images, x.FullInputs...)
 		}
 		return dossier.Change(x), nil
@@ -816,6 +840,7 @@ func (c *call) brief(ctx context.Context, refs []string) (string, error) {
 		}
 	}
 	for _, x := range all {
+		c.points(x.Ref, x.Talk)
 		c.speaks(x.Ref, x.Images, x.FullInputs...)
 	}
 	return dossier.Brief(c.project, all, features), nil

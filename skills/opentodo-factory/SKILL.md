@@ -27,6 +27,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Show how it was, how it is, or variants | `add_image` | `otf image OT-12 FILE -kind before` |
 | See the pictures of an entry | come with `read`, `brief` and `start_work` | `otf call see_image` |
 | See one that did not fit | `see_image` | `otf call see_image` |
+| See what a person pointed at on a picture | comes with `read`; `see_image` with `marks` | `otf call see_image` |
+| Answer each point, with a new picture | `add_image`, then `discuss` with `answers` and `image` | `otf call discuss` |
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 

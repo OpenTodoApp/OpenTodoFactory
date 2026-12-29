@@ -199,11 +199,22 @@ func (s *Server) workRoutes() {
 		if in.Wish == "note" {
 			return s.ok(w, nil, nil)
 		}
-		// With a key the server's own model answers at once; without one, or while it is busy, the message waits.
-		if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", in.Refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
+		return s.ok(w, nil, s.reply(v, p, in.Refs))
+	})
+	s.byHand("POST /images/{id}/marks", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Points  []store.Point `json:"points"`
+			Strokes [][]float64   `json:"strokes"`
+		}
+		if err := read(r, &in); err != nil {
 			return err
 		}
-		return s.ok(w, nil, nil)
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		ref, err := s.Store.Mark(r.Context(), v.actor(), p, store.Marks{Image: id, Points: in.Points, Strokes: in.Strokes})
+		if err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.reply(v, p, []string{ref}))
 	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
@@ -367,5 +378,14 @@ func markdown(w http.ResponseWriter, name, text string) error {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Content-Disposition", `inline; filename="`+name+`.md"`)
 	_, err := w.Write([]byte(text))
+	return err
+}
+
+// reply lets the server's own model answer at once. Without a key, or while it is busy, the message waits.
+func (s *Server) reply(v *visitor, p *store.Project, refs []string) error {
+	_, err := s.agent.Start(v.actor(), p, agent.Answer, "", refs)
+	if errors.Is(err, agent.ErrNoKey) || errors.Is(err, agent.ErrBusy) {
+		return nil
+	}
 	return err
 }

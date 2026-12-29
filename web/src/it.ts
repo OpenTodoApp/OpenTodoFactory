@@ -1008,4 +1008,15 @@ export const it: Record<string, string> = {
   'The pull request is there, but the task to open it is not ticked: {tasks}':
     'La pull request c’è, ma l’attività di aprirla non è spuntata: {tasks}',
   'The agent was told, and nothing is needed from you.': 'L’agente è stato avvisato, e non serve niente da te.',
+  'Which picture': 'Quale immagine',
+  'What is wrong at point {n}?': 'Che cosa non va al punto {n}?',
+  'What is wrong here?': 'Che cosa non va qui?',
+  'Take away point {n}': 'Togli il punto {n}',
+  'Point at it too, and say what is wrong.': 'Indica anche il punto, e scrivi che cosa non va.',
+  Point: 'Indica',
+  Draw: 'Disegna',
+  'Take back the last line': 'Togli l’ultimo tratto',
+  'Send to the agents': 'Manda agli agenti',
+  'With the points': 'Con i punti',
+  'New version': 'Nuova versione',
 }

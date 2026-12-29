@@ -340,7 +340,7 @@ func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, o
 			} else if !there {
 				continue
 			}
-			if err := t.say(num, d.Question+"\n\n**"+words+"**", "", ""); err != nil {
+			if err := t.say(num, d.Question+"\n\n**"+words+"**", "", "", nil); err != nil {
 				return err
 			}
 			if err := t.exec("UPDATE inputs SET tended = 0 WHERE project_id = ? AND num = ?", p.ID, num); err != nil {
