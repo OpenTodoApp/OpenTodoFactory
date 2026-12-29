@@ -316,6 +316,22 @@ export interface Event {
   title: string
   note: string
 }
+/** An idea, feedback or a change with the last that happened to it. */
+export interface Thing {
+  event: number
+  ref: string
+  kind: 'idea' | 'feedback' | 'change'
+  title: string
+  stage: Stage | ''
+  at: number
+}
+/** What came in and what was released since a moment, each with the newest of it. */
+export interface Flow {
+  came: number
+  newest: string
+  out: number
+  shipped: string
+}
 export interface Pass extends Change {
   requirements: FeatureDelta[]
   events: Event[]
