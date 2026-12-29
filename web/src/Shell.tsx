@@ -15,6 +15,7 @@ import { Kbd } from './ui/Kbd'
 import { SidebarItem } from './ui/Sidebar'
 
 const UNDER: Record<string, string> = {
+  edit: 'pipeline',
   changes: 'pipeline',
   findings: 'inbox',
   tests: 'features',

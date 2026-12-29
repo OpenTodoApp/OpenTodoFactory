@@ -1,7 +1,6 @@
 // Every change of the project: as a list to filter, order and act on, or as a board by where they stand.
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { ask, useData, type Change, type Counts, type Input, type Priority, type Ready, type Stage } from '../api'
-import { ChangeEditor } from '../ChangeEditor'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
 import { Label, Row, StageIcon, Standing, Tally, useAreas } from '../List'
@@ -54,7 +53,6 @@ export default function ChangesPage() {
   const [priority, setPriority] = useState<Priority | ''>('')
   const [handing, setHanding] = useState<string[]>()
   const [releasing, setReleasing] = useState<string[]>()
-  const [adding, setAdding] = useState(false)
   const [most, setMost] = useState(PAGE)
   const data = set === 'shipped' ? shipped : set === 'dropped' ? dropped : open.data
   const only = at && !set && at !== 'ready' ? (at as Stage) : stage
@@ -172,7 +170,7 @@ export default function ChangesPage() {
             ]}
           />
           {edit && (
-            <Button variant="primary" onClick={() => setAdding(true)}>
+            <Button variant="primary" onClick={() => go(`/${project.slug}/edit/new`)}>
               <Icon name="plus" />
               <span className="max-sm:sr-only">{t('New change')}</span>
             </Button>
@@ -326,9 +324,6 @@ export default function ChangesPage() {
             'This publishes nothing. It records that people already have it, and what it does becomes part of the features. It cannot be taken back.',
           )}
         </Confirm>
-      )}
-      {adding && (
-        <ChangeEditor onClose={() => setAdding(false)} onSaved={(ref) => go(`/${project.slug}/changes/${ref}`)} />
       )}
     </Page>
   )

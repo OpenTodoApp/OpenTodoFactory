@@ -13,7 +13,6 @@ import {
   type Test,
 } from '../api'
 import { Behaviours } from '../Behaviour'
-import { ChangeEditor } from '../ChangeEditor'
 import { Decided, Pictures } from '../Decide'
 import { t } from '../i18n'
 import { Row } from '../List'
@@ -52,7 +51,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
   const base = `/projects/${project.slug}/features/${encodeURIComponent(slug)}`
   const { data: f, error } = useData<FullFeature>(base)
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
-  const [open, setOpen] = useState<'edit' | 'change' | 'feedback' | 'delete'>()
+  const [open, setOpen] = useState<'edit' | 'feedback' | 'delete'>()
   const ready = !!f
   useEffect(() => {
     if (ready && wanted) document.getElementById('r-' + wanted)?.scrollIntoView({ block: 'start' })
@@ -83,7 +82,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
                 <Icon name="message-square" />
                 {t('Give feedback')}
               </Button>
-              <Button variant="primary" onClick={() => setOpen('change')}>
+              <Button variant="primary" onClick={() => go(`/${project.slug}/edit/new?feature=${f.slug}`)}>
                 <Icon name="plus" />
                 {t('New change')}
               </Button>
@@ -197,13 +196,6 @@ export default function FeaturePage({ slug }: { slug: string }) {
       )}
       {tab === 'history' && <History base={base} />}
       {open === 'edit' && <EditFeature f={f} base={base} onClose={() => setOpen(undefined)} />}
-      {open === 'change' && (
-        <ChangeEditor
-          feature={f.slug}
-          onClose={() => setOpen(undefined)}
-          onSaved={(ref) => go(`/${project.slug}/changes/${ref}`)}
-        />
-      )}
       {open === 'feedback' && <AddInput feature={f.slug} onClose={() => setOpen(undefined)} />}
       {open === 'delete' && (
         <Confirm

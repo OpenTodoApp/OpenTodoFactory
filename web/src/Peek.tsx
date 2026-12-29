@@ -77,7 +77,9 @@ function OneChange({ name }: { name: string }) {
       {c.summary && c.why.trim() && (
         <section>
           <h3 className="mb-2 text-h3 text-strong">{t('Why it came up')}</h3>
-          <Markdown small>{c.why.replace(/^### What changes\n/m, '')}</Markdown>
+          <Markdown small airy>
+            {c.why.replace(/^### What changes\n/m, '')}
+          </Markdown>
         </section>
       )}
     </div>

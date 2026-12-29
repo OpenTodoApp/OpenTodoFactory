@@ -428,7 +428,11 @@ func (s *Store) Answer(ctx context.Context, who Actor, p *Project, ref string, a
 		default:
 			verb = "found wrong"
 			lines[at] = spec.Hand(a.Line, "agent")
-			lines = slices.Insert(lines, at+1, a.Line[:len(a.Line)-len(strings.TrimLeft(a.Line, " \t"))]+"  - Found wrong by "+who.Name+": "+a.Text)
+			end := at + 1 // under its steps
+			for end < len(lines) && strings.TrimSpace(lines[end]) != "" && strings.TrimLeft(lines[end], " \t") != lines[end] && len(spec.Around(lines[end], 1, 1)) == 0 {
+				end++
+			}
+			lines = slices.Insert(lines, end, a.Line[:len(a.Line)-len(strings.TrimLeft(a.Line, " \t"))]+"  - Found wrong by "+who.Name+": "+a.Text)
 			feature, err := text(t.QueryRowContext(ctx, "SELECT f.slug FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = ? ORDER BY d.pos LIMIT 1", c.id))
 			if err != nil && !noRows(err) {
 				return err

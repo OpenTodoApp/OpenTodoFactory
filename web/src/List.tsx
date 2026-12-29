@@ -128,7 +128,7 @@ export function Standing({ of: c }: { of: Change }) {
 }
 
 /** How far something is, as a small ring. */
-function Ring({ part }: { part: number }) {
+export function Ring({ part }: { part: number }) {
   const round = 2 * Math.PI * 6
   return (
     <svg viewBox="0 0 16 16" className="size-4 shrink-0 -rotate-90" aria-hidden="true">

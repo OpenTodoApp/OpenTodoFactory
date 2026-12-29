@@ -6,10 +6,10 @@ import { diff } from './diff'
 import { many, t } from './i18n'
 import { inline, Markdown } from './md'
 import { Label } from './List'
-import { Num, OP, TestDot } from './parts'
-import { Link } from './router'
+import { Empty, Num, OP, TestDot, useHere } from './parts'
+import { Link, usePlace } from './router'
 import type { Hue } from './ui/Chip'
-import { Icon } from './ui/Icon'
+import { Icon, type IconName } from './ui/Icon'
 
 interface Step {
   word: string
@@ -303,48 +303,205 @@ export function Noticed({ c, all }: { c: FullChange; all: string }) {
   )
 }
 
-/** What a change does to one requirement. */
-export function DeltaView({ d, feature }: { d: FeatureDelta; feature: ReactNode }) {
-  const { now, old, kept } = compare(d)
-  const state = (name: string) => d.scenarios.find((s) => s.name === name)?.state
-  const rules = old ? changedRules(old.rules, now.rules) : []
-  const lead = sentences(now.rules)
+/** One thing that happens, in the open: when, and what happens then; for what differs, before beside after. */
+function Case({ b, was, mark, state }: Shown) {
+  const side = (of: Behaviour, old?: Behaviour, quiet?: boolean) => {
+    const h = halves(of)
+    const o = old && halves(old)
+    const say = (now: string, before?: string) =>
+      before !== undefined && before !== now ? <Marked before={before} after={now} /> : inline(now, true)
+    const row = (word: string, lines: string[], from: string[] | undefined, strong: boolean) =>
+      lines.length > 0 && (
+        <>
+          <dt className={`pt-px text-meta font-semibold ${strong && !quiet ? 'text-accent' : 'text-muted'}`}>{word}</dt>
+          <dd className={`grid gap-1 text-body wrap-anywhere ${strong && !quiet ? 'text-strong' : 'text-muted'}`}>
+            {lines.map((x, n) => (
+              <p key={n}>{say(x, from && (from[n] ?? ''))}</p>
+            ))}
+          </dd>
+        </>
+      )
+    return (
+      <dl className="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-3 gap-y-2.5">
+        {row(t('When'), h.when, o?.when, false)}
+        {row(t('Then'), h.then, o?.then, true)}
+      </dl>
+    )
+  }
   return (
-    <section className="panel overflow-hidden">
-      <header className="panel-head">
-        <Label hue={OP[d.op].hue}>{t(OP[d.op].name)}</Label>
-        <h3 className="min-w-0 font-semibold text-strong wrap-anywhere">
-          {d.name}
-          {d.newName && ` → ${d.newName}`}
-        </h3>
-        <span className="ms-auto">{feature}</span>
-      </header>
-      <div className="grid grid-cols-1 gap-3 p-4 empty:hidden">
-        {d.op === 'remove' && d.text && <Markdown small>{d.text}</Markdown>}
-        {d.op === 'add' && lead[0] && (
-          <p className="max-w-3xl text-body text-default wrap-anywhere">{inline(lead[0], true)}</p>
+    <li className="panel overflow-hidden">
+      <header className="flex items-start gap-2.5 px-4 pt-3.5 pb-2">
+        <h4
+          className={`min-w-0 flex-1 text-body font-semibold wrap-anywhere ${mark === 'gone' ? 'text-muted line-through' : 'text-strong'}`}
+        >
+          {b.name}
+        </h4>
+        {!!state && (
+          <span className="mt-0.5">
+            <TestDot state={state} />
+          </span>
         )}
-        {(d.op === 'add' || d.op === 'modify') && (
-          <>
-            <List of={noticed(d)} />
-            <div>
-              {rules.length > 0 && (
-                <More name={many('One rule changes|{n} rules change', rules.length)}>
-                  <Rules all={rules} />
-                </More>
-              )}
-              {kept.length > 0 && (
-                <More name={many('One behaviour stays as it is|{n} behaviours stay as they are', kept.length)}>
-                  <List of={kept.map((b) => ({ b, state: state(b.name) }))} />
-                </More>
-              )}
-              <More name={t('The exact words')}>
-                <Markdown small>{d.text ?? ''}</Markdown>
-              </More>
-            </div>
-          </>
+        {mark && <Label hue={MARK[mark].hue}>{t(MARK[mark].name)}</Label>}
+      </header>
+      {was ? (
+        <div className="grid border-t border-soft md:grid-cols-2">
+          <div className="bg-sunken px-4 py-3">
+            <p className="mb-2 text-meta font-semibold text-muted">{t('Before')}</p>
+            {side(was, undefined, true)}
+          </div>
+          <div className="border-soft px-4 py-3 max-md:border-t md:border-s">
+            <p className="mb-2 text-meta font-semibold text-strong">{t('After')}</p>
+            {side(b, was)}
+          </div>
+        </div>
+      ) : (
+        <div className="px-4 pb-4">{side(b, undefined, mark === 'gone')}</div>
+      )}
+    </li>
+  )
+}
+
+/** What a change does to the requirements: their names at the side, one at a time beside them, with every case open. */
+export function Requirements({ all, at }: { all: FeatureDelta[]; at: string }) {
+  const { project } = useHere()
+  const { query } = usePlace()
+  const n = Math.min(all.length - 1, Math.max(0, Number(query.get('r') ?? 1) - 1 || 0))
+  if (!all.length) return <Empty icon="layers" title={t('It changes no requirement')} />
+  const to = (i: number) => `${at}&r=${i + 1}`
+  const features = [...new Set(all.map((d) => d.feature))]
+  const step = (i: number, icon: IconName, name: string) =>
+    all[i] ? (
+      <Link href={to(i)} className="flex min-w-0 items-center gap-2 text-body text-accent hover:underline">
+        {icon === 'arrow-left' && <Icon name={icon} />}
+        <span className="truncate" data-tip={name}>
+          {all[i].name}
+        </span>
+        {icon === 'arrow-right' && <Icon name={icon} />}
+      </Link>
+    ) : (
+      <span />
+    )
+  return (
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <nav
+        aria-label={t('Requirements')}
+        className="panel max-h-[calc(100dvh-3rem)] overflow-y-auto max-lg:max-h-64 lg:sticky lg:top-6"
+      >
+        {features.map((f) => (
+          <section key={f}>
+            <h3 className="border-b border-soft bg-raised px-4 py-2 text-meta font-semibold text-muted">
+              <Link href={`/${project.slug}/features/${f}`} className="hover:underline">
+                {f}
+              </Link>
+            </h3>
+            <ul>
+              {all.map((d, i) => {
+                const count = noticed(d).length
+                return (
+                  d.feature === f && (
+                    <li key={i} className="border-b border-soft">
+                      <Link
+                        href={to(i)}
+                        aria-current={i === n ? 'true' : undefined}
+                        className={`flex items-start gap-2.5 border-s-2 px-3.5 py-2.5 text-body ${i === n ? 'border-(--ot-accent) bg-selected text-strong' : 'border-transparent text-default hover:bg-hover'}`}
+                      >
+                        <span data-hue={OP[d.op].hue} data-tip={t(OP[d.op].name)} className="mt-[3px] text-hue-solid">
+                          <Icon name={SIGN[d.op]} label={t(OP[d.op].name)} />
+                        </span>
+                        <span className="min-w-0 flex-1 wrap-anywhere">{d.name}</span>
+                        <Num n={count} />
+                      </Link>
+                    </li>
+                  )
+                )
+              })}
+            </ul>
+          </section>
+        ))}
+      </nav>
+      <div className="grid min-w-0 grid-cols-1 gap-5">
+        <OneDelta key={n} d={all[n]} />
+        {all.length > 1 && (
+          <nav className="grid grid-cols-2 gap-6 border-t border-soft pt-4 [&>:last-child]:justify-self-end">
+            {step(n - 1, 'arrow-left', t('The one before'))}
+            {step(n + 1, 'arrow-right', t('The next one'))}
+          </nav>
         )}
       </div>
-    </section>
+    </div>
+  )
+}
+
+const SIGN: Record<FeatureDelta['op'], IconName> = { add: 'plus', modify: 'pencil', remove: 'x', rename: 'tag' }
+
+/** What a change does to one requirement. */
+function OneDelta({ d }: { d: FeatureDelta }) {
+  const { now, old, kept } = compare(d)
+  const state = (name: string) => d.scenarios.find((s) => s.name === name)?.state
+  const rules: Rule[] = old ? changedRules(old.rules, now.rules) : sentences(now.rules).map((text) => ({ text }))
+  const cases = noticed(d)
+  const [first, ...more] = rules
+  return (
+    <article className="grid grid-cols-1 gap-5">
+      <header>
+        <p className="mb-1.5 flex items-center gap-2 text-meta text-muted">
+          <Label hue={OP[d.op].hue}>{t(OP[d.op].name)}</Label>
+          {d.feature}
+        </p>
+        <h2 className="text-h2 text-strong wrap-anywhere">
+          {d.name}
+          {d.newName && (
+            <span className="flex items-center gap-2">
+              <Icon name="arrow-right" className="text-muted" />
+              {d.newName}
+            </span>
+          )}
+        </h2>
+        {d.op === 'remove' && d.text && (
+          <div className="mt-3">
+            <Markdown airy>{d.text}</Markdown>
+          </div>
+        )}
+        {(d.op === 'add' || d.op === 'modify') && first && (
+          <div className="mt-3 max-w-3xl">
+            {old ? (
+              <Rules all={rules.slice(0, 3)} />
+            ) : (
+              <p className="text-prose leading-relaxed text-default wrap-anywhere">{inline(first.text, true)}</p>
+            )}
+            {(old ? rules.length > 3 : more.length > 0) && (
+              <div className="mt-2">
+                <More name={many('One more rule|{n} more rules', old ? rules.length - 3 : more.length)}>
+                  <div className="py-1">
+                    <Rules all={old ? rules.slice(3) : more} />
+                  </div>
+                </More>
+              </div>
+            )}
+          </div>
+        )}
+      </header>
+      {cases.length > 0 && (
+        <ul className={`grid grid-cols-1 gap-3 ${cases.some((x) => x.was) ? '' : '2xl:grid-cols-2'}`}>
+          {cases.map((x) => (
+            <Case key={x.b.name + x.mark} {...x} />
+          ))}
+        </ul>
+      )}
+      {(d.op === 'add' || d.op === 'modify') && (
+        <div>
+          {kept.length > 0 && (
+            <More name={many('One behaviour stays as it is|{n} behaviours stay as they are', kept.length)}>
+              <List of={kept.map((b) => ({ b, state: state(b.name) }))} />
+            </More>
+          )}
+          <More name={t('The exact words')}>
+            <div className="panel p-4">
+              <Markdown small>{d.text ?? ''}</Markdown>
+            </div>
+          </More>
+        </div>
+      )}
+    </article>
   )
 }

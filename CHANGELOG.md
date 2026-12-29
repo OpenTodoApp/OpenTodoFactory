@@ -16,6 +16,10 @@ project can turn on.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its
   steps and what to expect; one answers with “It works” or what is wrong. What the agents still have to do is apart from it.
 - Links from a change to others open beside it first.
+- Long texts open and close by section, with their contents at the side; requirements are read one at a time, their cases as
+  When and Then; tasks stand by group with how far each is.
+- A change is written on a page of its own, as it will look or as Markdown. Only what was altered is saved, and what was not
+  saved yet is still there after a reload.
 - Pages follow what agents, people and GitHub do without a reload; “at work now” needs a sign of the last ten minutes.
 - A merged pull request no longer releases a change that still has open tasks.
 - Decisions: agents ask with options (`ask`), and write down what was chosen elsewhere (`record_decision`).

@@ -1,16 +1,6 @@
 import { useEffect, useState } from 'react'
-import {
-  ask,
-  useData,
-  type Change,
-  type FeatureDelta,
-  type FullChange,
-  type Image,
-  type Priority,
-  type Stage,
-} from '../api'
-import { DeltaView, Noticed } from '../Behaviour'
-import { ChangeEditor } from '../ChangeEditor'
+import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
+import { Noticed, Requirements } from '../Behaviour'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
@@ -40,6 +30,7 @@ import {
 } from '../parts'
 import { plain } from '../plain'
 import { go, Link, usePlace } from '../router'
+import { Clamp, Reader, Tasks } from '../Reading'
 import { Latest, TraceView } from '../Trace'
 import { Yours } from '../Yours'
 import { Button } from '../ui/Button'
@@ -54,7 +45,7 @@ export default function ChangePage({ name }: { name: string }) {
   const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
   const { data: active } = useData<Change[]>(base + '/changes')
   const areas = useAreas()
-  const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'release'>()
+  const [open, setOpen] = useState<'hand' | 'delete' | 'release'>()
   const make = useMake()
   const [trying, setTrying] = useState<string>()
   useEffect(() => {
@@ -124,43 +115,31 @@ export default function ChangePage({ name }: { name: string }) {
           release={() => setOpen('release')}
           trial={() => setTrying(c.trial)}
           remove={() => setOpen('delete')}
-          edit={() => setOpen('edit')}
+          edit={() => go(`/${project.slug}/edit/${c.ref}`)}
         />
         <Tabs at={tab} tabs={tabs} />
         {tab === 'requirements' ? (
-          <div className="grid max-w-5xl grid-cols-1 gap-4">
-            {c.requirements.map((d, n) => (
-              <DeltaView key={n} d={d} feature={<Of d={d} />} />
-            ))}
-            {!c.requirements.length && <Empty icon="layers" title={t('It changes no requirement')} />}
-          </div>
+          <Requirements all={c.requirements} at={here + '?tab=requirements'} />
         ) : tab === 'tasks' ? (
           c.taskList.trim() ? (
-            <div className="panel max-w-5xl p-5">
-              <Markdown
-                small
-                onTick={
-                  edit && !done
-                    ? (line) =>
-                        void put({
-                          tasks: c.taskList.replace(
-                            line,
-                            line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
-                          ),
-                        })
-                    : undefined
-                }
-              >
-                {c.taskList}
-              </Markdown>
-            </div>
+            <Tasks
+              md={c.taskList}
+              onTick={
+                edit && !done
+                  ? (line) =>
+                      void put({
+                        tasks: c.taskList.replace(line, () =>
+                          line.replace(/\[([ xX])\]/, (_, x: string) => (x === ' ' ? '[x]' : '[ ]')),
+                        ),
+                      })
+                  : undefined
+              }
+            />
           ) : (
             <Empty icon="list-checks" title={t('No task is written down')} />
           )
         ) : tab === 'design' ? (
-          <div className="panel max-w-5xl p-5">
-            <Markdown>{c.design}</Markdown>
-          </div>
+          <Reader>{c.design}</Reader>
         ) : tab === 'way' ? (
           <TraceView of={c.ref} one />
         ) : (
@@ -246,19 +225,14 @@ export default function ChangePage({ name }: { name: string }) {
                 <p className="max-w-3xl text-prose text-strong wrap-anywhere">{inline(c.summary || c.gist, true)}</p>
               )}
               {c.summary && c.why.trim() && (
-                <details className="group" open={c.why.length < 700}>
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 text-body font-semibold text-strong">
-                    <Icon
-                      name="chevron-right"
-                      size="xs"
-                      className="text-muted transition-transform group-open:rotate-90"
-                    />
-                    {t('Why it came up')}
-                  </summary>
-                  <div className="mt-1.5 max-w-3xl">
-                    <Markdown small>{why}</Markdown>
-                  </div>
-                </details>
+                <section className="border-t border-soft pt-4">
+                  <h2 className="mb-2 text-body font-semibold text-strong">{t('Why it came up')}</h2>
+                  <Clamp>
+                    <Markdown small airy>
+                      {why}
+                    </Markdown>
+                  </Clamp>
+                </section>
               )}
             </Comment>
             <Noticed c={c} all={here + '?tab=requirements'} />
@@ -321,7 +295,6 @@ export default function ChangePage({ name }: { name: string }) {
             />
           </Dialog>
         )}
-        {open === 'edit' && <ChangeEditor change={c} onClose={() => setOpen(undefined)} />}
         {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}
         {open === 'release' && (
           <Confirm
@@ -455,15 +428,6 @@ function Bar({
         </Menu>
       )}
     </div>
-  )
-}
-
-function Of({ d }: { d: FeatureDelta }) {
-  const { project } = useHere()
-  return (
-    <Link href={`/${project.slug}/features/${d.feature}`} className="text-meta text-accent hover:underline">
-      {d.feature}
-    </Link>
   )
 }
 

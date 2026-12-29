@@ -20,6 +20,7 @@ const FindingsPage = lazy(() => import('./pages/Findings'))
 const InboxPage = lazy(() => import('./pages/Inbox'))
 const HomePage = lazy(() => import('./pages/Home'))
 const ChangesPage = lazy(() => import('./pages/Changes'))
+const EditPage = lazy(() => import('./pages/EditPage'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const TestsPage = lazy(() => import('./pages/Tests'))
 
@@ -93,6 +94,8 @@ function Inside() {
             )
           ) : page === 'pipeline' || (page === 'changes' && !parts[2]) ? (
             <ChangesPage key={key} />
+          ) : page === 'edit' && id ? (
+            <EditPage key={key + id} name={id} />
           ) : page === 'changes' && id ? (
             <ChangePage key={key} name={id} />
           ) : page === 'findings' ? (

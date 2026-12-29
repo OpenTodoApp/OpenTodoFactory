@@ -199,35 +199,69 @@ const ORDER: Stage[] = ['proposed', 'backlog', 'next', 'building', 'review', 're
 
 function Step({
   icon,
+  hue,
   title,
   state,
+  at,
   children,
 }: {
   icon: IconName
+  hue: Hue
   title: string
   state: 'done' | 'now' | 'later'
+  /** When it was. */
+  at?: number
   children?: ReactNode
 }) {
   return (
-    <li className="relative flex gap-3 pb-6 last:pb-0">
+    <li data-hue={hue} className="group/step relative flex gap-4 pb-5 last:pb-0">
       <span
         aria-hidden="true"
-        className="absolute top-7 bottom-0 left-3.5 w-px -translate-x-1/2 bg-stat-track last:hidden"
+        className={`absolute top-10 bottom-0 left-5 w-0.5 -translate-x-1/2 group-last/step:hidden ${state === 'done' ? 'bg-hue-solid/40' : 'bg-stat-track'}`}
       />
       <span
-        className={`z-raised grid size-7 shrink-0 place-items-center rounded-full ${state === 'done' ? 'bg-accent-soft text-on-accent-soft' : state === 'now' ? 'bg-accent text-on-accent' : 'border border-dashed border-strong bg-surface text-faint'}`}
+        className={`z-raised grid size-10 shrink-0 place-items-center rounded-full ${state === 'done' ? 'bg-hue-soft text-hue-solid' : state === 'now' ? 'bg-hue-soft text-hue-solid outline-2 outline-offset-2 outline-(--hue-solid)' : 'border border-dashed border-strong bg-surface text-faint'}`}
       >
-        <Icon name={icon} />
+        <Icon name={icon} size="md" />
       </span>
-      <div className="min-w-0 flex-1 pt-0.5">
-        <h3 className={`text-h3 ${state === 'later' ? 'text-muted' : 'text-strong'}`}>{title}</h3>
-        <div className="mt-1.5 grid gap-2">{children}</div>
+      <div className={`min-w-0 flex-1 ${state === 'later' ? 'pt-2.5' : 'panel overflow-hidden'}`}>
+        <header className={`flex items-baseline gap-3 ${state === 'later' ? '' : 'border-b border-soft px-4 py-2.5'}`}>
+          <h3 className={`text-body font-semibold ${state === 'later' ? 'text-muted' : 'text-strong'}`}>{title}</h3>
+          {state === 'now' && <span className="text-meta font-medium text-hue">{t('Here now')}</span>}
+          {!!at && (
+            <span className="ms-auto text-meta text-muted">
+              <Ago at={at} />
+            </span>
+          )}
+        </header>
+        <div className={`grid gap-3 ${state === 'later' ? 'mt-0.5' : 'px-4 py-3.5'}`}>{children}</div>
       </div>
     </li>
   )
 }
 
 const Quiet = ({ children }: { children: ReactNode }) => <p className="text-body text-muted">{children}</p>
+
+/** What happened in a step, the last first, and the rest when asked. */
+function Events({ all }: { all: Event[] }) {
+  const [open, setOpen] = useState(false)
+  if (!all.length) return null
+  const shown = all.toReversed().slice(0, open ? undefined : 4)
+  return (
+    <div>
+      <ol>
+        {shown.map((e) => (
+          <Happened key={e.id} e={e} />
+        ))}
+      </ol>
+      {all.length > shown.length && (
+        <button type="button" className="mt-3 text-meta text-accent hover:underline" onClick={() => setOpen(true)}>
+          {many('Show one earlier event|Show {n} earlier events', all.length - shown.length)}
+        </button>
+      )}
+    </div>
+  )
+}
 
 function Way({ pass: c, inputs }: { pass: Pass; inputs: Input[] }) {
   const { project } = useHere()
@@ -240,79 +274,100 @@ function Way({ pass: c, inputs }: { pass: Pass; inputs: Input[] }) {
   const built = c.events.filter((e) => !shaped.includes(e) && e.verb !== 'shipped' && e.verb !== 'linked')
   const out = c.events.findLast((e) => e.verb === 'shipped')
   const tested = c.quality.passing + c.quality.failing > 0
+  const few = 6
   return (
-    <ol className="max-w-3xl">
-      <Step icon="inbox" title={t('Came in')} state="done">
+    <ol className="max-w-4xl">
+      <Step icon="message-square" hue="cyan" title={t('Came in')} state="done" at={mine[0]?.created ?? c.created}>
         {mine.map((i) => (
           <Said key={i.ref} input={i} link />
         ))}
         {!mine.length && <Quiet>{t('Written as a change from the start, by {name}.', { name: c.by })}</Quiet>}
       </Step>
-      <Step icon="sparkles" title={t('Turned into work')} state={at > 0 ? 'done' : 'now'}>
-        <div>
-          {shaped.map((e) => (
-            <EventLine key={e.id} e={e} />
-          ))}
-        </div>
-        <ul className="grid grid-cols-1 gap-1">
-          {c.requirements.slice(0, 12).map((d, n) => (
-            <li key={n} className="flex min-w-0 items-center gap-2 text-body">
-              <Chip hue={OP[d.op].hue}>{t(OP[d.op].name)}</Chip>
-              <Link
-                href={`/${project.slug}/features/${d.feature}?r=${encodeURIComponent(d.name)}`}
-                className="min-w-0 truncate hover:underline"
-              >
-                <span className="text-muted">{d.feature} › </span>
-                {d.name}
-              </Link>
-            </li>
-          ))}
-          {c.requirements.length > 12 && <Quiet>{t('and {n} more', { n: c.requirements.length - 12 })}</Quiet>}
-        </ul>
-      </Step>
-      <Step icon="zap" title={t('Built')} state={at > 3 ? 'done' : at === 3 ? 'now' : 'later'}>
-        {built.length > 0 && (
-          <div>
-            {built.slice(-12).map((e) => (
-              <EventLine key={e.id} e={e} />
+      <Step
+        icon="lightbulb"
+        hue="violet"
+        title={t('Turned into work')}
+        state={at > 0 ? 'done' : 'now'}
+        at={shaped.at(-1)?.at}
+      >
+        {c.requirements.length > 0 && (
+          <ul className="grid grid-cols-1 gap-1.5">
+            {c.requirements.slice(0, few).map((d, n) => (
+              <li key={n} className="flex min-w-0 items-center gap-2 text-body">
+                <Chip hue={OP[d.op].hue}>{t(OP[d.op].name)}</Chip>
+                <Link
+                  href={`/${project.slug}/changes/${c.ref}?tab=requirements&r=${n + 1}`}
+                  className="min-w-0 truncate text-strong hover:text-accent"
+                >
+                  {d.name}
+                </Link>
+              </li>
             ))}
+            {c.requirements.length > few && (
+              <li>
+                <Link
+                  href={`/${project.slug}/changes/${c.ref}?tab=requirements`}
+                  className="text-meta text-accent hover:underline"
+                >
+                  {t('Show all {n}', { n: c.requirements.length })}
+                </Link>
+              </li>
+            )}
+          </ul>
+        )}
+        {shaped.length > 0 && (
+          <div className="border-t border-soft pt-3 first:border-0 first:pt-0">
+            <Events all={shaped} />
           </div>
         )}
-        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+      </Step>
+      <Step
+        icon="zap"
+        hue="blue"
+        title={t('Built')}
+        state={at > 3 ? 'done' : at === 3 ? 'now' : 'later'}
+        at={built.at(-1)?.at}
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 empty:hidden">
+          <Progress done={c.done} all={c.tasks} />
           {c.links.map((l) => (
             <LinkMark key={l.url} link={l} />
           ))}
-          <Progress done={c.done} all={c.tasks} />
         </div>
+        <Events all={built} />
         {!built.length && !c.links.length && (
           <Quiet>{at > 3 ? t('No trace of the work was kept.') : t('Nobody has begun.')}</Quiet>
         )}
       </Step>
-      <Step icon="shield-check" title={t('Tested')} state={tested ? 'done' : at === 4 ? 'now' : 'later'}>
+      <Step
+        icon="shield-check"
+        hue="teal"
+        title={t('Tested')}
+        state={tested || c.stage === 'shipped' ? 'done' : at === 4 ? 'now' : 'later'}
+      >
         {c.quality.scenarios > 0 && <QualityBar q={c.quality} wide />}
-        <ul className="grid grid-cols-1 gap-1">
-          {c.checks.map((x) => (
-            <li key={x.id} className="flex min-w-0 items-center gap-2 text-body">
-              <TestDot state={x.state} />
-              <span className="min-w-0 truncate">{x.title || x.scenario || x.requirement}</span>
-              {x.ref && <span className="min-w-0 truncate font-mono text-hint text-muted max-sm:hidden">{x.ref}</span>}
-            </li>
-          ))}
-        </ul>
+        {c.checks.length > 0 && (
+          <ul className="grid grid-cols-1 gap-1.5">
+            {c.checks.map((x) => (
+              <li key={x.id} className="flex min-w-0 items-center gap-2 text-body">
+                <TestDot state={x.state} />
+                <span className="min-w-0 truncate" data-tip={x.ref || undefined}>
+                  {x.title || x.scenario || x.requirement}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {!c.checks.length && <Quiet>{t('No test is known for what it adds or changes.')}</Quiet>}
       </Step>
-      <Step icon="check" title={t('Out')} state={c.stage === 'shipped' ? 'done' : 'later'}>
-        {out ? (
-          <EventLine e={out} />
-        ) : c.stage === 'shipped' ? (
-          c.shipped > 0 && (
-            <Quiet>
-              <Ago at={c.shipped} />
-            </Quiet>
-          )
-        ) : (
-          <Quiet>{t('Not yet.')}</Quiet>
-        )}
+      <Step
+        icon="rocket"
+        hue="green"
+        title={t('Released')}
+        state={c.stage === 'shipped' ? 'done' : at === 5 ? 'now' : 'later'}
+        at={out?.at || c.shipped}
+      >
+        {out ? <Events all={[out]} /> : <Quiet>{c.stage === 'shipped' ? t('People have it.') : t('Not yet.')}</Quiet>}
       </Step>
     </ol>
   )

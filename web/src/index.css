@@ -851,6 +851,43 @@
       @apply bg-sunken font-semibold;
     }
   }
+  /* A text one writes in: its blocks stand as they will on the page. */
+  .editor {
+    line-height: 1.65;
+    > * + * {
+      margin-top: 0.9em;
+    }
+    > [data-kind='li'] + [data-kind='li'] {
+      margin-top: 0.35em;
+    }
+    > * + [data-kind='h'] {
+      margin-top: 1.5em;
+    }
+    a {
+      @apply cursor-text underline;
+    }
+    [data-hint]:empty::before {
+      content: attr(data-hint);
+      @apply text-faint;
+    }
+  }
+  .prose-md--airy {
+    max-width: 44rem;
+    line-height: 1.7;
+    > * + * {
+      margin-top: 1em;
+    }
+    li {
+      margin-top: 0.6em;
+      padding-inline-start: 0.2em;
+    }
+    aside {
+      @apply rounded-control border border-soft bg-sunken px-4 py-3 text-body text-muted;
+      > * + * {
+        margin-top: 0.5em;
+      }
+    }
+  }
   .prose-md--small {
     @apply text-body;
   }

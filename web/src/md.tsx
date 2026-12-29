@@ -2,6 +2,7 @@
 // leads only to http(s), mail or a page of the app.
 import { Fragment, type ReactNode } from 'react'
 import { t } from './i18n'
+import { pieces } from './outline'
 
 const INLINE =
   /(`+)([\s\S]+?)\1|\*\*([\s\S]+?)\*\*|(?<![\w*])\*([^\s*][^*]*?)\*(?![\w*])|(?<!\w)_([^\s_][^_]*?)_(?!\w)|!?\[([^\]]*)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)(?:\s+"[^"]*")?\)|(https?:\/\/[^\s<>)\]]+[^\s<>)\].,;:!?'"])/
@@ -50,6 +51,8 @@ function anchor(key: number, href: string, body: ReactNode) {
 }
 
 const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/
+/** A name in bold that begins an item, before what it is. */
+const TERM = /^\*\*([^*]{3,90}?):?\*\*:?\s+(?=\S.{60})/
 const cells = (line: string) =>
   line
     .trim()
@@ -57,7 +60,7 @@ const cells = (line: string) =>
     .split(/(?<!\\)\|/)
     .map((c) => c.trim().replaceAll('\\|', '|'))
 
-function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
+function blocks(lines: string[], onTick?: (line: string) => void, airy = false): ReactNode[] {
   const out: ReactNode[] = []
   for (let i = 0; i < lines.length;) {
     const line = lines[i]
@@ -92,7 +95,15 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
     if (line.startsWith('>')) {
       const from = i
       while (i < lines.length && lines[i].startsWith('>')) i++
-      out.push(<blockquote key={key}>{blocks(lines.slice(from, i).map((l) => l.replace(/^>\s?/, '')))}</blockquote>)
+      out.push(
+        <blockquote key={key}>
+          {blocks(
+            lines.slice(from, i).map((l) => l.replace(/^>\s?/, '')),
+            onTick,
+            airy,
+          )}
+        </blockquote>,
+      )
       continue
     }
     if (line.includes('|') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] ?? '')) {
@@ -159,6 +170,11 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
                     />
                     <span className={task[1] !== ' ' ? 'text-muted' : ''}>{inline(task[2])}</span>
                   </label>
+                ) : airy && TERM.test(own) ? (
+                  <>
+                    <strong className="block">{inline(TERM.exec(own)![1])}</strong>
+                    {inline(own.replace(TERM, '').replace(/^\p{Ll}/u, (c) => c.toUpperCase()))}
+                  </>
                 ) : (
                   inline(own)
                 )}
@@ -166,6 +182,7 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
                   blocks(
                     under.map((l) => l.slice(indent)),
                     onTick,
+                    airy,
                   )}
               </li>
             )
@@ -176,7 +193,24 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
     }
     const from = i++
     while (i < lines.length && lines[i].trim() && !/^(#{1,6}\s|>|\s*```)/.test(lines[i]) && !ITEM.test(lines[i])) i++
-    out.push(<p key={key}>{inline(lines.slice(from, i).join(' '))}</p>)
+    const said = lines.slice(from, i).join(' ')
+    const all = airy ? (
+      pieces(said).map((x, n) => <p key={key + '.' + n}>{inline(x)}</p>)
+    ) : (
+      <p key={key}>{inline(said)}</p>
+    )
+    // What else was thought of, and not taken, stands apart.
+    if (airy && /^\**Alternatives?\b[^.]{0,30}:/i.test(said)) {
+      let to = i
+      while (to < lines.length && (!lines[to].trim() || ITEM.test(lines[to]) || /^\s+\S/.test(lines[to]))) to++
+      out.push(
+        <aside key={key}>
+          {all}
+          {blocks(lines.slice(i, to), onTick, airy)}
+        </aside>,
+      )
+      i = to
+    } else out.push(all)
   }
   return out
 }
@@ -185,13 +219,20 @@ function blocks(lines: string[], onTick?: (line: string) => void): ReactNode[] {
 export function Markdown({
   children,
   small,
+  airy,
   onTick,
 }: {
   children: string
   small?: boolean
+  /** For a long text: short paragraphs, and more room. */
+  airy?: boolean
   onTick?: (line: string) => void
 }) {
   if (!children.trim()) return <p className="text-body text-muted">{t('Nothing written yet.')}</p>
   const text = children.replace(/<\/?(details|summary)[^>]*>/g, '').replace(/<!--[\s\S]*?-->/g, '')
-  return <div className={`prose-md ${small ? 'prose-md--small' : ''}`}>{blocks(text.split('\n'), onTick)}</div>
+  return (
+    <div className={`prose-md ${small ? 'prose-md--small' : ''} ${airy ? 'prose-md--airy' : ''}`}>
+      {blocks(text.split('\n'), onTick, airy)}
+    </div>
+  )
 }
