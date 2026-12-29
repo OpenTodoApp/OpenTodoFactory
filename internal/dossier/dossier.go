@@ -280,8 +280,8 @@ func Next(p *store.Project, q *store.Queue, as string) string {
 - Pressed “Look into it first”: find out what it is about, then come back with ask: two to four ways and the one you would take. Build nothing.
 - They tell you in words to go ahead, such as “fix it” or “yes”: that is a yes too. Do the same, and accept the change with set_pipeline and “because” with the number of their message.
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
-- They say what they want, and it can be read in more than one way: before you propose or build, say back what you understood with discuss and “points”, each sure or, where it is unclear, with answers to press. Not for what they described exactly, nor when they pressed “Build it”: then build.
-- They corrected a point (their message begins with it): send all points again, that one set right and the others word for word. Their yes comes as “Build it”; what they answered stands with the points.
+- They say what they want, and it can be read in more than one way: before you propose or build, say it back with discuss and “understood”, point by point, each sure or, where it is unclear, with answers to press. Not for what they described exactly, nor when they pressed “Build it”: then build.
+- They corrected one of those points (their message begins with it): send all points again, that one set right and the others word for word. Their yes comes as “Build it”; what they answered stands with the points.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
 		{"opened", "Built, and the main branch is open again", `It is built and checked already: do not build it again. start_work with it, take the work from the place it names, bring it up to date with the main branch, check it again, push, open the pull request and report it. What is another agent's is not for you yet: leave it, and take the next.`},
 		{"merge", "Built, to be merged", Merge(p)},
@@ -738,6 +738,9 @@ func Talk(notes []store.Note) string {
 			continue
 		}
 		b.line("\nMessage %d, %s (%s), %s%s:\n\n> %s", n.ID, n.By, n.ByKind, day(n.At), waits, strings.ReplaceAll(strings.TrimSpace(n.Text), "\n", "\n> "))
+		if n.Marks != nil {
+			b.line("\n%s", places(n))
+		}
 		if len(n.Points) > 0 {
 			b.line("%s", points(n.Points))
 		}
@@ -746,7 +749,7 @@ func Talk(notes []store.Note) string {
 }
 
 // points are what an agent understood, each with what a person said to it.
-func points(all []store.Point) string {
+func points(all []store.Understood) string {
 	var b page
 	for i, x := range all {
 		if i == 0 {
@@ -764,6 +767,34 @@ func points(all []store.Point) string {
 		}
 	}
 	return b.String()
+}
+
+// places says in words where on a picture a message points, and how to answer; of an answer, what it answers.
+func places(n store.Note) string {
+	m := n.Marks
+	if m.To != 0 {
+		out := fmt.Sprintf("It answers the points of message %d", m.To)
+		if m.Image != 0 {
+			out += fmt.Sprintf(" with a new picture, image %d", m.Image)
+		}
+		return out + "."
+	}
+	part := func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) }
+	out := fmt.Sprintf("It points at image %d (see_image with “marks” %d shows it with all this drawn in):", m.Image, n.ID)
+	for i, p := range m.Points {
+		out += fmt.Sprintf("\n- Point %d: %s from the left, %s from the top.", i+1, part(p.X), part(p.Y))
+	}
+	for _, s := range m.Strokes {
+		left, top, right, bottom := s[0], s[1], s[0], s[1]
+		for i := 0; i+1 < len(s); i += 2 {
+			left, right, top, bottom = min(left, s[i]), max(right, s[i]), min(top, s[i+1]), max(bottom, s[i+1])
+		}
+		out += fmt.Sprintf("\n- A line drawn by hand, from %s to %s from the left and from %s to %s from the top.", part(left), part(right), part(top), part(bottom))
+	}
+	if n.Waits {
+		out += fmt.Sprintf("\n\nAnswer with discuss, “to” %d and one of “answers” for each point. When something looks different now, send the new picture with add_image first and give its number as “image”: the person sees it in place of the old one.", n.ID)
+	}
+	return out
 }
 
 // Input is something someone said.

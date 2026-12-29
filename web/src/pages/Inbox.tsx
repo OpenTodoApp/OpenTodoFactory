@@ -4,6 +4,7 @@ import { Bar, Stands } from '../Bar'
 import { Pictures, useMake } from '../Decide'
 import { Chat, useChat } from '../Chat'
 import { DropPictures } from '../Drop'
+import { Markable } from '../Marks'
 import { useFacts, type About } from '../Facts'
 import { InputList, useInLine, useTell } from '../Hand'
 import { HandOff } from '../HandOff'
@@ -382,7 +383,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                 ),
               })
   return (
-    <>
+    <Markable value={chat.write}>
       <DropPictures of={i.ref} />
       <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
         <Title name={title} number={i.ref}>
@@ -464,6 +465,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           />
         </Dialog>
       )}
-    </>
+    </Markable>
   )
 }

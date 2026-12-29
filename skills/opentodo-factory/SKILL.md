@@ -20,7 +20,7 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |
 | Turn inputs into work | `inbox`, `discuss`, `propose` | `otf inbox`, `otf discuss`, `otf propose FILE` |
-| Say back what you understood, before the yes | `discuss` with `points` | `otf call discuss` |
+| Say back what you understood, before the yes | `discuss` with `understood` | `otf call discuss` |
 | Have a person choose, with buttons | `ask` | `otf ask FILE` |
 | Know what was chosen, by whom | `decisions` | `otf decisions` |
 | Keep a choice made elsewhere | `record_decision` | `otf call record_decision` |
@@ -28,6 +28,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Show how it was, how it is, or variants | `add_image` | `otf image OT-12 FILE -kind before` |
 | See the pictures of an entry | come with `read`, `brief` and `start_work` | `otf call see_image` |
 | See one that did not fit | `see_image` | `otf call see_image` |
+| See what a person pointed at on a picture | comes with `read`; `see_image` with `marks` | `otf call see_image` |
+| Answer each point, with a new picture | `add_image`, then `discuss` with `answers` and `image` | `otf call discuss` |
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 

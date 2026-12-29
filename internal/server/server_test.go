@@ -401,6 +401,30 @@ func drawn(w, h, more int) []byte {
 	return append(b.Bytes(), make([]byte, more)...)
 }
 
+// seen gives the words of an answer, and the pictures in it.
+func (s *site) seen(token, tool string, args map[string]any) (words string, pictures [][]byte) {
+	s.t.Helper()
+	var got struct {
+		Result struct {
+			Content []struct {
+				Type, Text, MimeType string
+				Data                 []byte
+			}
+		}
+	}
+	s.must(token, "POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}}, &got)
+	for _, c := range got.Result.Content {
+		words += c.Text + "\n"
+		if c.Type == "image" {
+			if c.MimeType != "image/png" {
+				s.t.Fatal(c.MimeType)
+			}
+			pictures = append(pictures, c.Data)
+		}
+	}
+	return words, pictures
+}
+
 func TestPicturesComeWithTheEntry(t *testing.T) {
 	s := started(t)
 	token := s.setUp()
@@ -417,28 +441,9 @@ func TestPicturesComeWithTheEntry(t *testing.T) {
 		}
 		_ = res.Body.Close()
 	}
-	// ask gives the words of an answer, and the pictures in it.
-	ask := func(tool string, args map[string]any) (words string, pictures [][]byte) {
+	ask := func(tool string, args map[string]any) (string, [][]byte) {
 		t.Helper()
-		var got struct {
-			Result struct {
-				Content []struct {
-					Type, Text, MimeType string
-					Data                 []byte
-				}
-			}
-		}
-		s.must(token, "POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": tool, "arguments": args}}, &got)
-		for _, c := range got.Result.Content {
-			words += c.Text + "\n"
-			if c.Type == "image" {
-				if c.MimeType != "image/png" {
-					t.Fatal(c.MimeType)
-				}
-				pictures = append(pictures, c.Data)
-			}
-		}
-		return words, pictures
+		return s.seen(token, tool, args)
 	}
 	small := drawn(3, 2, 0)
 	put(small)
@@ -477,6 +482,84 @@ func TestPicturesComeWithTheEntry(t *testing.T) {
 	s.must("", "POST", "/api/v1/projects", map[string]string{"name": "Other", "key": "OT"}, nil)
 	if words, got = ask("see_image", map[string]any{"project": "other", "image": 1}); len(got) != 0 || strings.Contains(words, "curl") {
 		t.Fatal(words, len(got))
+	}
+}
+
+func TestPointAtAPicture(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	out, _ := s.tool(token, "add_input", map[string]any{"text": "the badge is wrong", "kind": "feedback"})
+	ref, _, _ := strings.Cut(out, " ")
+	put := func() {
+		t.Helper()
+		out, _ := s.tool(token, "add_image", map[string]string{"ref": ref})
+		_, path, _ := strings.Cut(out, "'")
+		path, _, _ = strings.Cut(path, "'")
+		res, err := http.Post(s.URL+path, "", bytes.NewReader(drawn(400, 200, 0)))
+		if err != nil || res.StatusCode != 200 {
+			t.Fatal(err, res)
+		}
+		_ = res.Body.Close()
+	}
+	put()
+	type point map[string]any
+	const marks = "/api/v1/projects/demo/images/1/marks"
+	if code, out := s.ask("", "POST", marks, map[string]any{"points": []point{{"x": 2, "y": 0, "text": ""}}}); code != 422 || !strings.Contains(out, "Point 1 is not on the picture") || !strings.Contains(out, "Say something at point 1") {
+		t.Fatal(code)
+	}
+	s.must("", "POST", marks, map[string]any{
+		"points":  []point{{"x": .25, "y": .5, "text": "too big"}, {"x": .75, "y": .5, "text": "wrong red"}},
+		"strokes": [][]float64{{.1, .1, .5, .1}}}, nil)
+
+	// Two points: it is in line, with both texts by number and where they are.
+	words, _ := s.seen(token, "next", nil)
+	for _, want := range []string{ref, "> 1. too big", "> 2. wrong red", "Point 1: 25% from the left, 50% from the top", "Point 2: 75%", "from 10% to 50% from the left"} {
+		if !strings.Contains(words, want) {
+			t.Fatalf("%q is not in\n%s", want, words)
+		}
+	}
+	red := func(body []byte, x, y int) bool {
+		t.Helper()
+		i, err := png.Decode(bytes.NewReader(body))
+		if err != nil || i.Bounds().Dx() != 400 || i.Bounds().Dy() != 200 {
+			t.Fatal(err)
+		}
+		r, g, _, _ := i.At(x, y).RGBA()
+		return r>>8 > 200 && g>>8 < 100
+	}
+	for tool, args := range map[string]map[string]any{"read": {"refs": []string{ref}}, "see_image": {"marks": 1}} {
+		words, got := s.seen(token, tool, args)
+		if len(got) != 1 || !strings.Contains(words, "message 1 points at drawn in") {
+			t.Fatal(tool, words, len(got))
+		}
+		if !red(got[0], 93, 100) || !red(got[0], 293, 100) || !red(got[0], 60, 20) || red(got[0], 200, 150) {
+			t.Fatal(tool, "the marks are not where they were put")
+		}
+	}
+	if _, got := s.seen(token, "see_image", map[string]any{"image": 1}); len(got) != 1 || !bytes.Equal(got[0], drawn(400, 200, 0)) {
+		t.Fatal("the picture changed")
+	}
+
+	// A new version: every point gets its answer, or it goes on waiting.
+	if out, ok := s.tool(token, "discuss", map[string]any{"ref": ref, "text": "done"}); ok || !strings.Contains(out, "2 points on image 1") {
+		t.Fatal(out)
+	}
+	out, ok := s.tool(token, "discuss", map[string]any{"ref": ref, "image": 1, "answers": []point{{"point": 1, "text": "smaller"}, {"point": 3, "text": "?"}}})
+	if ok || !strings.Contains(out, "no point 3") || !strings.Contains(out, "Point 2 has no answer") || !strings.Contains(out, "is the one that was marked") {
+		t.Fatal(out)
+	}
+	put()
+	if out, ok = s.tool(token, "discuss", map[string]any{"ref": ref, "image": 2, "answers": []point{{"point": 2, "text": "the red of the rest"}, {"point": 1, "text": "smaller"}}}); !ok {
+		t.Fatal(out)
+	}
+	var said []store.Input
+	s.must("", "GET", "/api/v1/projects/demo/inputs", nil, &said)
+	n := said[0].Notes
+	if len(n) != 2 || n[0].Waits || n[0].Marks.Image != 1 || n[1].Marks.To != n[0].ID || n[1].Marks.Image != 2 || !slices.Equal(n[1].Marks.Answers, []string{"smaller", "the red of the rest"}) {
+		t.Fatalf("%+v", n)
+	}
+	if words, _ := s.seen(token, "next", nil); strings.Contains(words, ref) {
+		t.Fatal(words)
 	}
 }
 
@@ -748,7 +831,7 @@ func TestWhatWasUnderstoodIsSetRightBeforeTheYes(t *testing.T) {
 	}
 	s.must("", "POST", "/api/v1/projects/demo/inputs", map[string]any{"kind": "idea", "text": "released column\n\nit opens a new page, and I do not like it"}, nil)
 	say := func(points ...any) (string, bool) {
-		return s.tool(token, "discuss", map[string]any{"ref": "DM-1", "text": "This is what I understood.", "points": points})
+		return s.tool(token, "discuss", map[string]any{"ref": "DM-1", "text": "This is what I understood.", "understood": points})
 	}
 	first := map[string]any{"text": "It opens under its row."}
 	unclear := map[string]any{"text": "Released column: what is it?", "answers": []string{"Only where I saw it", "That changes too"}}

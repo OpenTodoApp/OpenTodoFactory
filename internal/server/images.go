@@ -27,7 +27,8 @@ type upload struct {
 	who     store.Actor
 	project store.Project
 	image   store.Image
-	show    bool // the picture that is there, instead of taking one
+	show    bool  // the picture that is there, instead of taking one
+	marks   int64 // the message whose points are drawn into it, or 0
 	until   time.Time
 }
 
@@ -35,8 +36,8 @@ func (s *Server) upload(who store.Actor, p *store.Project, i store.Image) (strin
 	return s.await(upload{who: who, project: *p, image: i})
 }
 
-func (s *Server) show(who store.Actor, p *store.Project, id int64) (string, error) {
-	return s.await(upload{who: who, project: *p, image: store.Image{ID: id}, show: true})
+func (s *Server) show(who store.Actor, p *store.Project, id, marks int64) (string, error) {
+	return s.await(upload{who: who, project: *p, image: store.Image{ID: id}, show: true, marks: marks})
 }
 
 func (s *Server) await(u upload) (string, error) {
@@ -76,7 +77,13 @@ func (s *Server) shown(w http.ResponseWriter, r *http.Request, _ *visitor) error
 	if err != nil {
 		return err
 	}
-	kind, body, err := s.Store.ImageBody(r.Context(), u.project.ID, u.image.ID)
+	var kind string
+	var body []byte
+	if u.marks != 0 {
+		_, kind, body, err = s.tools.Marked(r.Context(), u.project.ID, u.marks)
+	} else {
+		kind, body, err = s.Store.ImageBody(r.Context(), u.project.ID, u.image.ID)
+	}
 	if err != nil {
 		return err
 	}
