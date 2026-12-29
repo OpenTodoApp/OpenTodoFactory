@@ -399,31 +399,25 @@ export function Head({
 /** The text in the wide column, the facts beside it. */
 export function Sheet({
   facts,
-  under,
   children,
 }: {
   facts: ([string, ReactNode] | false | null | undefined)[]
-  /** What stands under the facts. */
-  under?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-      <div className="grid min-w-0 grid-cols-1 gap-4">{children}</div>
-      <div className="min-w-0">
-        <dl>
-          {facts.map(
-            (f) =>
-              f && (
-                <div key={f[0]} className="border-t border-soft py-3 first:border-0 lg:first:pt-0">
-                  <dt className="mb-1 text-meta font-semibold text-muted">{f[0]}</dt>
-                  <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-anywhere">{f[1]}</dd>
-                </div>
-              ),
-          )}
-        </dl>
-        {under}
-      </div>
+    <div className="grid grid-cols-1 gap-4">
+      {children}
+      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-default pt-5 md:grid-cols-3">
+        {facts.map(
+          (f) =>
+            f && (
+              <div key={f[0]} className="min-w-0">
+                <dt className="mb-1 text-meta font-semibold text-muted">{f[0]}</dt>
+                <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-anywhere">{f[1]}</dd>
+              </div>
+            ),
+        )}
+      </dl>
     </div>
   )
 }
@@ -604,7 +598,7 @@ export function AtWork({ change: c, title = true, asks }: { change: Change; titl
           ))}
         </ol>
       )}
-      {w.note && (
+      {title && w.note && (
         <p className="border-t border-soft px-4 py-2 text-body text-muted wrap-anywhere">
           <span className="font-medium text-default">{t('Last word:')}</span> {inline(w.note)}
         </p>

@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
 import { AddInput } from '../AddInput'
-import { Decided, Pictures, TurnCard, useMake } from '../Decide'
+import { Pictures, TurnCard, useMake } from '../Decide'
+import { Beside, Chat } from '../Chat'
 import { DropPictures } from '../Drop'
-import { Conversation, HandOver, InLine, InputList } from '../Hand'
+import { HandOver, InLine, InputList } from '../Hand'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
 import { Box, Comment, Head, isPull, Label, Row, Sheet, State, useAreas, Verdict } from '../List'
@@ -250,7 +251,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           : ({ name: t(i.kind === 'idea' ? 'Idea' : 'Feedback'), icon: 'circle-dot', hue: 'violet' } as const)
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   return (
-    <>
+    <Beside chat={<Chat of={i.ref} talk={i.notes} decisions={waiting ?? []} closed={i.state !== 'new'} />}>
       <DropPictures of={i.ref} />
       <Head
         title={title}
@@ -369,7 +370,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                 alert
                   ? t('A program of the repository reports it. An agent can find out what is wrong, and repair it.')
                   : t(
-                      'Have it built, or have an agent look into it and come back with ways to go. You can also just write below.',
+                      'Have it built, or have an agent look into it and come back with ways to go. You can also just write in the chat.',
                     )
               }
               foot={
@@ -390,14 +391,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           <Markdown small>{rest || tidy(i.text)}</Markdown>
           {images && images.length > 0 && <Pictures of={i.ref} images={images} />}
         </Comment>
-        {chosen.length > 0 && (
-          <Box title={t('What you chose')}>
-            <li>
-              <Decided all={chosen} />
-            </li>
-          </Box>
-        )}
-        <Conversation of={i.ref} talk={i.notes} closed={i.state !== 'new'} />
         {edit && !images?.length && <Pictures of={i.ref} images={[]} />}
       </Sheet>
       {dismissing && (
@@ -424,6 +417,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           />
         </Dialog>
       )}
-    </>
+    </Beside>
   )
 }
