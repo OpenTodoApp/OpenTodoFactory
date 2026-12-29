@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { ask, useData, type Decision } from '../api'
-import { Decided, TurnCard, useMake } from '../Decide'
+import { Decided } from '../Decide'
 import { t } from '../i18n'
 import { Dialog, Empty, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
+import { Question } from '../Question'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
@@ -13,7 +14,6 @@ export default function DecisionsPage({ open }: { open?: string }) {
   const { data, error } = useData<Decision[]>(base)
   const [filter, setFilter] = useState('')
   const [adding, setAdding] = useState(false)
-  const make = useMake()
   const crumbs = [{ name: t('Decisions'), href: `/${project.slug}/decisions` }]
   if (!data)
     return (
@@ -24,18 +24,12 @@ export default function DecisionsPage({ open }: { open?: string }) {
   if (open) {
     const d = data.find((x) => x.ref === open)
     return (
-      <Page title={open} head={<></>} crumbs={crumbs}>
-        <div className="max-w-4xl">
-          {!d ? (
-            <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
-          ) : d.state === 'open' || d.state === 'heard' ? (
-            <TurnCard turn={make.decision(d)} />
-          ) : (
-            <div className="panel overflow-hidden">
-              <Decided all={[d]} />
-            </div>
-          )}
-        </div>
+      <Page title={d?.question ?? open} head={<></>} crumbs={d ? undefined : crumbs}>
+        {d ? (
+          <Question key={d.ref} of={d} />
+        ) : (
+          <Waiting error={Object.assign(new Error(), { code: '', status: 404 })} />
+        )}
       </Page>
     )
   }

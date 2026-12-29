@@ -58,7 +58,7 @@ function alike(a: string, b: string): number {
 }
 
 /** The new sentence, with what is new in it marked. */
-function Marked({ before, after }: { before: string; after: string }) {
+export function Marked({ before, after }: { before: string; after: string }) {
   const out: { fresh: boolean; text: string }[] = []
   for (const d of diff(parts(before), parts(after))) {
     if (d.op === '-') continue

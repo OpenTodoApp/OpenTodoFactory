@@ -39,3 +39,5 @@ project can turn on.
 - Pictures on ideas, changes and features, among them before and after.
 - `status` in a few lines, `edit_requirement` for one of them, and links in every answer to an agent.
 - Every change an agent proposes says in plain words what people get.
+- A question has a page with room to read: each answer in its own box with what it does, what it changes opened in place,
+  large pictures, and a field for your own words. Once answered, it shows what was chosen, by whom and when.

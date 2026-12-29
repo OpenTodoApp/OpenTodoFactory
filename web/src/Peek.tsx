@@ -88,8 +88,8 @@ function OneChange({ name }: { name: string }) {
 
 function OneInput({ name }: { name: string }) {
   const { project } = useHere()
-  const { data, error } = useData<Input[]>(`/projects/${project.slug}/inputs?ref=${name}`)
-  const i = data?.[0]
+  const { data, error } = useData<Input[]>(`/projects/${project.slug}/inputs`)
+  const i = data?.find((x) => x.ref === name)
   if (!i) return <Waiting error={error} />
   return (
     <div className="grid gap-4">
