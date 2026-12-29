@@ -915,6 +915,22 @@ func TestAgentsMergeOnlyWhereAPersonLetsThem(t *testing.T) {
 	if !merges() {
 		t.Error("it is built, and nobody is told to merge it")
 	}
+	// A person wants to look at the code first: only they can agree.
+	if err := s.EditChange(ctx, claude, p, ref, ChangeEdit{CheckCode: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if merges() {
+		t.Error("it is to be merged before the person agreed")
+	}
+	if err := s.EditChange(ctx, claude, p, ref, ChangeEdit{CheckCode: ptr(false)}); err == nil {
+		t.Error("an agent agreed for the person")
+	}
+	if err := s.EditChange(ctx, ada, p, ref, ChangeEdit{CheckCode: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if !merges() {
+		t.Error("the person agreed, and nobody is told to merge it")
+	}
 	p.AgentsMerge = false
 	if merges() {
 		t.Error("agents are told to merge where a person does")

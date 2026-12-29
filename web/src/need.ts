@@ -17,6 +17,7 @@ export function need(c: Change, project: Pick<Project, 'agentsMerge'>): Need {
   if (c.asks?.length) return 'try'
   if (openPull(c) && !project.agentsMerge) return 'look'
   if (theirs(c)) return 'agents'
+  if (openPull(c) && c.checkCode) return 'look' // a person asked to see it, once the agents are done
   if (openPull(c) && !c.unclear?.length) return 'merge'
   if (c.work) return 'agents'
   return c.unclear?.length ? 'unclear' : 'release'

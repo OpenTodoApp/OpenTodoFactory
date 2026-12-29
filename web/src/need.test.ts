@@ -26,6 +26,8 @@ test('where agents merge, nobody is asked to', () => {
   const on = (more: Partial<Change>) => need(change({ links, ...more }), { agentsMerge: true })
   expect(on({ done: 4 })).toBe('merge')
   expect(on({})).toBe('agents')
+  expect(on({ checkCode: true })).toBe('agents')
+  expect(on({ checkCode: true, done: 4 })).toBe('look')
   expect(on({ asks })).toBe('try')
   expect(on({ unclear: asks, done: 3 })).toBe('unclear')
   expect(on({ stage: 'proposed' })).toBe('decide')
