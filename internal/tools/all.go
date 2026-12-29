@@ -64,16 +64,17 @@ var All = []Tool{
 			for _, ref := range in.Refs {
 				one, err := c.read(ctx, strings.TrimSpace(ref), in.View == "outline")
 				if errors.Is(err, store.ErrNotFound) {
-					one, err = "There is no "+ref+" here.\n", nil
+					c.missed = append(c.missed, fmt.Sprintf("There is no %s here.", ref))
+					continue
 				}
 				if err != nil {
 					return "", err
 				}
 				out = append(out, one)
 			}
-			return strings.Join(out, "\n---\n\n"), nil
+			return c.found(strings.Join(out, "\n---\n\n"))
 		}),
-	tool("status", "Where work stands", "Changes in a few lines each: stage, tasks, links, decisions. Use it instead of read when you need no requirements. Without refs, all that is being built, in review, waiting for the release or to be tried.", false, nil,
+	tool("status", "Where work stands", "Changes in a few lines each: stage, tasks, links, decisions. Use it instead of read when you need no requirements. What is no change is named at the end, with what it is. Without refs, all that is being built, in review, waiting for the release or to be tried.", false, nil,
 		Schema{"project": project, "refs": array(text, "Changes such as OT-12, or feature slugs for all their open changes.")},
 		func(ctx context.Context, c *call, in someRefs) (string, error) { return c.status(ctx, in.Refs) }),
 	tool("search", "Search", "Finds features, single requirements, changes and pages by their words. Use it before adding anything, to see what exists.", false, []string{"query"},
@@ -92,7 +93,7 @@ var All = []Tool{
 			}
 			return hitLines(hits), err
 		}),
-	tool("brief", "Brief to build", "Everything needed to build one or more changes, in one answer: how to work here, why, requirements with their scenarios, design, tasks, and the features they are in. Give a feature's slug to get all its open changes.", false, []string{"refs"},
+	tool("brief", "Brief to build", "Everything needed to build one or more changes, in one answer: how to work here, why, requirements with their scenarios, design, tasks, and the features they are in. Give a feature's slug to get all its open changes. What is no change is named at the end.", false, []string{"refs"},
 		Schema{"project": project, "refs": array(text, "Changes such as OT-12, or feature slugs.")},
 		func(ctx context.Context, c *call, in someRefs) (string, error) { return c.brief(ctx, in.Refs) }),
 	tool("inbox", "Inbox", "What people said and nobody turned into work yet: ideas and feedback in their own words, each with what is near it in the product, and how to go on.", false, nil, Schema{"project": project},
@@ -317,6 +318,22 @@ var All = []Tool{
 			Before   string `json:"before"`
 			Priority string `json:"priority"`
 		}) (string, error) {
+			// Each step below is a write of its own: a wrong number has to stop them all.
+			var wrong store.Problems
+			for _, ref := range in.Refs {
+				if _, err := c.Store.Change(ctx, c.project, ref); errors.Is(err, store.ErrNotFound) {
+					says, err := c.Store.NoChange(ctx, c.project, ref)
+					if err != nil {
+						return "", err
+					}
+					wrong = append(wrong, says)
+				} else if err != nil {
+					return "", err
+				}
+			}
+			if wrong != nil {
+				return "", wrong
+			}
 			if in.Because > 0 {
 				if err := c.Store.AcceptFor(ctx, c.Actor, c.project, in.Refs, in.Because); err != nil {
 					return "", err
@@ -409,13 +426,15 @@ var All = []Tool{
 			}
 			out := ""
 			for _, m := range made {
-				if m.URL != "" {
+				if m.Why != "" {
+					c.missed = append(c.missed, m.Why)
+				} else if m.URL != "" {
 					out += fmt.Sprintf("%s: %s\n", m.Ref, m.URL)
 				} else {
 					out += fmt.Sprintf("\nGitHub is not connected here. Create this issue%s, then link it to %s with report_work.\n\nTitle: %s\n\n````markdown\n%s\n````\n", in2(c.project.Repo), m.Ref, m.Title, m.Body)
 				}
 			}
-			return out, nil
+			return c.found(out)
 		}),
 	tool("findings", "Findings", "What is wrong, missing or possible: contradictory changes, duplicates, gaps, opportunities and questions. The server's own checks run first.", false, nil,
 		Schema{"project": project, "state": oneOf("Default open.", "open", "resolved", "dismissed")},
@@ -645,7 +664,12 @@ func (c *call) status(ctx context.Context, refs []string) (string, error) {
 		x, err := c.Store.Change(ctx, c.project, refs[i])
 		if errors.Is(err, store.ErrNotFound) {
 			f, err := c.Store.Feature(ctx, c.project.ID, refs[i])
-			if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				if err := c.miss(ctx, refs[i]); err != nil {
+					return "", err
+				}
+				continue
+			} else if err != nil {
 				return "", err
 			}
 			refs = append(refs, f.Changes...)
@@ -656,7 +680,30 @@ func (c *call) status(ctx context.Context, refs []string) (string, error) {
 		}
 		out = append(out, dossier.Status(x)+c.at(x.Ref)+"\n")
 	}
-	return strings.Join(out, "\n"), nil
+	return c.found(strings.Join(out, "\n"))
+}
+
+// miss notes something asked for that is no change.
+func (c *call) miss(ctx context.Context, ref string) error {
+	says, err := c.Store.NoChange(ctx, c.project, ref)
+	c.missed = append(c.missed, says)
+	return err
+}
+
+// found is the answer for what was found. When nothing was, it says so of each.
+func (c *call) found(out string) (string, error) {
+	if out == "" && len(c.missed) > 0 {
+		return "", Refusal("Nothing was found:\n- " + strings.Join(c.missed, "\n- ") + "\n\nproject_map lists the features and changes; search finds the rest.")
+	}
+	return out, nil
+}
+
+// apart lists what was asked for and is not in the answer.
+func (c *call) apart() string {
+	if len(c.missed) == 0 {
+		return ""
+	}
+	return "\n\n---\n\nNot in this answer:\n- " + strings.Join(c.missed, "\n- ") + "\n"
 }
 
 func (c *call) brief(ctx context.Context, refs []string) (string, error) {
@@ -672,11 +719,16 @@ func (c *call) brief(ctx context.Context, refs []string) (string, error) {
 		err := add(ref)
 		if errors.Is(err, store.ErrNotFound) {
 			f, err := c.Store.Feature(ctx, c.project.ID, ref)
-			if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				if err := c.miss(ctx, ref); err != nil {
+					return "", err
+				}
+				continue
+			} else if err != nil {
 				return "", err
 			}
 			if len(f.Changes) == 0 {
-				return "", refuse("%s has no open change, so there is nothing to build. Read it, and propose a change.", ref)
+				c.missed = append(c.missed, ref+" has no open change, so there is nothing to build. Read it, and propose a change.")
 			}
 			for _, r := range f.Changes {
 				if err := add(r); err != nil {
@@ -687,7 +739,9 @@ func (c *call) brief(ctx context.Context, refs []string) (string, error) {
 			return "", err
 		}
 	}
-	if len(all) == 0 {
+	if len(all) == 0 && len(c.missed) > 0 {
+		return c.found("")
+	} else if len(all) == 0 {
 		return "", refuse("Name at least one change or feature.")
 	}
 	var features []*store.FullFeature
@@ -778,14 +832,22 @@ type Issue struct {
 	URL   string `json:"url"`
 	Title string `json:"title"`
 	Body  string `json:"body"`
+	Why   string `json:"why,omitempty"` // it got none
 }
 
-// Issues makes a GitHub issue of each change that has none.
+// Issues makes a GitHub issue of each change that has none, and says of the others why they got none.
 func (s *Set) Issues(ctx context.Context, who store.Actor, p *store.Project, refs []string) ([]Issue, error) {
 	out := []Issue{}
 	for _, ref := range refs {
 		x, err := s.Store.Change(ctx, p, ref)
-		if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			says, err := s.Store.NoChange(ctx, p, ref)
+			if err != nil {
+				return out, err
+			}
+			out = append(out, Issue{Ref: ref, Why: says})
+			continue
+		} else if err != nil {
 			return out, err
 		}
 		if i := slices.IndexFunc(x.Links, func(l store.Link) bool { return l.Kind == "issue" }); i >= 0 {
@@ -793,7 +855,8 @@ func (s *Set) Issues(ctx context.Context, who store.Actor, p *store.Project, ref
 			continue
 		}
 		if x.Stage == store.Proposed {
-			return out, refuse("%s is proposed: a person has to accept it before it becomes an issue.", x.Ref)
+			out = append(out, Issue{Ref: x.Ref, Why: x.Ref + " is proposed: a person has to accept it before it becomes an issue."})
+			continue
 		}
 		body := strings.TrimSpace(strings.TrimPrefix(dossier.Change(x), "# "+x.Ref+" "+x.Title))
 		if r := []rune(body); len(r) > 60_000 { // GitHub's own limit is 65,536
@@ -808,7 +871,8 @@ func (s *Set) Issues(ctx context.Context, who store.Actor, p *store.Project, ref
 		if s.Forge != nil && s.Forge.Ready() && p.Repo != "" {
 			url, err := s.Forge.CreateIssue(ctx, p.Repo, issue.Title, body)
 			if err != nil {
-				return out, refuse("GitHub did not take the issue of %s: %s", x.Ref, err)
+				out = append(out, Issue{Ref: x.Ref, Why: fmt.Sprintf("GitHub did not take the issue of %s: %s", x.Ref, err)})
+				continue
 			}
 			if err := s.Store.SetLinks(ctx, who, p, x.Ref, []store.Link{{Kind: "issue", URL: url, State: "open"}}); err != nil {
 				return out, err
@@ -822,5 +886,7 @@ func (s *Set) Issues(ctx context.Context, who store.Actor, p *store.Project, ref
 
 // Brief is the text of the tool of that name, for a person to copy.
 func (s *Set) Brief(ctx context.Context, p *store.Project, refs []string) (string, error) {
-	return (&call{Set: s, project: p}).brief(ctx, refs)
+	c := &call{Set: s, project: p}
+	out, err := c.brief(ctx, refs)
+	return out + c.apart(), err
 }

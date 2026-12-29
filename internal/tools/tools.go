@@ -68,6 +68,7 @@ type call struct {
 	Caller
 	project *store.Project
 	shots   []shot
+	missed  []string // what was asked for and is not in the answer, in a sentence each
 }
 
 // ErrUnknown says that there is no such tool.
@@ -127,7 +128,7 @@ func (s *Set) Call(ctx context.Context, who Caller, name string, args json.RawMe
 	if err != nil {
 		return "", nil, err
 	}
-	return out + note, all, nil
+	return out + c.apart() + note, all, nil
 }
 
 // open finds the project; a person with one project need not name it.
