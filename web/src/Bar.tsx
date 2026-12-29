@@ -127,7 +127,7 @@ export function Bar({
   /** What is done seldom. */
   menu?: (MenuItem | null | false)[]
   /** Where the chat has no room beside the page, a button opens it. */
-  chat?: { count: number; can: boolean; open: () => void }
+  chat?: { count: number; can: boolean; open: () => void; /** It is there to write in. */ pen?: boolean }
   field?: Field
   children?: ReactNode
 }) {
@@ -176,11 +176,14 @@ export function Bar({
                   size="lg"
                   variant="ghost"
                   className="px-2.5 xl:hidden"
-                  aria-label={chat.count ? t('Chat, {n} messages', { n: chat.count }) : t('Chat')}
+                  aria-label={
+                    chat.pen ? undefined : chat.count ? t('Chat, {n} messages', { n: chat.count }) : t('Chat')
+                  }
                   onClick={chat.open}
                 >
-                  <Icon name="message-square" />
-                  {chat.count > 0 && <span className="tabular-nums">{chat.count}</span>}
+                  <Icon name={chat.pen ? 'pencil' : 'message-square'} />
+                  {chat.pen && t('Write')}
+                  {!chat.pen && chat.count > 0 && <span className="tabular-nums">{chat.count}</span>}
                 </Button>
               )}
             </div>

@@ -79,6 +79,18 @@ func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Inp
 
 // AddInput keeps what someone said. Pictures its text shows, sent before it had a number, are its own from now on.
 func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, words string, about About) (ref string, err error) {
+	return s.takeIn(ctx, who, p, kind, words, about, false)
+}
+
+// HandInput keeps what a person said and puts it in line at once, for an agent to look into.
+func (s *Store) HandInput(ctx context.Context, who Actor, p *Project, kind, words string, about About) (ref string, err error) {
+	if who.Kind != Human {
+		return "", problem("Only a person hands something to the agents.")
+	}
+	return s.takeIn(ctx, who, p, kind, words, about, true)
+}
+
+func (s *Store) takeIn(ctx context.Context, who Actor, p *Project, kind, words string, about About, look bool) (ref string, err error) {
 	err = s.write(ctx, who, p, func(t *tx) error {
 		if ref, err = t.addInput(who, kind, "", words, "", true); err != nil {
 			return err
@@ -91,7 +103,17 @@ func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, words
 				return err
 			}
 		}
-		return nil
+		if !look {
+			return nil
+		}
+		num, err := ParseRef(p, ref)
+		if err != nil {
+			return err
+		}
+		if err := t.say(num, "", "look", "", nil); err != nil {
+			return err
+		}
+		return t.note("handed over", ref, short(words), "")
 	})
 	return ref, err
 }
