@@ -184,6 +184,25 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.Unsay(r.Context(), v.actor(), p, id))
 	})
+	s.byHand("POST /talk/{id}/points/{n}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Answer string `json:"answer"`
+			Text   string `json:"text"`
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		n, err2 := strconv.Atoi(r.PathValue("n"))
+		if err != nil || err2 != nil {
+			return errNotFound
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		ref, err := s.Store.SetRight(r.Context(), v.actor(), p, id, n, in.Answer, in.Text)
+		if err != nil || in.Text == "" {
+			return s.ok(w, nil, err)
+		}
+		return s.replies(w, v, p, []string{ref})
+	})
 	s.byHand("POST /talk", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
 			Refs []string `json:"refs"`
@@ -199,11 +218,7 @@ func (s *Server) workRoutes() {
 		if in.Wish == "note" {
 			return s.ok(w, nil, nil)
 		}
-		// With a key the server's own model answers at once; without one, or while it is busy, the message waits.
-		if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", in.Refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
-			return err
-		}
-		return s.ok(w, nil, nil)
+		return s.replies(w, v, p, in.Refs)
 	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
@@ -361,6 +376,15 @@ func (s *Server) byHand(pattern string, h inProject) {
 		}
 		return h(w, r, v, p)
 	})
+}
+
+// replies has the server's own model answer what a person wrote, where it has a key; without one, or while it is busy, the
+// message waits.
+func (s *Server) replies(w http.ResponseWriter, v *visitor, p *store.Project, refs []string) error {
+	if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
+		return err
+	}
+	return s.ok(w, nil, nil)
 }
 
 func markdown(w http.ResponseWriter, name, text string) error {

@@ -44,6 +44,8 @@ project can turn on.
   does not fit is a small sign on the change.
 - What was begun and nobody works on is in sight wherever what is being built is: counted on Home, in the menu, in the list
   and on the board, always last and marked “nobody is on it”. Agents who ask how things stand read it too.
+- Where your words can be read in more than one way, an agent says back what it understood, line by line, before it builds.
+  You set a single line right in your own words, answer what is unclear with one press, and then say yes.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its

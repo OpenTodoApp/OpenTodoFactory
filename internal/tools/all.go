@@ -117,13 +117,19 @@ var All = []Tool{
 			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Text, in.About)
 			return ref + " is in the inbox: " + c.Address + "/" + c.project.Slug + "/inbox/" + ref, err
 		}),
-	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref", "text"},
-		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask.")},
+	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. When a person has to choose between ways, use ask instead: they get buttons. When what they want can be read in more than one way, say back what you understood in “points” before you build.", true, []string{"ref", "text"},
+		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask."),
+			"points": array(object([]string{"text"}, Schema{"text": str("What you understood, in one line of plain words that they can say yes or no to; or, where it is unclear, the question."),
+				"answers": array(text, "Only where it is unclear: two to four short answers to press, such as “Only where I saw it”.")}), "What you understood of what they wrote, one thing each, at most 8 and mostly 2 to 4. They set a single one right, answer what is unclear with one press, and then say yes. When they correct one, send all of them again, the others word for word. Not for what they described exactly, and not once they pressed “Build it”.")},
 		func(ctx context.Context, c *call, in struct {
-			Project string `json:"project"`
-			Ref     string `json:"ref"`
-			Text    string `json:"text"`
+			Project string        `json:"project"`
+			Ref     string        `json:"ref"`
+			Text    string        `json:"text"`
+			Points  []store.Point `json:"points"`
 		}) (string, error) {
+			if len(in.Points) > 0 {
+				return "It is under " + in.Ref + ": " + c.at(in.Ref) + "\nThey set right what is wrong, answer what is unclear, and say yes. Build nothing of it until next has their yes.", c.Store.SayBack(ctx, c.Actor, c.project, in.Ref, in.Text, in.Points)
+			}
 			return "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref), c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
 		}),
 	tool("propose", "Propose features, changes and findings",

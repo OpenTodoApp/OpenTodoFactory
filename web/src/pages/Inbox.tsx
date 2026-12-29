@@ -16,6 +16,7 @@ import { plain, tidy } from '../plain'
 import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
+import { toClear, Understood, understood } from '../Understood'
 import { Icon } from '../ui/Icon'
 import { Notice } from '../ui/Notice'
 
@@ -256,6 +257,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const inLine = useInLine(useQueue().find(i.ref), i.notes)
   const { tell } = useTell()
   const [busy, setBusy] = useState(false)
+  const back = understood(i.notes)
   const chat = useChat({ of: i.ref, talk: i.notes, decisions: waiting ?? [], closed: i.state !== 'new' })
   const answer = i.notes.findLast((n) => n.byKind === 'agent')
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
@@ -324,7 +326,17 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                 ),
               }
             : (inLine ?? {
-                state: answer ? (
+                state: back ? (
+                  back.unclear ? (
+                    <Stands icon="bell" hue="orange">
+                      {toClear(back.unclear)}
+                    </Stands>
+                  ) : (
+                    <Stands icon="bell" hue="orange">
+                      {t('Is it understood?')}
+                    </Stands>
+                  )
+                ) : answer ? (
                   <Stands icon="message-square" hue="cyan">
                     {t('{name} answered. What shall happen?', { name: answer.by.replace(/( \(|, ).*$/, '') })}
                   </Stands>
@@ -333,7 +345,18 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
                     {t('What shall happen with it?')}
                   </Stands>
                 ),
-                acts: (
+                acts: back ? (
+                  <Button
+                    size="lg"
+                    variant="primary"
+                    disabled={busy || back.unclear > 0}
+                    data-tip={t('This is your yes: an agent makes it, and you are asked to check it.')}
+                    onClick={() => hand('go')}
+                  >
+                    <Icon name="check" />
+                    {t('Understood, build it')}
+                  </Button>
+                ) : (
                   <>
                     <Button
                       size="lg"
@@ -368,6 +391,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           </p>
         </Title>
         {i.state !== 'dismissed' && <InputLine i={i} made={made} />}
+        {i.state !== 'dismissed' && <Understood talk={i.notes} open={i.state === 'new' && !i.held} />}
         <Sheet
           facts={[
             !!i.source && [

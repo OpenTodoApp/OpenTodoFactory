@@ -10,6 +10,7 @@ import { need } from './need'
 import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { go, Link } from './router'
+import { understood } from './Understood'
 import { Button } from './ui/Button'
 import type { Hue } from './ui/Chip'
 import { Icon, type IconName } from './ui/Icon'
@@ -289,9 +290,9 @@ export function useMake() {
     }),
     answered: (i: Input): Turn => ({
       key: i.ref,
-      kind: t('An answer for you'),
-      icon: 'message-square',
-      hue: 'cyan',
+      ...((understood(i.notes)
+        ? { kind: t('Is it understood?'), icon: 'circle-help', hue: 'orange' }
+        : { kind: t('An answer for you'), icon: 'message-square', hue: 'cyan' }) as Look),
       href: at('/inbox/' + i.ref),
       question: plain(i.text).title,
       context: i.notes.at(-1)!.text,

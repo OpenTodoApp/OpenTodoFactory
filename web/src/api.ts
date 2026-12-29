@@ -149,6 +149,18 @@ export interface Note {
   waits: boolean
   read: number
   readBy: string
+  /** What an agent understood, one by one. */
+  points?: Point[]
+}
+/** Something an agent understood; with answers to press where it is unclear. */
+export interface Point {
+  text: string
+  answers?: string[]
+  answer?: string
+  /** What a person says it is instead. */
+  wrong?: string
+  /** The message that told the agents so. */
+  said?: number
 }
 /** Something that waits for an agent. */
 export interface Queued {

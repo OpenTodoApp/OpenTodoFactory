@@ -733,3 +733,95 @@ func TestAgentsAreToldThatTheMainBranchIsClosed(t *testing.T) {
 	}
 	tool("next", map[string]any{"as": "Two"}, "One built it and has it first. Unless that is you, leave it until")
 }
+
+func TestWhatWasUnderstoodIsSetRightBeforeTheYes(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const talk = "/api/v1/projects/demo/talk"
+	has := func(out string, all ...string) {
+		t.Helper()
+		for _, want := range all {
+			if !strings.Contains(out, want) {
+				t.Errorf("no “%s” in: %s", want, out)
+			}
+		}
+	}
+	s.must("", "POST", "/api/v1/projects/demo/inputs", map[string]any{"kind": "idea", "text": "released column\n\nit opens a new page, and I do not like it"}, nil)
+	say := func(points ...any) (string, bool) {
+		return s.tool(token, "discuss", map[string]any{"ref": "DM-1", "text": "This is what I understood.", "points": points})
+	}
+	first := map[string]any{"text": "It opens under its row."}
+	unclear := map[string]any{"text": "Released column: what is it?", "answers": []string{"Only where I saw it", "That changes too"}}
+	if out, ok := say(first, map[string]any{"text": "What is it?", "answers": []string{"One"}}); ok {
+		t.Error("one answer is no choice: ", out)
+	}
+	if out, ok := say(first, unclear); !ok {
+		t.Fatal(out)
+	}
+	type point struct {
+		Text, Answer, Wrong string
+		Answers             []string
+	}
+	said := func() (id int64, points []point) {
+		var all []struct {
+			Notes []struct {
+				ID     int64
+				Points []point
+			}
+		}
+		s.must("", "GET", "/api/v1/projects/demo/inputs?state=new", nil, &all)
+		for _, n := range all[0].Notes {
+			if len(n.Points) > 0 {
+				id, points = n.ID, n.Points
+			}
+		}
+		return
+	}
+	yes := map[string]any{"refs": []string{"DM-1"}, "text": "", "wish": "go"}
+	at := func(id int64, n int) string { return fmt.Sprintf("%s/%d/points/%d", talk, id, n) }
+
+	// One line is wrong: it is in line with the correction, and the others stay as they are.
+	id, _ := said()
+	s.must("", "POST", at(id, 1), map[string]any{"answer": "Only where I saw it"}, nil)
+	if out, _ := s.tool(token, "next", nil); strings.Contains(out, "DM-1") {
+		t.Error("an answer needs no agent: ", out)
+	}
+	s.must("", "POST", at(id, 0), map[string]any{"text": "On a page beside it"}, nil)
+	if _, points := said(); points[0].Wrong != "On a page beside it" || points[1].Answer != "Only where I saw it" {
+		t.Errorf("%+v", points)
+	}
+	if code, _ := s.ask("", "POST", talk, yes); code < 400 {
+		t.Error("a yes while a correction waits")
+	}
+	out, _ := s.tool(token, "next", nil)
+	has(out, "DM-1", "NOT SO, a person says: On a page beside it", "A person answered: Only where I saw it")
+
+	// The agent says it anew: what was answered is not asked again, and what it says now is what counts.
+	if out, ok := say(map[string]any{"text": "It opens on a page beside it."}, unclear, map[string]any{"text": "On phones?", "answers": []string{"Too", "Not there"}}); !ok {
+		t.Fatal(out)
+	}
+	if code, _ := s.ask("", "POST", at(id, 0), map[string]any{"text": "late"}); code < 400 {
+		t.Error("the old points were set right")
+	}
+	id, points := said()
+	if points[1].Answer != "Only where I saw it" {
+		t.Errorf("asked again: %+v", points)
+	}
+	// A point is unclear: no yes before its answer, and then with one press.
+	if code, _ := s.ask("", "POST", talk, yes); code < 400 {
+		t.Error("a yes while a point is unclear")
+	}
+	if code, _ := s.ask(token, "POST", at(id, 2), map[string]any{"answer": "Too"}); code != 403 {
+		t.Error("an agent answered itself", code)
+	}
+	if code, _ := s.ask("", "POST", at(id, 2), map[string]any{"answer": "Maybe"}); code < 400 {
+		t.Error("that was no answer to choose")
+	}
+	s.must("", "POST", at(id, 2), map[string]any{"answer": "Too"}, nil)
+	s.must("", "POST", talk, yes, nil)
+	out, _ = s.tool(token, "next", nil)
+	has(out, "Build it", "On phones? A person answered: Too")
+	if out, ok := say(first); ok {
+		t.Error("it asked again after the yes: ", out)
+	}
+}
