@@ -31,6 +31,10 @@ export interface Project {
   /** Agents merge what was accepted once its checks pass; otherwise a person does. */
   agentsMerge: boolean
   synced: number
+  /** Why nothing goes to the main branch now, empty while it is open. */
+  closed: string
+  closedBy: string
+  closedAt: number
   role: 'admin' | 'editor' | 'viewer'
 }
 export interface Status {
@@ -152,9 +156,11 @@ export interface Queued {
   title: string
   input: boolean
   stage: string
-  why: 'answer' | 'merge' | 'finish' | 'write' | 'shape' | 'build'
+  why: 'answer' | 'opened' | 'merge' | 'finish' | 'write' | 'shape' | 'build'
   since: number
   waits: string[]
+  /** The agent that built it and has it first, empty when anyone may take it. */
+  for: string
 }
 export interface Queue {
   items: Queued[]

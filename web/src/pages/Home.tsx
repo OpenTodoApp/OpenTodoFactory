@@ -7,6 +7,7 @@ import { LastCheck } from '../Hand'
 import { many, t } from '../i18n'
 import { HomeLine } from '../Line'
 import { StageIcon, Standing } from '../List'
+import { BranchClosed } from '../MainBranch'
 import { inline } from '../md'
 import { held, need } from '../need'
 import { Empty, Num, Page, run, useHere, Waiting } from '../parts'
@@ -96,6 +97,11 @@ function InLine({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
                   {t('Waits for {refs}', { refs: q.waits.join(', ') })}
                 </span>
               )}
+              {q.for && (
+                <span className="block text-meta text-muted">
+                  {t('Built. First for {name}, who built it', { name: q.for })}
+                </span>
+              )}
             </span>
             {edit && at >= 0 && built.length > 1 && (
               <span className="z-raised -my-1 flex max-md:hidden">
@@ -161,6 +167,7 @@ export default function HomePage() {
         </Empty>
       ) : (
         <div className="mx-auto grid max-w-4xl min-w-0 grid-cols-1 gap-8">
+          <BranchClosed />
           <List
             name={t('Waits for you')}
             all={turns.map((d) => (

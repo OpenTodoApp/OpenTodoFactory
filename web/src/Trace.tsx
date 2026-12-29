@@ -48,6 +48,8 @@ const VERB: Record<string, string> = {
   wrote: 'wrote the page',
   deleted: 'deleted it',
   imported: 'read the repository in',
+  'branch closed': 'says that the main branch is closed',
+  'branch open': 'says that the main branch is open again',
   project: 'changed the project’s settings',
 }
 
@@ -148,6 +150,8 @@ const SIGN: Record<string, [IconName, Hue]> = {
   decided: ['check', 'green'],
   progress: ['activity', 'blue'],
   edited: ['pencil', 'slate'],
+  'branch closed': ['lock', 'orange'],
+  'branch open': ['play', 'blue'],
 }
 
 /** An event with its sign: who and what on one line, and what they wrote in brief, which opens. */

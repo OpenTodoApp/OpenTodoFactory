@@ -27,8 +27,11 @@ const wording = "A requirement's text says what the product SHALL or MUST do, th
 
 // All are the tools, in the order an agent meets them.
 var All = []Tool{
-	tool("next", "What waits for you", "What waits for an agent now, the first to take first: messages from people, work that was left, and what is accepted, each with the rules for it. Call it when you are asked to check Factory, on a schedule, or when you are done with something.", false, nil, Schema{"project": project},
-		func(ctx context.Context, c *call, _ only) (string, error) {
+	tool("next", "What waits for you", "What waits for an agent now, the first to take first: messages from people, work that was left, and what is accepted, each with the rules for it. Call it when you are asked to check Factory, on a schedule, or when you are done with something.", false, nil, Schema{"project": project, "as": str("Who asks, by the name you give to start_work: what you built and had to leave is then yours first.")},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			As      string `json:"as"`
+		}) (string, error) {
 			q, err := c.Store.Queue(ctx, c.project)
 			if err == nil && c.Actor.Kind == store.Agent {
 				err = c.Store.Checked(ctx, c.Actor, c.project)
@@ -36,7 +39,7 @@ var All = []Tool{
 			if err != nil {
 				return "", err
 			}
-			return dossier.Next(c.project, q) + c.link("Factory"), nil
+			return dossier.Next(c.project, q, strings.TrimSpace(in.As)) + c.link("Factory"), nil
 		}),
 	tool("list_projects", "Projects", "The projects you can work in. Start here, then project_map.", false, nil, Schema{},
 		func(ctx context.Context, c *call, _ struct{}) (string, error) {
@@ -368,6 +371,29 @@ var All = []Tool{
 			}
 			return c.brief(ctx, in.Refs)
 		}),
+	tool("main_branch", "Main branch closed or open", "Says that the main branch is closed, such as for a release, or open again. Every agent is told, and people see who said it, why and since when. When it opens, the changes that waited for it are in the line again, first for the agent that built each. It changes nothing on GitHub: say what you saw there or what a person told you.", true, []string{"state"},
+		Schema{"project": project, "as": as, "state": oneOf("", "closed", "open"), "why": str("Why it is closed, in a sentence that a person understands.")},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			As      string `json:"as"`
+			State   string `json:"state"`
+			Why     string `json:"why"`
+		}) (string, error) {
+			switch in.State {
+			case "closed":
+				if err := c.Store.CloseBranch(ctx, c.Actor, c.project, in.As, in.Why); err != nil {
+					return "", err
+				}
+				return "Noted: the main branch is closed. Agents are told with next, start_work and brief. Say it here when it is open again.", nil
+			case "open":
+				refs, err := c.Store.OpenBranch(ctx, c.Actor, c.project)
+				if err != nil || len(refs) == 0 {
+					return "The main branch is open. Nothing waited for it.", err
+				}
+				return "The main branch is open. In the line again, first for who built them: " + strings.Join(refs, ", ") + ". Call next.", nil
+			}
+			return "", store.Problems{"Say in “state” whether the main branch is closed or open."}
+		}),
 	tool("report_work", "Report progress", "Says how a change is going: people follow it live. Tick tasks, add the pull request, report tests, and move it on. When it is built and cannot go on yet, say so with “waiting”: then it is not quiet, and nobody else is sent to it.", true, []string{"ref"},
 		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones. The answer counts them, and names what does not fit your note or your links."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
 			"tasks": str("The whole checklist, when its words changed. A task whose number and words stay the same keeps its tick, also when you send it open. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
@@ -390,6 +416,9 @@ var All = []Tool{
 			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref) + dossier.Standing(now)
 			if w := now.Work; w != nil && w.Hold.Waits() {
 				out += "\n\nIt stays built and waiting until " + map[string]string{store.HoldPull: "that pull request is merged, or until ", store.HoldPerson: "the person has answered, or until "}[w.Hold.Why] + "you go on with it: start_work, or report the stage."
+				if w.Hold.Why == store.HoldBranch && c.project.Closed == "" {
+					out += " Nobody has said here that the main branch is closed: say it with main_branch, so that every agent knows, and that this comes back in the line when it opens."
+				}
 			}
 			if in.Tasks != nil {
 				sent, _ := spec.Mark(*in.Tasks, in.Ticked, true)
@@ -402,6 +431,8 @@ var All = []Tool{
 			}
 			if now.CheckCode && in.Stage == store.Review {
 				out += "\n\n" + dossier.Checked
+			} else if c.project.Closed != "" && in.Stage == store.Review {
+				out += "\n\n" + dossier.Closed(c.project)
 			} else if c.project.AgentsMerge && in.Stage == store.Review && now.Tasks == now.Done {
 				out += "\n\n" + dossier.Merge(c.project)
 			}

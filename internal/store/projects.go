@@ -36,18 +36,22 @@ type Project struct {
 	// AgentsMerge lets agents merge the pull request of an accepted change once its checks pass; otherwise a person does. New projects begin with it.
 	AgentsMerge bool  `json:"agentsMerge"`
 	Synced      int64 `json:"synced"`
+	// Closed is why nothing goes to the main branch now, empty while it is open; ClosedBy said so at ClosedAt.
+	Closed   string `json:"closed"`
+	ClosedBy string `json:"closedBy"`
+	ClosedAt int64  `json:"closedAt"`
 	// Role is what the person who asks may do.
 	Role string `json:"role"`
 }
 
-const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.after_merge, p.issues, p.trusted, p.auto, p.starts, p.at_once, p.agents_merge, p.synced_at,
+const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.after_merge, p.issues, p.trusted, p.auto, p.starts, p.at_once, p.agents_merge, p.synced_at, p.closed_why, p.closed_by, p.closed_at,
   CASE WHEN u.role = 'owner' THEN 'admin' ELSE m.role END
   FROM projects p JOIN users u ON u.id = ? LEFT JOIN members m ON m.project_id = p.id AND m.user_id = u.id
   WHERE (u.role = 'owner' OR m.role IS NOT NULL) `
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
-	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.AfterMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Starts, &p.AtOnce, &p.AgentsMerge, &p.Synced, &p.Role)
+	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.AfterMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Starts, &p.AtOnce, &p.AgentsMerge, &p.Synced, &p.Closed, &p.ClosedBy, &p.ClosedAt, &p.Role)
 	return p, err
 }
 
@@ -67,7 +71,7 @@ func (s *Store) Project(ctx context.Context, user int64, name string) (*Project,
 
 // AllProjects are every project, for the server's own work.
 func (s *Store) AllProjects(ctx context.Context) ([]Project, error) {
-	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, after_merge, issues, trusted, auto, starts, at_once, agents_merge, synced_at, 'admin' FROM projects`)
+	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, after_merge, issues, trusted, auto, starts, at_once, agents_merge, synced_at, closed_why, closed_by, closed_at, 'admin' FROM projects`)
 }
 
 var (

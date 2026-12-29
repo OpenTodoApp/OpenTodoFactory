@@ -64,6 +64,9 @@ func Map(w Whole) string {
 	if w.Project.Guide != "" {
 		b.line("\n## How to work here\n\n%s", w.Project.Guide)
 	}
+	if w.Project.Closed != "" {
+		b.line("\n## The main branch is closed\n\n%s", Closed(w.Project))
+	}
 	b.line("\n## Features\n\nslug (state, built requirements; open changes): what it is for")
 	area := "\x00"
 	for _, f := range w.Features {
@@ -238,6 +241,12 @@ func Ready(p *store.Project, ready []store.Ready, blocked []store.Blocked, limit
 // Checked is what agents do with a change whose code a person wants to look at.
 const Checked = `A person wants to look at the code before it is merged. Open the pull request, see that its checks pass, and report the stage "review": they are asked by themselves. Do not merge it: when they agree, next has it, to be merged.`
 
+// Closed is what agents do while nothing goes to the main branch.
+func Closed(p *store.Project) string {
+	return fmt.Sprintf(`The main branch is closed since %s, says %s: %s
+Build and check as always, but push nothing, open no pull request and merge nothing. Then report_work with “waiting”, why “branch”, and where the work is. When the branch opens, it comes back in the line, first for you. When you see that it is open again, say so with main_branch.`, stamp(p.ClosedAt), p.ClosedBy, p.Closed)
+}
+
 // Merge is how agents finish a change where the project lets them merge.
 func Merge(p *store.Project) string {
 	return `This project lets agents merge what was accepted: do not ask a person to. Merge the pull request when all of this is true: every task of the change is done, it does what the change says and nothing else, it was made by whoever built the change and not by somebody from outside, and all its checks have passed on its last commit. A draft is made ready first, so that the checks run.
@@ -249,9 +258,12 @@ func Merge(p *store.Project) string {
 // Hold is how agents say that something is built and cannot go on.
 const Hold = `Built, but it cannot go on yet, because the branch is closed, another pull request comes first or a person has to try something: report_work with “waiting”, why, and where the work is. It is then shown as built and waiting, is never quiet, does not count among what is built at once, and is offered to nobody else. When you go on with it, start_work or report the stage.`
 
-// Next is what waits for an agent, with the rules for each kind of it.
-func Next(p *store.Project, q *store.Queue) string {
+// Next is what waits for an agent, with the rules for each kind of it. As is who asks, empty when they did not say.
+func Next(p *store.Project, q *store.Queue, as string) string {
 	var b page
+	if p.Closed != "" {
+		b.line("%s\n", Closed(p))
+	}
 	if len(q.Items) == 0 {
 		b.line("Nothing waits for an agent in %s. Stop here, and look for no other work: people decide what comes next.", p.Name)
 		return b.String()
@@ -269,6 +281,7 @@ func Next(p *store.Project, q *store.Queue) string {
 - They tell you in words to go ahead, such as “fix it” or “yes”: that is a yes too. Do the same, and accept the change with set_pipeline and “because” with the number of their message.
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
+		{"opened", "Built, and the main branch is open again", `It is built and checked already: do not build it again. start_work with it, take the work from the place it names, bring it up to date with the main branch, check it again, push, open the pull request and report it. What is another agent's is not for you yet: leave it, and take the next.`},
 		{"merge", "Built, to be merged", Merge(p)},
 		{"finish", "Begun, and nobody is on it", `start_work with it, do the open tasks that are not a person's, tick each with report_work, then move it on. When something keeps you from it, say what in the note, and take the next. Where it says that what it waited for is there, it is built already: go on from the place it names. ` + Hold + map[bool]string{false: ` This project does not let agents begin by themselves: leave these, except those a person asked for.`}[p.Starts]},
 		{"write", "Requests to a person that they cannot act on", `Check it yourself where you can, or mark it @agent. Otherwise rewrite it for someone who never saw the code: “- [ ] 2.3 @person What to try, in one sentence. Expect: what they will see.”, with the steps on indented lines, no code, no file names. Send the whole checklist with report_work.`},
@@ -292,6 +305,17 @@ func Next(p *store.Project, q *store.Queue) string {
 			line := fmt.Sprintf("%d. %s %s", n+1, i.Ref, i.Title)
 			if i.Change != nil {
 				line = fmt.Sprintf("%d. %s, %s", n+1, ChangeLine(*i.Change), i.Stage)
+			}
+			if i.Why == "opened" {
+				line += ". The work is at " + i.Change.Work.Hold.At
+				switch {
+				case i.For == "":
+					line += ". Anyone may take it now"
+				case i.For == as:
+					line += ". You built it: go on with it"
+				default:
+					line += fmt.Sprintf(". %s built it and has it first. Unless that is you, leave it until %s", i.For, stamp(i.Until))
+				}
 			}
 			if i.Handed {
 				line += ". A person asked for it: build it"
@@ -549,6 +573,9 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 	if p.Guide != "" {
 		b.line("## How to work here\n\n%s\n", p.Guide)
 	}
+	if p.Closed != "" {
+		b.line("## The main branch is closed\n\n%s\n", Closed(p))
+	}
 	b.line(`## While you work
 
 - Say that you begin with start_work, then report_work at every step worth knowing: a note, the tasks you ticked, the pull request.
@@ -566,7 +593,7 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 			checked = append(checked, c.Ref)
 		}
 	}
-	if p.AgentsMerge && len(checked) < len(all) {
+	if p.AgentsMerge && p.Closed == "" && len(checked) < len(all) {
 		b.line("## When it is built\n\n%s\n", Merge(p))
 	}
 	if len(checked) > 0 {
