@@ -124,6 +124,7 @@ export default function ChangePage({ name }: { name: string }) {
           c.taskList.trim() ? (
             <Tasks
               md={c.taskList}
+              yours={(c.asks ?? []).map((a) => a.line)}
               onTick={
                 edit && !done
                   ? (line) =>

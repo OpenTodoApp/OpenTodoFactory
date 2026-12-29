@@ -202,7 +202,7 @@ const Turn = ({ open }: { open: boolean }) => (
 )
 
 /** A checklist by its sections: what is done is quiet, how a thing is checked stands under it. */
-export function Tasks({ md, onTick }: { md: string; onTick?: (line: string) => void }) {
+export function Tasks({ md, yours, onTick }: { md: string; yours: string[]; onTick?: (line: string) => void }) {
   const groups = checklist(md)
   const all = groups.flatMap((g) => g.tasks)
   const done = all.filter((x) => x.done).length
@@ -231,13 +231,25 @@ export function Tasks({ md, onTick }: { md: string; onTick?: (line: string) => v
       </div>
       {groups.map(
         (g, n) =>
-          !(left && g.tasks.every((x) => x.done)) && <Group key={n + String(left)} g={g} left={left} onTick={onTick} />,
+          !(left && g.tasks.every((x) => x.done)) && (
+            <Group key={n + String(left)} g={g} yours={yours} left={left} onTick={onTick} />
+          ),
       )}
     </div>
   )
 }
 
-function Group({ g, left, onTick }: { g: TaskGroup; left: boolean; onTick?: (line: string) => void }) {
+function Group({
+  g,
+  yours,
+  left,
+  onTick,
+}: {
+  g: TaskGroup
+  yours: string[]
+  left: boolean
+  onTick?: (line: string) => void
+}) {
   const done = g.tasks.filter((x) => x.done).length
   const [open, setOpen] = useState(done < g.tasks.length)
   if (!g.tasks.length)
@@ -289,7 +301,7 @@ function Group({ g, left, onTick }: { g: TaskGroup; left: boolean; onTick?: (lin
             {g.tasks
               .filter((x) => !left || !x.done)
               .map((x, n) => (
-                <One key={n} x={x} onTick={onTick} />
+                <One key={n} x={x} yours={yours.includes(x.line)} onTick={onTick} />
               ))}
           </ul>
         </div>
@@ -298,7 +310,7 @@ function Group({ g, left, onTick }: { g: TaskGroup; left: boolean; onTick?: (lin
   )
 }
 
-function One({ x, onTick }: { x: Task; onTick?: (line: string) => void }) {
+function One({ x, yours, onTick }: { x: Task; yours: boolean; onTick?: (line: string) => void }) {
   return (
     <li className="flex gap-3 border-t border-soft px-4 py-3 first:border-0">
       <input
@@ -327,7 +339,7 @@ function One({ x, onTick }: { x: Task; onTick?: (line: string) => void }) {
           </p>
         )}
       </div>
-      {x.owner === 'person' && !x.done && (
+      {yours && (
         <span>
           <Label hue="orange">{t('For you')}</Label>
         </span>
