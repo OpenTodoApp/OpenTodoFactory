@@ -88,6 +88,9 @@ func (f *Follower) Run(ctx context.Context) {
 }
 
 func (f *Follower) pass(ctx context.Context, p *store.Project) error {
+	if err := f.steps(ctx, p); err != nil {
+		return err
+	}
 	pulls, err := f.Client.Pulls(ctx, p.Repo)
 	if err != nil {
 		return err

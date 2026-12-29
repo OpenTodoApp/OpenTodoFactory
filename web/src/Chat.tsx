@@ -11,6 +11,7 @@ import { Drawn, Points, round, unlisted } from './Marks'
 import { Markdown } from './md'
 import { Ago, Num, useHere } from './parts'
 import { place, short, useQueue } from './queue'
+import { local } from './Rules'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import { Face } from './ui/Face'
@@ -49,11 +50,11 @@ export function exchange(talk: Note[], decisions: Decision[], events: Event[]): 
     if (d.state !== 'decided') continue
     // An answer goes on in the talk as a message that repeats the question.
     const again = talk.find((n) => n.text === `${d.question}\n\n**${d.answer}**`)
-    if (again) answers.set(again.id, d.answer)
+    if (again) answers.set(again.id, local(d).answer)
     else {
       const rule = d.ruled && !d.undone
       const by = rule ? t('A rule of {name}', { name: d.decidedBy }) : d.decidedBy
-      all.push({ id: d.ref + '=', at: d.decided, kind: rule ? 'agent' : 'human', by, text: d.answer })
+      all.push({ id: d.ref + '=', at: d.decided, kind: rule ? 'agent' : 'human', by, text: local(d).answer })
     }
   }
   for (const n of talk)

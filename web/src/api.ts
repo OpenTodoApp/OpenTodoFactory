@@ -346,6 +346,8 @@ export interface Decision {
   undone: number
   /** What whoever reported it wrote after a rule had answered, which brought it back. */
   reply?: { by: string; at: number; text: string; url: string; did: string; then: number }
+  /** It is something to do on a page elsewhere, and no choice. `watched`: GitHub says when it is over; `seen`: it did. */
+  step?: { pages: { label: string; url: string }[]; watched: boolean; seen: boolean }
 }
 /** What is answered without asking, because a person said so. */
 export interface Rule {

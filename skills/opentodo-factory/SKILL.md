@@ -24,6 +24,7 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Say back what you understood, before the yes | `discuss` with `understood` | `otf call discuss` |
 | Divide a message that holds several wishes | `split`, each piece with their exact words | `otf call split` |
 | Have a person choose, with buttons | `ask` | `otf ask FILE` |
+| Have a person do what only they can, on a page elsewhere | `request_step` | `otf step FILE` |
 | Know what was chosen, by whom | `decisions` | `otf decisions` |
 | Keep a choice made elsewhere | `record_decision` | `otf call record_decision` |
 | Change part of a requirement | `edit_requirement` | `otf call edit_requirement` |
@@ -60,7 +61,7 @@ A tool that reads several refs answers for those it finds and names the others a
 1. `inbox`. Every input comes with what is near it in the product.
 2. One message, several wishes: `split` it, each piece with a plain title and the exact words it comes from. What is too unclear to build gets an `ask` and is kept for talking. The person joins, divides or drops pieces and says yes once; then each is an entry of its own that comes with `next`. Build nothing of it before.
 3. `search` and `read` what is near, before you write. Most ideas change a feature that exists.
-4. When there is more than one good answer, `ask` first, and wait for the answer. Where it takes a step somewhere else, such as an approval on GitHub, put the whole address of that exact page in the context, and look yourself that the step was done before you go on. Say in `takes` what answering takes of the person: a minute, the phone, a computer, or calm. When the question is one of these, give `ask` its `kind`, and each option what it `is`: `solved` (a report is solved already: `close` or `open` the issue with the reply), `look` (something people see changes: show `designs` or `build`). A rule a person switched on may then answer at once; do that and no more. You never make or switch a rule. A person can take such an answer back: you find it under the entry, undo what can be undone and wait.
+4. When there is more than one good answer, `ask` first, and wait for the answer. Say in `takes` what answering takes of the person: a minute, the phone, a computer, or calm. When the question is one of these, give `ask` its `kind`, and each option what it `is`: `solved` (a report is solved already: `close` or `open` the issue with the reply), `look` (something people see changes: show `designs` or `build`). A rule a person switched on may then answer at once; do that and no more. You never make or switch a rule. A person can take such an answer back: you find it under the entry, undo what can be undone and wait.
 5. `propose` everything at once: features, changes, findings, and what each input became. One change is one thing a person can say yes to, and one pull request can build. Its `title` and `summary` are all most people read before they say yes: say what someone gets, in plain words, never a slug, a file or a number. Add a before and an after picture with `add_image` when something looks different.
 6. Write each requirement as one behaviour with SHALL or MUST and at least one scenario (**WHEN** … **THEN** …) that a test could check. To change part of one, use `edit_requirement`; it touches nothing else. When the product is right and only its description is wrong, propose the new text with `wordsOnly`: nobody builds it, and a person's yes puts it in place. Check in the code first that the product does what the new text says.
 7. Say what you noticed: duplicates, contradictions, gaps, opportunities. These are findings.
@@ -78,6 +79,17 @@ They open the factory for a minute, between other things. Make it possible to an
 - When a look says more than words, add a picture of each variant with `add_image`.
 - Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press.
 - Give people the link that every answer has, and not only the number.
+
+## When only a person can do it
+
+Work often waits for a step outside the factory that is a person's: approve a release or a deployment, add a key, sign in, pay, change a setting. Use `request_step` as soon as you meet one, in every project. A line in a chat or in a note gets lost.
+
+- First make sure that you cannot do it yourself, and that it can be done now: a run on GitHub already waits for its approval.
+- `title` is what they do, `why` is why now and what goes on afterwards, `otherwise` is what happens when they leave it. `pages` has the whole address of the exact page, with what the button says. Never ask for a secret itself, only for the page where they put it.
+- Name in `refs` what it keeps waiting: that goes on by itself.
+- One step, one entry. When one waits for the same page already, you get that one. Take back what is not needed any more with `ref` and `withdraw`.
+- How it ended comes with `decisions` and `report_work`. The approval of a run in the project's repository is seen on GitHub. For anything else “Done” is the person's word: check it before you go on. After “Not now” or a rejection, do not ask again unless something changed.
+- Releasing is always a person's decision. Never do the step for them.
 
 ## Safety
 

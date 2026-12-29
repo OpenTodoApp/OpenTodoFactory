@@ -948,3 +948,63 @@ func TestAnAgentIsAnsweredByARuleAndMakesNone(t *testing.T) {
 		t.Errorf("%s does not wait for a person: %s", ref, out)
 	}
 }
+
+// A step that GitHub still waits for is not done because somebody says so; where GitHub says nothing, their word counts.
+func TestAStepIsDoneWhenGitHubSaysSo(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	status := "waiting"
+	hub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/approvals") {
+			_, _ = w.Write([]byte(`[{"state":"approved","user":{"login":"ada"}}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"` + status + `"}`))
+	}))
+	defer hub.Close()
+	s.server.follow.Client.Base = hub.URL
+	key := "secret"
+	if err := s.server.Keys.Update(map[string]*string{keyGitHub: &key}); err != nil {
+		t.Fatal(err)
+	}
+	s.must("", "PUT", "/api/v1/projects/demo", map[string]any{"repo": "a/b"}, nil)
+	step := func(page string) map[string]any {
+		return map[string]any{"title": "Approve the release", "why": "Everything else is out.", "otherwise": "It stays in.", "pages": []any{map[string]any{"label": "Approve on GitHub", "url": page}}}
+	}
+	if out, ok := s.tool(token, "request_step", step("a/b/actions/runs/7")); ok || !strings.Contains(out, "whole address") {
+		t.Error("half an address was taken: ", out)
+	}
+	out, ok := s.tool(token, "request_step", step("https://github.com/a/b/actions/runs/7"))
+	if !ok || !strings.Contains(out, "closes the entry by itself") {
+		t.Fatal(out)
+	}
+	ref, _, _ := strings.Cut(out, " ")
+	if again, _ := s.tool(token, "request_step", step("https://github.com/a/b/actions/runs/7/attempts/2")); !strings.Contains(again, "Nothing new: "+ref) {
+		t.Error("it was asked twice: ", again)
+	}
+	at := "/api/v1/projects/demo/decisions/"
+	done := map[string]any{"option": 0, "text": ""}
+	if code, said := s.ask("", "PUT", at+ref, done); code != http.StatusUnprocessableEntity || !strings.Contains(said, "GitHub still waits") {
+		t.Errorf("done while it waits: %d %s", code, said)
+	}
+	if code, _ := s.ask(token, "PUT", at+ref, done); code != http.StatusForbidden {
+		t.Errorf("an agent said that a person did it: %d", code)
+	}
+	status = "in_progress"
+	s.must("", "PUT", at+ref, done, nil)
+	if out, _ := s.tool(token, "decisions", nil); !strings.Contains(out, "Done, as GitHub says (ada") {
+		t.Error(out)
+	}
+	out, _ = s.tool(token, "request_step", step("https://example.org/keys"))
+	ref, _, _ = strings.Cut(out, " ")
+	s.must("", "PUT", at+ref, done, nil)
+	if out, _ := s.tool(token, "decisions", nil); !strings.Contains(out, "Nobody checked it") {
+		t.Error(out)
+	}
+	out, _ = s.tool(token, "request_step", step("https://example.org/plan"))
+	ref, _, _ = strings.Cut(out, " ")
+	s.must("", "PUT", at+ref, map[string]any{"option": 1, "text": ""}, nil)
+	if out, _ := s.tool(token, "decisions", nil); !strings.Contains(out, "Do not ask again unless something changed") {
+		t.Error(out)
+	}
+}

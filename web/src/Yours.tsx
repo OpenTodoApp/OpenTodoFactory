@@ -372,12 +372,12 @@ export function ChangeBar({
     ? {
         state: (
           <Stands icon="circle-help" hue="orange">
-            {t('A choice waits for you')}
+            {asked.step ? t('A step waits for you') : t('A choice waits for you')}
           </Stands>
         ),
         acts: (
           <Link href={`/${project.slug}/decisions/${asked.ref}`} className="ui-btn ui-btn--primary ui-btn--lg">
-            {t('Answer it')}
+            {asked.step ? t('See the step') : t('Answer it')}
           </Link>
         ),
       }

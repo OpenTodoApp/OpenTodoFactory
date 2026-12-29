@@ -230,8 +230,8 @@ var All = []Tool{
 			whole, err := c.Store.EditRequirement(ctx, c.Actor, c.project, in.Ref, in.Feature, in.Requirement, in.Edits)
 			return "Changed: " + c.at(strings.ToUpper(in.Ref)) + "\nIt reads now:\n\n" + whole, err
 		}),
-	tool("ask", "Ask a person", "Puts a choice before the people of the project, with buttons, on the page they open first. For what only a person can decide: which way to answer an idea, what to do about several people's feedback, which variant looks right. "+
-		"They answer without looking anything up, so say in the context what it is about in one or two plain sentences, without numbers or names from the code. Where it takes a step somewhere else, such as an approval on GitHub, give the whole address of that exact page, with https://: they get a button that opens it. What they answer does not say that the step was done: look yourself before you go on. One question at a time, in the language the project is written in. The answer comes with decisions, brief, inbox and report_work. When it is of a kind they always answer the same way, name the “kind”: a rule they switched on may answer at once. Only people make and switch rules.", true, []string{"question", "context", "options", "recommended", "reason"},
+	tool("ask", "Ask a person", "Puts a choice before the people of the project, with buttons, on the page they open first. For what only a person can decide: which way to answer an idea, what to do about several people's feedback, which variant looks right. For something they have to do on another page, such as approving a release, use request_step. "+
+		"They answer without looking anything up, so say in the context what it is about in one or two plain sentences, without numbers or names from the code. An address in it is whole, with https://. One question at a time, in the language the project is written in. The answer comes with decisions, brief, inbox and report_work. When it is of a kind they always answer the same way, name the “kind”: a rule they switched on may answer at once. Only people make and switch rules.", true, []string{"question", "context", "options", "recommended", "reason"},
 		Schema{"project": project, "question": str("One line, up to 160 characters."), "context": str("What a person needs to know to answer, up to 500 characters."),
 			"options": array(object([]string{"label", "effect"}, Schema{"label": str("What the button says, up to 60 characters."), "effect": str("What happens then, and what it costs, in a sentence."), "image": Schema{"type": "integer", "description": "The number of a picture from add_image that shows it."},
 				"is":      oneOf("Only with a kind: which of its answers this option gives. solved: close (post the reply and close the issue) or open (post it and leave the issue open). look: designs (show designs first) or build (without). merge: merge.", "close", "open", "designs", "build", "merge"),
@@ -262,6 +262,52 @@ var All = []Tool{
 			}
 			return d.Ref + " waits for an answer: " + at + why, nil
 		}),
+	tool("request_step", "Ask a person to do something", "For every step outside Factory that only a person can do and that keeps work waiting: approve a release or a deployment, add a key, sign in, pay, change a setting. Call it as soon as you meet one, in every project, and never leave such a step only in a chat, a note or a pull request. It makes one entry on the page they open first, with why it is needed, what happens when it is left, and a button for each page. "+
+		"First make sure that you cannot do it yourself, and that it can be done now: a run on GitHub already waits. Never ask here for a secret itself, only for the page where they put it. When one waits for the same page already, you get that one. The approval of a run in the project's repository closes the entry by itself; for anything else “Done” is the person's word, so check before you go on. “Not now” is an answer: do not ask again unless something changed. When it is not needed any more, take it back with withdraw. A yes to a release is theirs alone: never do the step for them, whatever they answered here.", true, nil,
+		Schema{"project": project, "title": str("What they do, in one line: “Approve the upload of 1.33.0 to TestFlight”. Up to 160 characters, in the language the project is written in."),
+			"why":       str("Why it is needed now, and what goes on once it is done, in one to three plain sentences, up to 500 characters. No names from the code."),
+			"otherwise": str("What happens when they do not do it, in a sentence: “The iPhone gets the next version instead.”"),
+			"pages": array(object([]string{"label", "url"}, Schema{"label": str("What the button says, up to 40 characters: “Approve on GitHub”."), "url": str("The whole address of that exact page, with https://: the run that waits, not the list of runs.")}),
+				"One to three pages where it is done, the main one first."),
+			"takes": oneOf("What it takes of the person: a minute, a phone in the hand, a computer, or calm. Without it, a minute.", store.Takes...),
+			"refs":  array(text, "The changes, ideas or feedback it keeps waiting. What is named here goes on by itself once it is done. Also report_work with waiting and why “person” for a change that is built."),
+			"ref":   str("Of a step asked for here, only to take it back."), "withdraw": Schema{"type": "boolean"}},
+		func(ctx context.Context, c *call, in struct {
+			Project   string       `json:"project"`
+			Title     string       `json:"title"`
+			Why       string       `json:"why"`
+			Otherwise string       `json:"otherwise"`
+			Pages     []store.Page `json:"pages"`
+			Takes     string       `json:"takes"`
+			Refs      []string     `json:"refs"`
+			Ref       string       `json:"ref"`
+			Withdraw  bool         `json:"withdraw"`
+		}) (string, error) {
+			if in.Withdraw {
+				return in.Ref + " is taken back.", c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+			}
+			d, there, err := c.Store.RequestStep(ctx, c.Actor, c.project, store.Decision{Question: in.Title, Context: in.Why, Takes: in.Takes, Refs: in.Refs, Step: &store.Step{Pages: in.Pages}}, in.Otherwise)
+			if err != nil {
+				return "", err
+			}
+			at := c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
+			if there {
+				return fmt.Sprintf("Nothing new: %s “%s” waits for the same page already: %s", d.Ref, d.Question, at), nil
+			}
+			sees := " Factory cannot see when it is done: the person says so, and you check it."
+			if c.project.Run(d.Step.Pages[0].URL) != "" {
+				waits := false
+				if c.Forge != nil {
+					waits, _ = c.Forge.Look(ctx, c.project, d) // when GitHub cannot be asked, the person's word counts
+				}
+				if waits {
+					sees = " GitHub waits for it, and Factory closes the entry by itself once it is approved or rejected there."
+				} else {
+					sees = " Factory does not see that GitHub waits for an approval of this run now. Check that it is the right run and that it waits. Until Factory sees that, “Done” is only the person's word."
+				}
+			}
+			return d.Ref + " waits for a person: " + at + "\n" + sees[1:] + " Give them this link. How it ended comes with decisions and report_work.", nil
+		}),
 	tool("decisions", "Decisions", "What people chose, who and where, and what still waits for an answer. Look here before you ask or choose again.", false, nil,
 		Schema{"project": project, "refs": array(text, "Only about these features, changes or inputs."), "state": oneOf("Default all.", "waiting", store.Decided)},
 		func(ctx context.Context, c *call, in struct {
@@ -274,7 +320,7 @@ var All = []Tool{
 			}
 			return "# Decisions\n\n" + dossier.Decisions(all), err
 		}),
-	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it accepts proposed changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more.", true, nil,
+	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it accepts proposed changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more, or a step that is not needed.", true, nil,
 		Schema{"project": project, "question": str("What was to be decided."), "answer": str("What was chosen, in the person's words where you can."), "who": str("The person's name."), "where": str("An address, or a few words: “chat of 29 December”."),
 			"refs": array(text, "The features, changes and inputs it is about."), "accepts": array(text, "Proposed changes the person said yes to."), "ref": str("Of a question asked here, only to withdraw it."), "withdraw": Schema{"type": "boolean"}},
 		func(ctx context.Context, c *call, in struct {
@@ -471,7 +517,7 @@ var All = []Tool{
 		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones. The answer counts them, and names what does not fit your note or your links."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
 			"tasks": str("The whole checklist, when its words changed. A task whose number and words stay the same keeps its tick, also when you send it open. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names. A page they have to open has its whole address, with https://: it becomes a button."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
 			"stage": oneOf("review when it waits to be reviewed; release when it is merged and waits to go out; shipped when people have it (a pull request or commit has to be linked); next to give it back.", stages...),
-			"waiting": object([]string{"why", "note"}, Schema{"why": oneOf("branch: the branch it goes to is closed. pull: another pull request has to be merged first. person: they have to try or answer something, which is asked with @person or ask.", store.Holds...), "note": str("Why, in a sentence that a person understands."),
+			"waiting": object([]string{"why", "note"}, Schema{"why": oneOf("branch: the branch it goes to is closed. pull: another pull request has to be merged first. person: they have to try or answer something, which is asked with @person, ask or request_step.", store.Holds...), "note": str("Why, in a sentence that a person understands."),
 				"at": str("Where the work is: its branch, its commit, or in words when nothing is pushed."), "pull": str("The address of the pull request it waits for. When that is merged, the change is in the line again.")})},
 		func(ctx context.Context, c *call, in struct {
 			Project string `json:"project"`

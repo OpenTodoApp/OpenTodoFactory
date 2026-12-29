@@ -43,7 +43,7 @@ func (e *Error) Error() string {
 	case http.StatusUnauthorized:
 		return "GitHub does not know the token. Make a new one and save it in the settings."
 	case http.StatusForbidden:
-		return "The token may not do this (" + e.Message + "). It needs Contents and Pull requests to read, and Issues to read and write."
+		return "The token may not do this (" + e.Message + "). It needs Contents, Pull requests and Actions to read, and Issues to read and write."
 	case http.StatusNotFound:
 		return "GitHub finds no such repository with this token. Check its name, and that the token may see it."
 	}
