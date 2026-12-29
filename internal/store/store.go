@@ -194,6 +194,8 @@ CREATE TABLE images (
   ref TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('','before','after','variant')), label TEXT NOT NULL DEFAULT '',
   type TEXT NOT NULL, body BLOB NOT NULL, by TEXT NOT NULL, by_kind TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
 CREATE INDEX images_ref ON images(project_id, ref);
+`, `
+ALTER TABLE changes ADD COLUMN base TEXT NOT NULL DEFAULT '{}'; -- prints of what the repository said when it was last read
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

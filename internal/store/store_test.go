@@ -324,6 +324,28 @@ func TestImportFollowsTheRepository(t *testing.T) {
 	if again, err := s.Import(ctx, ada, p, files); err != nil || again.Features+again.Shipped+again.Changes+again.Docs != 0 {
 		t.Fatalf("an import of the same did something: %+v %v", again, err)
 	}
+	// What was altered here stays when the repository is read again, and where both went on, what is done there is done here.
+	mine := "- [x] 1.1 One\n- [ ] 1.2 @person Two, in plain words\n- [ ] 1.3 Three"
+	if err := s.EditChange(ctx, ada, p, "later", ChangeEdit{Tasks: &mine, Why: ptr("Ours.")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(ctx, ada, p, []string{"later"}, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = s.Change(ctx, p, "later"); c.TaskList != mine || c.Why != "Ours." || c.Stage != Next {
+		t.Fatalf("the repository wrote over it: %+v", c)
+	}
+	files["openspec/changes/later/tasks.md"] = "- [x] 1.1 One\n- [x] 1.2 Two\n"
+	files["openspec/changes/later/design.md"] = "New."
+	if _, err := s.Import(ctx, ada, p, files); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ = s.Change(ctx, p, "later"); c.TaskList != strings.Replace(mine, "[ ] 1.2", "[x] 1.2", 1) || c.Why != "Ours." || c.Design != "New." || len(c.Requirements) != 1 {
+		t.Fatalf("%+v", c)
+	}
 	// It is archived: the spec has it, and the change is shipped without being applied twice.
 	for name := range files {
 		if strings.Contains(name, "/later/") {

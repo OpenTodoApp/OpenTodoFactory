@@ -2,6 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -322,18 +325,72 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 			return err
 		}
 	}
-	// What was written here wins over the repository's only where the repository says nothing.
+	// A part that was altered here stays, and one the repository did not alter since it was last read is left alone.
+	base := map[string]string{}
+	if raw, err := text(t.QueryRowContext(t.ctx, "SELECT base FROM changes WHERE id = ?", have.id)); err != nil {
+		return err
+	} else if err := json.Unmarshal([]byte(raw), &base); err != nil {
+		return err
+	}
+	takes := func(part, theirs, ours string) (take, moved bool) {
+		was, now := base[part], fingerprint(theirs)
+		base[part] = now
+		return fresh || was != now && (ours == "" || was == fingerprint(ours)), was != "" && was != now
+	}
+	went := false // the work went on in the repository
 	if c.proposal != "" || c.tasks != "" || len(c.deltas) > 0 {
+		var ours struct{ why, design, tasks string }
+		if err := t.QueryRowContext(t.ctx, "SELECT why, design, tasks FROM changes WHERE id = ?", have.id).Scan(&ours.why, &ours.design, &ours.tasks); err != nil {
+			return err
+		}
 		why := strings.TrimSpace(spec.Section(c.proposal, "Why") + "\n\n" + prefixed("### What changes\n\n", spec.Section(c.proposal, "What Changes")))
 		if why == "" {
 			why = strings.TrimSpace(c.proposal)
 		}
-		if err := t.exec(`UPDATE changes SET why = CASE WHEN ?1 = '' THEN why ELSE ?1 END, design = CASE WHEN ?2 = '' THEN design ELSE ?2 END, tasks = CASE WHEN ?3 = '' THEN tasks ELSE ?3 END WHERE id = ?4`,
-			why, strings.TrimSpace(c.design), strings.TrimSpace(c.tasks), have.id); err != nil {
-			return err
+		set := func(column, value string) error {
+			return t.exec("UPDATE changes SET "+column+" = ? WHERE id = ?", value, have.id)
+		}
+		if take, _ := takes("why", why, ours.why); take && why != "" {
+			if err := set("why", why); err != nil {
+				return err
+			}
+		}
+		design, tasks := strings.TrimSpace(c.design), strings.TrimSpace(c.tasks)
+		if take, _ := takes("design", design, ours.design); take && design != "" {
+			if err := set("design", design); err != nil {
+				return err
+			}
+		}
+		take, moved := takes("tasks", tasks, ours.tasks)
+		if !take && moved { // altered in both: ours, with what is done there
+			tasks = spec.Tick(ours.tasks, tasks)
+		}
+		if went = moved; (take || moved) && tasks != "" {
+			if err := set("tasks", tasks); err != nil {
+				return err
+			}
 		}
 	}
+	replace := false
 	if len(c.deltas) > 0 {
+		theirs := ""
+		for _, slug := range slices.Sorted(maps.Keys(c.deltas)) {
+			for _, d := range c.deltas[slug] {
+				theirs += strings.Join([]string{slug, d.Op, d.Name, d.NewName, d.Text}, "\x00") + "\x01"
+			}
+		}
+		ours, err := list(t.ctx, t, text, "SELECT f.slug || char(0) || d.op || char(0) || d.name || char(0) || d.new_name || char(0) || d.text || char(1) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = ? ORDER BY d.pos", have.id)
+		if err != nil {
+			return err
+		}
+		replace, _ = takes("requirements", theirs, strings.Join(ours, ""))
+	}
+	if raw, err := json.Marshal(base); err != nil {
+		return err
+	} else if err := t.exec("UPDATE changes SET base = ? WHERE id = ?", string(raw), have.id); err != nil {
+		return err
+	}
+	if replace {
 		if err := t.exec("DELETE FROM deltas WHERE change_id = ?", have.id); err != nil {
 			return err
 		}
@@ -367,8 +424,8 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 		out.Shipped++
 	case fresh:
 		out.Changes++
-	case slices.Index(Stages, stage) > slices.Index(Stages, have.stage) && have.stage != Proposed:
-		// The work went on in the repository; it never goes back by itself.
+	case went && slices.Index(Stages, stage) > slices.Index(Stages, have.stage) && have.stage != Proposed:
+		// It never goes back by itself.
 		if err := t.moveTo(&have, stage, ""); err != nil {
 			return err
 		}
@@ -386,6 +443,11 @@ func purposeOf(slug, proposal string) string {
 		}
 	}
 	return ""
+}
+
+func fingerprint(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
 }
 
 func prefixed(before, s string) string {

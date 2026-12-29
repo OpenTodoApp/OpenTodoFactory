@@ -371,6 +371,24 @@ func Asks(md string) []Ask {
 	return all
 }
 
+// Tick marks in a checklist the tasks that are done in another one of the same numbers.
+func Tick(md, other string) string {
+	done := map[string]bool{}
+	number := func(m []string) string { return strings.Trim(taskOwner.FindStringSubmatch(m[2])[1], ". ") }
+	for _, line := range strings.Split(other, "\n") {
+		if m := taskLine.FindStringSubmatch(line); m != nil && m[1] != " " {
+			done[number(m)] = true
+		}
+	}
+	lines := strings.Split(md, "\n")
+	for i, line := range lines {
+		if m := taskLine.FindStringSubmatch(line); m != nil && m[1] == " " && number(m) != "" && done[number(m)] {
+			lines[i] = strings.Replace(line, "[ ]", "[x]", 1)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // Hand gives a line of a checklist to a person or an agent.
 func Hand(line, to string) string {
 	m := taskLine.FindStringSubmatchIndex(line)

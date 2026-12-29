@@ -26,6 +26,8 @@ project can turn on.
   saved yet is still there after a reload.
 - Pages follow what agents, people and GitHub do without a reload; “at work now” needs a sign of the last ten minutes.
 - A merged pull request no longer releases a change that still has open tasks.
+- A repository that is read again leaves alone what was altered here: its texts are taken only where the repository changed
+  and nobody touched them; tasks done there are ticked here.
 - Decisions: agents ask with options (`ask`), and write down what was chosen elsewhere (`record_decision`).
 - A change can wait for the release, or be out and still to be tried by a person.
 - Pictures on ideas, changes and features, among them before and after.
