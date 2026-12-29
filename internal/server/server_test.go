@@ -332,3 +332,47 @@ func TestAPictureIsSentToItsAddressOnce(t *testing.T) {
 		t.Fatalf("it worked again: %d", code)
 	}
 }
+
+func TestAnAgentSeesAPictureOnce(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	out, _ := s.tool(token, "add_input", map[string]any{"text": "an idea", "tags": []string{"look"}, "links": []string{"https://example.com"}})
+	ref, _, _ := strings.Cut(out, " ")
+	out, _ = s.tool(token, "add_image", map[string]string{"ref": ref})
+	address := func(said string) string {
+		_, path, _ := strings.Cut(said, "'")
+		path, _, _ = strings.Cut(path, "'")
+		return s.URL + path
+	}
+	to := address(out)
+	if res, err := http.Get(to); err != nil || res.StatusCode != 404 {
+		t.Fatal("an address that takes a picture shows none", err)
+	} else {
+		_ = res.Body.Close()
+	}
+	res, err := http.Post(to, "", strings.NewReader("\x89PNG\r\n\x1a\n"))
+	if err != nil || res.StatusCode != 200 {
+		t.Fatal(err, res)
+	}
+	_ = res.Body.Close()
+	out, _ = s.tool(token, "read", map[string]any{"refs": []string{ref}})
+	for _, want := range []string{"Tags: look", "Links: https://example.com", "see_image: 1"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("%q is not in\n%s", want, out)
+		}
+	}
+	out, ok := s.tool(token, "see_image", map[string]int{"image": 1})
+	if !ok {
+		t.Fatal(out)
+	}
+	for _, want := range []int{200, 404} {
+		res, err := http.Get(address(out))
+		if err != nil || res.StatusCode != want {
+			t.Fatal(want, err, res)
+		}
+		_ = res.Body.Close()
+	}
+	if out, ok := s.tool(token, "see_image", map[string]int{"image": 99}); ok {
+		t.Fatal(out)
+	}
+}

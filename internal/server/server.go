@@ -101,7 +101,7 @@ func New(c Config) *Server {
 	s := &Server{Config: c, mux: http.NewServeMux(), limit: limiter{every: time.Minute, most: 10}}
 	gh := github.New(func() string { return s.key(keyGitHub) })
 	s.follow = &github.Follower{Client: gh, Store: c.Store, Log: c.Log}
-	s.tools = &tools.Set{Store: c.Store, Forge: s.follow, Upload: s.upload}
+	s.tools = &tools.Set{Store: c.Store, Forge: s.follow, Upload: s.upload, Show: s.show}
 	if c.PublicURL != nil {
 		s.tools.Address = origin(c.PublicURL)
 	}

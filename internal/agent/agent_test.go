@@ -44,7 +44,7 @@ func TestTheModelTurnsTheInboxIntoWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AddInput(ctx, ada, p, "idea", "", "dark mode please"); err != nil {
+	if _, err := s.AddInput(ctx, ada, p, "idea", "dark mode please", store.About{}); err != nil {
 		t.Fatal(err)
 	}
 	proposal, _ := json.Marshal(`{"features":[{"slug":"looks","title":"Looks","purpose":"Easy on the eyes."}],"changes":[{"slug":"dark","title":"Dark mode","summary":"The app is easy on the eyes at night.","inputs":["PX-1"],"requirements":[{"feature":"looks","op":"add","name":"Dark","text":"It SHALL be dark.\n\n#### Scenario: Night\n- **WHEN** night\n- **THEN** dark"}]}]}`)

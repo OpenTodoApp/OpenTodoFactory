@@ -9,6 +9,7 @@ Tell us in private: open a [security advisory](https://github.com/OpenTodoApp/Op
 - Every address needs a sign-in, except those the code lists as public with a reason.
 - An agent signs in with OAuth (PKCE) or a token made in the app, acts with its person's rights in their projects, and can
   never change accounts, keys or tokens. A token can be read-only.
+- An agent sends or sees a picture at an address made for it alone, which works once and for 15 minutes.
 - An agent cannot accept a proposal unless the project allows it, and never one that comes from an input of somebody who
   is not trusted.
 - A correction of how a requirement reads needs no pull request, so it waits for a person's yes in every project, also where

@@ -871,6 +871,9 @@
       @apply text-faint;
     }
   }
+  .mention {
+    @apply rounded-chip border border-default bg-raised px-1 py-px font-medium text-accent;
+  }
   .prose-md--airy {
     max-width: 44rem;
     line-height: 1.7;

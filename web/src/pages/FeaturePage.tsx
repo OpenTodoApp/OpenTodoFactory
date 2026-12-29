@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { AddInput } from '../AddInput'
 import {
   ask,
   useData,
@@ -52,7 +51,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
   const base = `/projects/${project.slug}/features/${encodeURIComponent(slug)}`
   const { data: f, error } = useData<FullFeature>(base)
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
-  const [open, setOpen] = useState<'edit' | 'feedback' | 'delete'>()
+  const [open, setOpen] = useState<'edit' | 'delete'>()
   const ready = !!f
   useEffect(() => {
     if (ready && wanted) document.getElementById('r-' + wanted)?.scrollIntoView({ block: 'start' })
@@ -79,7 +78,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
         <>
           {edit && (
             <>
-              <Button onClick={() => setOpen('feedback')}>
+              <Button onClick={() => go(`/${project.slug}/new?kind=feedback&feature=${f.slug}`)}>
                 <Icon name="message-square" />
                 {t('Give feedback')}
               </Button>
@@ -198,7 +197,6 @@ export default function FeaturePage({ slug }: { slug: string }) {
       {tab === 'history' && <History base={base} />}
       {open === 'edit' && <EditFeature f={f} base={base} onClose={() => setOpen(undefined)} />}
       <DropPictures of={f.slug} />
-      {open === 'feedback' && <AddInput feature={f.slug} onClose={() => setOpen(undefined)} />}
       {open === 'delete' && (
         <Confirm
           title={t('Delete “{name}”?', { name: f.title })}
