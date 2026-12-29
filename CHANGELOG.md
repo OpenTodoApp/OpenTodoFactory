@@ -16,6 +16,8 @@ project can turn on.
 - Changes are a list to filter, order and act on, or a board by where they stand.
 - A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
   against it, and what to do now; requirements, tasks and its whole way in tabs.
+- Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and
+  what it finished before. What waits is one line each that opens.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
