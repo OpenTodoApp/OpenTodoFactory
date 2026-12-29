@@ -723,7 +723,7 @@
     @apply px-0 text-accent underline-offset-2 hover:underline;
   }
   .ui-btn--danger {
-    @apply text-danger hover:bg-danger-soft;
+    @apply border border-default bg-surface text-danger hover:bg-danger-soft active:bg-danger-soft;
   }
   .ui-input {
     @apply w-full min-w-0 rounded-control border border-input bg-surface px-3 py-2 text-body text-default placeholder:text-faint focus:border-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-focus/30;
