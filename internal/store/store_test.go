@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,7 +51,7 @@ func reminders() Proposal {
 func TestAnIdeaBecomesWorkAndShips(t *testing.T) {
 	ctx := context.Background()
 	s, p, ada, claude := opened(t)
-	idea, err := s.AddInput(ctx, ada, p, "idea", "", "remind me of things")
+	idea, err := s.AddInput(ctx, ada, p, "idea", "remind me of things", About{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -537,7 +539,7 @@ func TestWhatNobodyIsOnIsLeft(t *testing.T) {
 func TestADecisionDoesWhatItSays(t *testing.T) {
 	ctx := context.Background()
 	s, p, ada, claude := opened(t)
-	idea, _ := s.AddInput(ctx, ada, p, "idea", "", "remind me of things")
+	idea, _ := s.AddInput(ctx, ada, p, "idea", "remind me of things", About{})
 	got, err := s.Propose(ctx, claude, p, reminders())
 	if err != nil {
 		t.Fatal(err)
@@ -771,11 +773,11 @@ func TestAnAgentSaysInPlainWordsWhatPeopleGet(t *testing.T) {
 func TestHandOver(t *testing.T) {
 	s, p, ada, claude := opened(t)
 	ctx := t.Context()
-	said, err := s.AddInput(ctx, ada, p, "feedback", "", "The badge shows the wrong number")
+	said, err := s.AddInput(ctx, ada, p, "feedback", "The badge shows the wrong number", About{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := s.AddInput(ctx, ada, p, "idea", "", "A dark mode")
+	other, err := s.AddInput(ctx, ada, p, "idea", "A dark mode", About{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -918,6 +920,66 @@ func TestAgentsMergeOnlyWhereAPersonLetsThem(t *testing.T) {
 	}
 }
 
+func TestWhatAnIdeaBelongsTo(t *testing.T) {
+	s, p, ada, bot := opened(t)
+	ctx := context.Background()
+	first, err := s.AddInput(ctx, ada, p, "feedback", "drop pictures", About{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := []byte("\x89PNG\r\n\x1a\n")
+	pic, err := s.AddImage(ctx, ada, p, Image{}, png)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := s.AddImage(ctx, ada, p, Image{}, png)
+	ref, err := s.AddInput(ctx, ada, p, "idea", fmt.Sprintf("A page\n\n![today](image:%d)", pic),
+		About{Tags: []string{" editor ", "Editor", "two  words"}, Refs: []string{first, first}, Links: []string{"https://example.com/a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	one := func() Input {
+		t.Helper()
+		all, err := s.Inputs(ctx, p.ID, InputFilter{Ref: ref})
+		if err != nil || len(all) != 1 {
+			t.Fatal(all, err)
+		}
+		return all[0]
+	}
+	i := one()
+	if !slices.Equal(i.Tags, []string{"editor", "two words"}) || !slices.Equal(i.Refs, []string{first}) || !slices.Equal(i.Images, []int64{pic}) || len(i.Links) != 1 {
+		t.Fatalf("%+v", i)
+	}
+	if loose, _ := s.Images(ctx, p.ID, ""); len(loose) != 1 || loose[0].ID != other {
+		t.Fatal("a picture the text does not show is not its own", loose)
+	}
+	err = s.SetAbout(ctx, ada, p, ref, About{Feature: "nope", Refs: []string{"OT-999"}, Links: []string{"javascript:alert(1)"}, Tags: []string{strings.Repeat("x", 31)}})
+	var bad Problems
+	if !errors.As(err, &bad) || len(bad) != 4 {
+		t.Fatal("not everything that is wrong was said", err)
+	}
+	if err := s.SetAbout(ctx, ada, p, ref, About{Tags: []string{"later"}, Refs: []string{ref}}); err != nil {
+		t.Fatal(err)
+	}
+	if i = one(); !slices.Equal(i.Tags, []string{"later"}) || len(i.Refs)+len(i.Links) != 0 {
+		t.Fatalf("%+v", i)
+	}
+	now := s.Now()
+	s.Now = func() time.Time { return now.Add(31 * 24 * time.Hour) }
+	if _, err := s.AddImage(ctx, ada, p, Image{}, png); err != nil {
+		t.Fatal(err)
+	}
+	if loose, _ := s.Images(ctx, p.ID, ""); len(loose) != 1 || loose[0].ID == other {
+		t.Fatal("a picture that was never used stays", loose)
+	}
+	if len(one().Images) != 1 {
+		t.Fatal("a picture of an idea went with them")
+	}
+	if _, err := s.AddImage(ctx, bot, p, Image{}, png); err == nil {
+		t.Fatal("an agent has to say what a picture is of")
+	}
+}
+
 func TestWordsAreCorrectedWithAYes(t *testing.T) {
 	s, p, ada, claude := opened(t)
 	ctx := t.Context()
@@ -954,7 +1016,7 @@ func TestWordsAreCorrectedWithAYes(t *testing.T) {
 		t.Error("it adds a requirement")
 	}
 	// A yes to the feedback it came from is none to the words, which nobody has read yet.
-	said, err := s.AddInput(ctx, ada, p, "feedback", "", "The text is wrong")
+	said, err := s.AddInput(ctx, ada, p, "feedback", "The text is wrong", About{})
 	if err != nil {
 		t.Fatal(err)
 	}

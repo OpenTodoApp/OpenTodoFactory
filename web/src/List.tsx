@@ -287,6 +287,16 @@ function Marks({ c }: { c: Change }) {
 export const isPull = (url: string) => /[/]pull[/]/.test(url)
 
 /** An idea or feedback as a row of a list. */
+/** Says that a list has only the entries with one tag, and shows all of them again. */
+export const OnlyTag = ({ tag, href }: { tag: string; href: string }) => (
+  <p className="mb-3 flex items-center gap-2 text-body text-muted">
+    {t('Only with the tag')} <Label>{tag}</Label>
+    <Link href={href} className="text-accent hover:underline">
+      {t('Show all')}
+    </Link>
+  </p>
+)
+
 export function InputRow({
   input: i,
   lead,
@@ -324,6 +334,16 @@ export function InputRow({
         <>
           {areas([i.feature]).map((a) => (
             <Label key={a}>{a}</Label>
+          ))}
+          {i.tags.map((x) => (
+            <Link
+              key={x}
+              href={`/${project.slug}/${i.kind === 'feedback' ? 'feedback' : 'inbox'}?tag=${encodeURIComponent(x)}`}
+              data-tip={t('Only {tag}', { tag: x })}
+              className="z-raised inline-flex hover:underline"
+            >
+              <Label>{x}</Label>
+            </Link>
           ))}
           {line && !queued && <Label hue="blue">{t('Queued, {place}', { place: place(line.place) })}</Label>}
           {!closed && !line && i.notes.at(-1)?.byKind === 'agent' && <Label hue="orange">{t('Answered')}</Label>}
@@ -399,25 +419,42 @@ export function Head({
 /** The text in the wide column, the facts beside it. */
 export function Sheet({
   facts,
+  wide = [],
   children,
 }: {
   facts: ([string, ReactNode] | false | null | undefined)[]
+  /** Those that need room, with a button that adds to each; they stand beside the others. */
+  wide?: { name: string; action?: ReactNode; value: ReactNode }[]
   children: ReactNode
 }) {
+  const some = facts.filter((f) => !!f)
+  const fact = (name: string, value: ReactNode, action?: ReactNode) => (
+    <div key={name} className="min-w-0">
+      <dt className="mb-1 flex min-h-5 items-center gap-1 text-meta font-semibold text-muted">
+        {name}
+        {action}
+      </dt>
+      <dd className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-body wrap-anywhere">{value}</dd>
+    </div>
+  )
+  const lists = wide.length > 0
   return (
     <div className="grid grid-cols-1 gap-4">
       {children}
-      <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-5 border-t border-default pt-5 md:grid-cols-3">
-        {facts.map(
-          (f) =>
-            f && (
-              <div key={f[0]} className="min-w-0">
-                <dt className="mb-1 text-meta font-semibold text-muted">{f[0]}</dt>
-                <dd className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body wrap-anywhere">{f[1]}</dd>
-              </div>
-            ),
+      <div
+        className={`mt-2 border-t border-default pt-5 ${lists ? 'grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-3' : ''}`}
+      >
+        {some.length > 0 && (
+          <dl className={lists ? 'grid content-start gap-5' : 'grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3'}>
+            {some.map((f) => fact(f[0], f[1]))}
+          </dl>
         )}
-      </dl>
+        {lists && (
+          <dl className={`grid min-w-0 content-start gap-5 ${some.length ? 'sm:col-span-2' : 'sm:col-span-3'}`}>
+            {wide.map((f) => fact(f.name, f.value, f.action))}
+          </dl>
+        )}
+      </div>
     </div>
   )
 }

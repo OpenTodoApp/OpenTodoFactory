@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/OpenTodoApp/OpenTodoFactory/internal/dossier"
@@ -97,17 +98,18 @@ var All = []Tool{
 	tool("inbox", "Inbox", "What people said and nobody turned into work yet: ideas and feedback in their own words, each with what is near it in the product, and how to go on.", false, nil, Schema{"project": project},
 		func(ctx context.Context, c *call, _ only) (string, error) { return c.Inbox(ctx) }),
 	tool("add_input", "Add an idea or feedback", "Keeps something a person said, in their words, to be turned into work later. For feedback name the feature.", true, []string{"text"},
-		Schema{"project": project, "text": text, "kind": oneOf("Default idea.", "idea", "feedback"), "feature": str("The slug of the feature it is about.")},
+		Schema{"project": project, "text": str("Markdown. The first line is its title."), "kind": oneOf("Default idea.", "idea", "feedback"), "feature": str("The slug of the feature it is about."),
+			"tags": array(text, "A word or two each. Use those the project has."), "refs": array(text, "Other entries it belongs with, such as OT-3."), "links": array(text, "Addresses of pages elsewhere that matter for it.")},
 		func(ctx context.Context, c *call, in struct {
 			Project string `json:"project"`
 			Text    string `json:"text"`
 			Kind    string `json:"kind"`
-			Feature string `json:"feature"`
+			store.About
 		}) (string, error) {
 			if in.Kind == "" {
 				in.Kind = "idea"
 			}
-			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Feature, in.Text)
+			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Text, in.About)
 			return ref + " is in the inbox: " + c.Address + "/" + c.project.Slug + "/inbox/" + ref, err
 		}),
 	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref", "text"},
@@ -245,6 +247,22 @@ var All = []Tool{
 			}
 			url, err := c.Upload(c.Actor, c.project, i)
 			return "Send a PNG, JPEG, WebP or GIF of up to 8 MB within 15 minutes:\n\n    curl --fail-with-body --data-binary @picture.png '" + url + "'\n\nThe address works once.", err
+		}),
+	tool("see_image", "See a picture", "Gives an address that shows one picture, by its number: “image 12”, or “image:12” in the text of an idea. Fetch it at once and look at it, before you work on something that has pictures.", false, []string{"image"},
+		Schema{"project": project, "image": Schema{"type": "integer", "description": "Its number."}},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			Image   int64  `json:"image"`
+		}) (string, error) {
+			kind, _, err := c.Store.ImageBody(ctx, c.project.ID, in.Image)
+			if err != nil {
+				return "", err
+			}
+			if c.Show == nil {
+				return "", refuse("This server shows no pictures here.")
+			}
+			url, err := c.Show(c.Actor, c.project, in.Image)
+			return "Fetch it within 15 minutes, then open the file (" + kind + "):\n\n    curl --fail -o image-" + strconv.FormatInt(in.Image, 10) + " '" + url + "'\n\nThe address works once.", err
 		}),
 	tool("pipeline", "Pipeline", "The open changes by stage and in order, with who is on each. With stage shipped or dropped, the last of those.", false, nil,
 		Schema{"project": project, "stage": oneOf("", store.Stages...)},

@@ -1,6 +1,5 @@
 // The frame of every page: which project, a search, a new idea, and its parts, in a sidebar as in OpenTodo.
 import { useEffect, useState, type ReactNode } from 'react'
-import { AddInput } from './AddInput'
 import { ask, forget, useData, type Change, type Input, type Counts } from './api'
 import { useTurns } from './Decide'
 import { t } from './i18n'
@@ -24,10 +23,9 @@ const UNDER: Record<string, string> = {
 
 export function Shell({ children }: { children: ReactNode }) {
   const { status, project, edit } = useHere()
-  const { parts } = usePlace()
+  const { parts, query } = usePlace()
   const { data } = useData<{ counts: Counts }>(`/projects/${project.slug}`)
   const [searching, setSearching] = useState(false)
-  const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState(false) // the sidebar on a narrow window
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -44,8 +42,16 @@ export function Shell({ children }: { children: ReactNode }) {
   const page = parts[1] ?? ''
   const one = page === 'inbox' && parts[2]
   const { data: said } = useData<Input[]>(one ? `/projects/${project.slug}/inputs` : null)
-  const at = said?.some((i) => i.ref === one && i.kind === 'feedback') ? 'feedback' : (UNDER[page] ?? page)
+  const at =
+    page === 'new'
+      ? query.get('kind') === 'feedback'
+        ? 'feedback'
+        : 'inbox'
+      : said?.some((i) => i.ref === one && i.kind === 'feedback')
+        ? 'feedback'
+        : (UNDER[page] ?? page)
   const c = data?.counts
+  const add = `/${project.slug}/new`
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const turns = useTurns()?.length
@@ -99,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
               variant="primary"
               className="size-9 p-0"
               aria-label={t('New idea')}
-              onClick={() => (setOpen(false), setAdding(true))}
+              onClick={() => (setOpen(false), go(add))}
             >
               <Icon name="plus" />
             </Button>
@@ -158,7 +164,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Icon name="search" />
           </button>
           {edit && (
-            <button type="button" className={iconButton} aria-label={t('New idea')} onClick={() => setAdding(true)}>
+            <button type="button" className={iconButton} aria-label={t('New idea')} onClick={() => go(add)}>
               <Icon name="plus" />
             </button>
           )}
@@ -168,7 +174,6 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </main>
       {searching && <Palette onClose={() => setSearching(false)} />}
-      {adding && <AddInput open onClose={() => setAdding(false)} />}
     </div>
   )
 }

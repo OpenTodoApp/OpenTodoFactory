@@ -17,9 +17,9 @@ func TestTheLatestHasEachThingOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	became, err := s.AddInput(ctx, ada, p, "idea", "", "remind me of things")
+	became, err := s.AddInput(ctx, ada, p, "idea", "remind me of things", About{})
 	must(err)
-	other, err := s.AddInput(ctx, ada, p, "feedback", "", "it is slow")
+	other, err := s.AddInput(ctx, ada, p, "feedback", "it is slow", About{})
 	must(err)
 	in := reminders()
 	in.Changes[0].Inputs = []string{became}
@@ -60,7 +60,7 @@ func TestTheLatestHasEachThingOnce(t *testing.T) {
 func TestTheFlowOfADay(t *testing.T) {
 	s, p, ada, claude := opened(t)
 	ctx := t.Context()
-	if _, err := s.AddInput(ctx, ada, p, "idea", "", "of yesterday"); err != nil {
+	if _, err := s.AddInput(ctx, ada, p, "idea", "of yesterday", About{}); err != nil {
 		t.Fatal(err)
 	}
 	now := s.Now().Add(24 * time.Hour)
@@ -69,7 +69,7 @@ func TestTheFlowOfADay(t *testing.T) {
 	if f, err := s.Flow(ctx, p.ID, since); err != nil || f != (Flow{}) {
 		t.Fatalf("a day with nothing: %+v %v", f, err)
 	}
-	if _, err := s.AddInput(ctx, ada, p, "idea", "", "of today"); err != nil {
+	if _, err := s.AddInput(ctx, ada, p, "idea", "of today", About{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Propose(ctx, claude, p, reminders())

@@ -51,6 +51,8 @@ type Set struct {
 	Address string
 	// Upload makes an address that takes one picture, once, within minutes.
 	Upload func(who store.Actor, p *store.Project, i store.Image) (string, error)
+	// Show makes an address that shows one picture, once, within minutes.
+	Show func(who store.Actor, p *store.Project, id int64) (string, error)
 }
 
 // Caller is who calls.

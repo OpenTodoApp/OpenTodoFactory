@@ -135,14 +135,14 @@ func (s *Server) workRoutes() {
 	})
 	s.byHand("POST /inputs", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
-			Kind    string `json:"kind"`
-			Feature string `json:"feature"`
-			Text    string `json:"text"`
+			Kind string `json:"kind"`
+			Text string `json:"text"`
+			store.About
 		}
 		if err := read(r, &in); err != nil {
 			return err
 		}
-		ref, err := s.Store.AddInput(r.Context(), v.actor(), p, in.Kind, in.Feature, in.Text)
+		ref, err := s.Store.AddInput(r.Context(), v.actor(), p, in.Kind, in.Text, in.About)
 		return s.ok(w, map[string]string{"ref": ref}, err)
 	})
 	type settled struct {
@@ -155,6 +155,13 @@ func (s *Server) workRoutes() {
 			return err
 		}
 		return s.ok(w, nil, s.Store.CloseInput(r.Context(), v.actor(), p, r.PathValue("ref"), in.State, in.Outcome))
+	})
+	s.byHand("PUT /inputs/{ref}/about", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.About
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.SetAbout(r.Context(), v.actor(), p, r.PathValue("ref"), in))
 	})
 	s.byHand("DELETE /talk/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -253,6 +260,7 @@ func (s *Server) workRoutes() {
 		return s.ok(w, nil, s.Store.DeleteImage(r.Context(), v.actor(), p, id))
 	})
 	s.handle("POST "+pathUpload+"{secret}", public("the address itself is the secret: it works once, for minutes"), s.uploaded)
+	s.handle("GET "+pathUpload+"{secret}", public("the address itself is the secret: it shows one picture once, for minutes"), s.shown)
 	s.in("GET /findings", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
 		all, err := s.Store.Findings(r.Context(), p.ID, r.FormValue("state"))
 		return s.ok(w, all, err)
