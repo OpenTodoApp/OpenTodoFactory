@@ -167,6 +167,8 @@ export interface Queue {
   /** When an agent last asked what waits, 0 for never. */
   checked: number
   checkedBy: string
+  /** About when agents look next, 0 when their looks have no rhythm. */
+  next: number
 }
 export interface FullFeature extends Feature {
   doc: string
