@@ -40,7 +40,7 @@ const rem = "The app SHALL remind the person.\n\n#### Scenario: At the time\n- *
 func reminders() Proposal {
 	return Proposal{
 		Features: []ProposedFeature{{Slug: "reminders", FeatureEdit: FeatureEdit{Title: ptr("Reminders"), Purpose: ptr("Nothing is forgotten.")}}},
-		Changes: []ProposedChange{{Slug: "first-reminders", ChangeEdit: ChangeEdit{Title: ptr("Remind people"), Priority: ptr("high"),
+		Changes: []ProposedChange{{Slug: "first-reminders", ChangeEdit: ChangeEdit{Title: ptr("Remind people"), Summary: ptr("People are told in time."), Priority: ptr("high"),
 			Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: "Remind", Text: rem}}}},
 			Tests: []TestReport{{Feature: "reminders", Requirement: "Remind", Scenario: "At the time"}}}},
 	}
@@ -115,7 +115,7 @@ func TestAProposalSaysEverythingWrongAtOnceAndWritesNothing(t *testing.T) {
 	ctx := context.Background()
 	s, p, _, claude := opened(t)
 	in := reminders()
-	in.Changes = append(in.Changes, ProposedChange{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Requirements: &[]FeatureDelta{
+	in.Changes = append(in.Changes, ProposedChange{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Summary: ptr("Y"), Requirements: &[]FeatureDelta{
 		{Feature: "nowhere", Delta: spec.Delta{Op: spec.Add, Name: "A", Text: rem}},
 		{Feature: "reminders", Delta: spec.Delta{Op: spec.Modify, Name: "Gone", Text: "It works."}}}}})
 	_, err := s.Propose(ctx, claude, p, in)
@@ -188,7 +188,7 @@ func TestStrangersWaitWhereAgentsWorkAlone(t *testing.T) {
 	}
 	make := func(slug, input string) error {
 		_, err := s.Propose(ctx, bot, p, Proposal{Features: reminders().Features, Changes: []ProposedChange{{Slug: slug, Inputs: []string{input},
-			ChangeEdit: ChangeEdit{Title: &slug, Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: slug, Text: rem}}}}}}})
+			ChangeEdit: ChangeEdit{Title: &slug, Summary: &slug, Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: slug, Text: rem}}}}}}})
 		return err
 	}
 	if err := make("eve", eve); err == nil {
@@ -384,7 +384,7 @@ func TestCheckFindsAndForgets(t *testing.T) {
 		{Slug: "a", FeatureEdit: FeatureEdit{Purpose: ptr("A")}, Built: []spec.Requirement{{Name: "Push a due reminder", Text: long("today")}, {Name: "Other", Text: rem}}},
 		{Slug: "b", FeatureEdit: FeatureEdit{Purpose: ptr("B")}, Built: []spec.Requirement{{Name: "Push the due reminder", Text: long("now")}, {Name: "Colours", Text: strings.Replace(rem, "remind the person", "paint labels in twelve colours chosen by hand", 1)}}}},
 		Changes: []ProposedChange{
-			{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Requirements: &[]FeatureDelta{{Feature: "a", Delta: spec.Delta{Op: spec.Modify, Name: "Other", Text: rem}}}}},
+			{Slug: "x", ChangeEdit: ChangeEdit{Title: ptr("X"), Summary: ptr("Y"), Requirements: &[]FeatureDelta{{Feature: "a", Delta: spec.Delta{Op: spec.Modify, Name: "Other", Text: rem}}}}},
 			{Slug: "y", ChangeEdit: ChangeEdit{Title: ptr("Y"), Requirements: &[]FeatureDelta{{Feature: "a", Delta: spec.Delta{Op: spec.Remove, Name: "Other"}}}}}}})
 	if err != nil {
 		t.Fatal(err)
@@ -509,5 +509,185 @@ func TestWhatNobodyIsOnIsLeft(t *testing.T) {
 	}
 	if left() {
 		t.Error("Claude is on it")
+	}
+}
+
+func TestADecisionDoesWhatItSays(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	idea, _ := s.AddInput(ctx, ada, p, "idea", "", "remind me of things")
+	got, err := s.Propose(ctx, claude, p, reminders())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Changes[0]
+	if _, err := s.Ask(ctx, claude, p, Decision{Question: "Which?", Options: []Option{{Label: "A"}}, Refs: []string{"nothing"}}); err == nil || strings.Count(err.Error(), "\n- ") < 5 {
+		t.Fatalf("a bad question got: %v", err)
+	}
+	q, err := s.Ask(ctx, claude, p, Decision{Question: "Shall we remind people?", Context: "Two people forget things.", Reason: "It is cheap.", Refs: []string{idea, ref},
+		Options: []Option{{Label: "Yes", Effect: "It is built next.", Accepts: []string{ref}}, {Label: "No", Effect: "It is given up.", Drops: []string{ref}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Decide(ctx, ada, p, q, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.Change(ctx, p, ref)
+	if c.Stage != Next || len(c.Decisions) != 1 || c.Decisions[0].Answer != "Yes" || c.Decisions[0].DecidedBy != "Ada" {
+		t.Fatalf("%s %+v", c.Stage, c.Decisions)
+	}
+	if said, _ := s.Inputs(ctx, p.ID, InputFilter{Ref: idea}); len(said[0].Notes) != 1 {
+		t.Fatal("the answer is not under the idea")
+	}
+	if err := s.Decide(ctx, ada, p, q, 1, ""); err == nil {
+		t.Fatal("decided twice")
+	}
+}
+
+func TestWhatWasChosenElsewhereIsConfirmedHere(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	got, _ := s.Propose(ctx, claude, p, reminders())
+	ref := got.Changes[0]
+	d, err := s.Record(ctx, claude, p, Decision{Question: "Reminders?", Answer: "Yes, go", DecidedBy: "Ada", Place: "chat", Accepts: []string{ref}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := func() string { c, _ := s.Change(ctx, p, ref); return c.Stage }
+	if d.State != Heard || stage() != Proposed {
+		t.Fatalf("an agent's word alone accepted it: %s, %s", d.State, stage())
+	}
+	if err := s.Decide(ctx, ada, p, d.Ref, -1, ""); err != nil || stage() != Next {
+		t.Fatalf("%v %s", err, stage())
+	}
+	if d, err = s.Record(ctx, claude, p, Decision{Question: "Colour?", Answer: "Green", DecidedBy: "Ada", Place: "chat", Refs: []string{"reminders"}}); err != nil || d.State != Decided {
+		t.Fatalf("a choice that accepts nothing waits: %s %v", d.State, err)
+	}
+	if all, _ := s.Decisions(ctx, p, Decided, "reminders"); len(all) != 1 {
+		t.Fatalf("%d about the feature", len(all))
+	}
+}
+
+func TestOnePartOfARequirementChangesAndTheRestStays(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	got, _ := s.Propose(ctx, claude, p, reminders())
+	ref := got.Changes[0]
+	whole, err := s.EditRequirement(ctx, claude, p, ref, "", "Remind", []Replacement{{"it is nine", "it is ten"}})
+	if err != nil || whole != strings.Replace(rem, "nine", "ten", 1) {
+		t.Fatalf("%q %v", whole, err)
+	}
+	if _, err := s.EditRequirement(ctx, claude, p, ref, "", "Remind", []Replacement{{"it is nine", "x"}}); err == nil {
+		t.Fatal("replaced what is not there")
+	}
+	if err := s.Move(ctx, ada, p, []string{ref}, Shipped, ""); err != nil {
+		t.Fatal(err)
+	}
+	next := reminders()
+	next.Features, next.Changes[0].Slug, next.Changes[0].Tests = nil, "more", nil
+	(*next.Changes[0].Requirements)[0].Name = "Snooze"
+	got, err = s.Propose(ctx, claude, p, next)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.EditRequirement(ctx, claude, p, got.Changes[0], "", "Remind", []Replacement{{"it is ten", "it is eleven"}}); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := s.Change(ctx, p, got.Changes[0])
+	if len(c.Requirements) != 2 || !slices.ContainsFunc(c.Requirements, func(d FeatureDelta) bool { return d.Op == spec.Modify && strings.Contains(d.Text, "eleven") }) {
+		t.Fatalf("%+v", c.Requirements)
+	}
+}
+
+func TestWhatIsOutIsTried(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	got, _ := s.Propose(ctx, claude, p, reminders())
+	ref := got.Changes[0]
+	if err := s.Move(ctx, ada, p, []string{ref}, Release, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Report(ctx, claude, p, ref, "Claude", Report{Try: ptr("on an iPhone"), Stage: Shipped, Links: []Link{{URL: "https://github.com/a/b/pull/1"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := s.Changes(ctx, p, "trial", 0); len(all) != 1 || all[0].Trial != "on an iPhone" {
+		t.Fatalf("%+v", all)
+	}
+	back, err := s.Tried(ctx, ada, p, ref, false, "no sound")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if said, _ := s.Inputs(ctx, p.ID, InputFilter{Ref: back}); said[0].Kind != "feedback" || said[0].Feature != "reminders" {
+		t.Fatalf("%+v", said)
+	}
+	if n, _ := s.Counts(ctx, p.ID); n.Trials != 0 {
+		t.Fatal("still to try")
+	}
+}
+
+func TestAContributorsPullRequestIsSeenBeforeItIsMerged(t *testing.T) {
+	ctx := context.Background()
+	s, p, _, claude := opened(t)
+	p.AgentsAccept = true
+	known, _ := s.Sources(ctx, p)
+	pull := Issue{URL: "https://github.com/a/b/pull/7", Text: "Snooze", By: "bob", Pull: true, Files: map[string]string{
+		"openspec/changes/add-snooze/proposal.md":             "# Change: snooze reminders\n\n## Why\n\nPeople are busy.",
+		"openspec/changes/add-snooze/specs/reminders/spec.md": "## ADDED Requirements\n\n### Requirement: Snooze\n" + rem,
+	}}
+	if err := s.TakePulls(ctx, Actor{Name: "GitHub", Kind: System}, p, []Issue{pull}, known); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Change(ctx, p, "add-snooze")
+	if err != nil || c.Stage != Proposed || c.By != "@bob" || len(c.Links) != 1 || c.Links[0].Kind != "pr" || len(c.Requirements) != 1 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := s.Move(ctx, claude, p, []string{c.Ref}, Next, ""); err == nil {
+		t.Fatal("an agent accepted what a stranger wrote")
+	}
+}
+
+func TestPicturesAreWhatTheySay(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	got, _ := s.Propose(ctx, claude, p, reminders())
+	if _, err := s.AddImage(ctx, ada, p, Image{Ref: got.Changes[0]}, []byte("<svg onload=x>")); err == nil {
+		t.Fatal("took an SVG")
+	}
+	id, err := s.AddImage(ctx, ada, p, Image{Ref: "first-reminders", Kind: "before"}, []byte("\x89PNG\r\n\x1a\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, got.Changes[0]); len(c.Images) != 1 || c.Images[0].ID != id {
+		t.Fatalf("%+v", c.Images)
+	}
+	if kind, _, err := s.ImageBody(ctx, p.ID+1, id); err == nil {
+		t.Fatal("another project sees it: " + kind)
+	}
+}
+
+func TestAnAgentSaysInPlainWordsWhatPeopleGet(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, claude := opened(t)
+	in := reminders()
+	in.Changes[0].Summary = nil
+	if _, err := s.Propose(ctx, claude, p, in); err == nil || !strings.Contains(err.Error(), "summary") {
+		t.Fatal(err)
+	}
+	if _, err := s.Propose(ctx, ada, p, in); err != nil {
+		t.Fatal("a person has to as well: ", err)
+	}
+	long := strings.Repeat("x", 281)
+	fix := func(text string) error {
+		_, err := s.Propose(ctx, claude, p, Proposal{Changes: []ProposedChange{{Ref: "first-reminders", ChangeEdit: ChangeEdit{Summary: &text}}}})
+		return err
+	}
+	if err := fix(long); err == nil {
+		t.Fatal("too long")
+	}
+	if err := fix("People are told in time."); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, "first-reminders"); c.Summary != "People are told in time." || c.Title != "Remind people" {
+		t.Fatalf("%+v", c.Change)
 	}
 }

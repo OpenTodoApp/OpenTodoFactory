@@ -5,12 +5,15 @@ import {
   useData,
   type Change,
   type Coming,
+  type Decision,
   type FullFeature,
+  type Image,
   type Requirement,
   type Revision,
   type Test,
 } from '../api'
 import { ChangeEditor } from '../ChangeEditor'
+import { Decided, Pictures } from '../Decide'
 import { t } from '../i18n'
 import { inline, Markdown } from '../md'
 import {
@@ -114,6 +117,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
           at('doc', t('How it works')),
           at('changes', t('Work'), mine.length),
           at('tests', t('Tests'), f.testList.length),
+          at('decisions', t('Decisions')),
           at('feedback', t('Feedback'), f.said.length),
         ]}
       />
@@ -161,6 +165,7 @@ export default function FeaturePage({ slug }: { slug: string }) {
           )}
         </div>
       )}
+      {tab === 'decisions' && <Chosen of={f.slug} />}
       {tab === 'tests' && <TestList tests={f.testList} />}
       {tab === 'changes' && (
         <div>
@@ -205,6 +210,22 @@ export default function FeaturePage({ slug }: { slug: string }) {
         </Confirm>
       )}
     </Page>
+  )
+}
+
+function Chosen({ of }: { of: string }) {
+  const { project } = useHere()
+  const base = `/projects/${project.slug}`
+  const { data, error } = useData<Decision[]>(`${base}/decisions?ref=${of}`)
+  const { data: images } = useData<Image[]>(`${base}/images?ref=${of}`)
+  if (!data) return <Waiting error={error} />
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      {data.length ? <Decided all={data} /> : <p className="text-body text-muted">{t('No decision yet')}</p>}
+      <Section title={t('Pictures')}>
+        <Pictures of={of} images={images ?? []} />
+      </Section>
+    </div>
   )
 }
 

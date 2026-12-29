@@ -22,8 +22,8 @@ type Project struct {
 	Repo  string `json:"repo"` // owner/name on GitHub
 	// AgentsAccept lets agents put changes in the pipeline without a person's yes.
 	AgentsAccept bool `json:"agentsAccept"`
-	// ShipOnMerge ships a change when all its pull requests are merged.
-	ShipOnMerge bool `json:"shipOnMerge"`
+	// AfterMerge is where a change goes when all its pull requests are merged: stay, release or shipped.
+	AfterMerge string `json:"afterMerge"`
 	// Issues is which issues of the repository come in, and Trusted whose besides those who may write to it.
 	Issues  string `json:"issues"`
 	Trusted string `json:"trusted"`
@@ -34,14 +34,14 @@ type Project struct {
 	Role string `json:"role"`
 }
 
-const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.ship_on_merge, p.issues, p.trusted, p.auto, p.synced_at,
+const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.after_merge, p.issues, p.trusted, p.auto, p.synced_at,
   CASE WHEN u.role = 'owner' THEN 'admin' ELSE m.role END
   FROM projects p JOIN users u ON u.id = ? LEFT JOIN members m ON m.project_id = p.id AND m.user_id = u.id
   WHERE (u.role = 'owner' OR m.role IS NOT NULL) `
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
-	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.ShipOnMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Synced, &p.Role)
+	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.AfterMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Synced, &p.Role)
 	return p, err
 }
 
@@ -61,7 +61,7 @@ func (s *Store) Project(ctx context.Context, user int64, name string) (*Project,
 
 // AllProjects are every project, for the server's own work.
 func (s *Store) AllProjects(ctx context.Context) ([]Project, error) {
-	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, ship_on_merge, issues, trusted, auto, synced_at, 'admin' FROM projects`)
+	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, after_merge, issues, trusted, auto, synced_at, 'admin' FROM projects`)
 }
 
 var (
@@ -84,6 +84,12 @@ func (p *Project) check() error {
 	}
 	if p.Auto == "" {
 		p.Auto = AutoOff
+	}
+	if p.AfterMerge == "" {
+		p.AfterMerge = Shipped
+	}
+	if !slices.Contains([]string{"stay", Release, Shipped}, p.AfterMerge) {
+		all = append(all, "After the merge a change stays, goes to release or is shipped.")
 	}
 	if !slices.Contains([]string{IssuesOff, IssuesTrusted, IssuesAll}, p.Issues) || !slices.Contains([]string{AutoOff, AutoDiscuss, AutoPropose}, p.Auto) {
 		all = append(all, "The issues to take are off, trusted or all; what the AI does by itself is off, discuss or propose.")
@@ -135,8 +141,8 @@ func (s *Store) SetProject(ctx context.Context, who Actor, p Project) error {
 		return err
 	}
 	return s.write(ctx, who, &p, func(t *tx) error {
-		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, ship_on_merge = ?, issues = ?, trusted = ?, auto = ? WHERE id = ?",
-			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.ShipOnMerge, p.Issues, p.Trusted, p.Auto, p.ID); err != nil {
+		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, after_merge = ?, issues = ?, trusted = ?, auto = ? WHERE id = ?",
+			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.AfterMerge, p.Issues, p.Trusted, p.Auto, p.ID); err != nil {
 			return taken(err)
 		}
 		return t.note("project", "", p.Name, "")
@@ -212,6 +218,10 @@ type Counts struct {
 	Stages       map[string]int `json:"stages"`
 	Inputs       int            `json:"inputs"`
 	Findings     int            `json:"findings"`
+	Decisions    int            `json:"decisions"` // that wait for a person
+	Trials       int            `json:"trials"`    // shipped, and somebody has to try it
+	Feedback     int            `json:"feedback"`  // of the inputs
+	Working      int            `json:"working"`   // changes somebody is on
 }
 
 // Counts counts a project.
@@ -220,7 +230,11 @@ func (s *Store) Counts(ctx context.Context, project int64) (Counts, error) {
 	err := s.rd.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM features WHERE project_id = ?1),
 	  (SELECT count(*) FROM requirements r JOIN features f ON f.id = r.feature_id WHERE f.project_id = ?1),
 	  (SELECT count(*) FROM inputs WHERE project_id = ?1 AND state = 'new'),
-	  (SELECT count(*) FROM findings WHERE project_id = ?1 AND state = 'open')`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings)
+	  (SELECT count(*) FROM findings WHERE project_id = ?1 AND state = 'open'),
+	  (SELECT count(*) FROM decisions WHERE project_id = ?1 AND state IN ('open','heard')),
+	  (SELECT count(*) FROM changes WHERE project_id = ?1 AND stage = 'shipped' AND trial <> ''),
+	  (SELECT count(*) FROM inputs WHERE project_id = ?1 AND state = 'new' AND kind = 'feedback'),
+	  (SELECT count(DISTINCT r.change_id) FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0)`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings, &c.Decisions, &c.Trials, &c.Feedback, &c.Working)
 	if err != nil {
 		return c, err
 	}

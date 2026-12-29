@@ -15,10 +15,16 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Know what can be built now, and what can go side by side | `ready` | `otf ready` |
 | Get everything to build changes | `start_work`, or `brief` to only read | `otf start OT-12 OT-13`, `otf brief` |
 | Say how it goes | `report_work` | `otf report OT-12 -tick 1.1,1.2 -note "…" -link URL` |
+| See how work stands, in a few lines | `status` | `otf status OT-12` |
 | Read one thing, or several | `read` | `otf read habits OT-12 docs/setup` |
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |
 | Turn inputs into work | `inbox`, `discuss`, `propose` | `otf inbox`, `otf discuss`, `otf propose FILE` |
+| Have a person choose, with buttons | `ask` | `otf ask FILE` |
+| Know what was chosen, by whom | `decisions` | `otf decisions` |
+| Keep a choice made elsewhere | `record_decision` | `otf call record_decision` |
+| Change part of a requirement | `edit_requirement` | `otf call edit_requirement` |
+| Show how it was, how it is, or variants | `add_image` | `otf image OT-12 FILE -kind before` |
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 
@@ -30,18 +36,31 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 4. Put the number in the title of the pull request (`feat: share a list (OT-12)`), and link the pull request with `report_work`. When it is merged, the factory sees it.
 5. Every scenario deserves a test. Report each with the requirement it checks and whether it passes. Report only what you ran.
 6. Tick tasks as you finish them, and send a line at least every half hour. Without one you are shown as quiet, and people wonder.
-7. Finished means: requirements met, tests passing, pull request open. Then stage `review`. A person ships it, or the merge does.
+7. Finished means: requirements met, tests passing, pull request open. Then stage `review`. Merged and waiting to go out is `release`. `shipped` is what people have.
+8. What only a person can see, such as how it feels on a phone, goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback.
 
 ## Asked to turn ideas, feedback or issues into work
 
 1. `inbox`. Every input comes with what is near it in the product.
 2. `search` and `read` what is near, before you write. Most ideas change a feature that exists.
-3. When there is more than one good answer, `discuss` first: two or three ways, what each costs, which you would take, and what only a person can decide. Then wait for them.
-4. `propose` everything at once: features, changes, findings, and what each input became. One change is one thing a person can say yes to, and one pull request can build.
-5. Write each requirement as one behaviour with SHALL or MUST and at least one scenario (**WHEN** … **THEN** …) that a test could check. To change a requirement, give its whole new text.
-6. Say what you noticed: duplicates, contradictions, gaps, opportunities, and questions only a person can answer. These are findings.
+3. When there is more than one good answer, `ask` first, and wait for the answer.
+4. `propose` everything at once: features, changes, findings, and what each input became. One change is one thing a person can say yes to, and one pull request can build. Its `title` and `summary` are all most people read before they say yes: say what someone gets, in plain words, never a slug, a file or a number. Add a before and an after picture with `add_image` when something looks different.
+5. Write each requirement as one behaviour with SHALL or MUST and at least one scenario (**WHEN** … **THEN** …) that a test could check. To change part of one, use `edit_requirement`; it touches nothing else.
+6. Say what you noticed: duplicates, contradictions, gaps, opportunities. These are findings.
+7. Several people who say the same are one thing. Name all of them in one change, or in one `ask`.
 
 What you propose waits for a person's yes, unless the project says otherwise. Do not work around that.
+
+## Asking a person
+
+They open the factory for a minute, between other things. Make it possible to answer in ten seconds:
+
+- One question at a time, and only when the answer changes what you build. Otherwise choose, and say what you chose.
+- The context says in one or two plain sentences what it is about and why it comes up now. No numbers, no names from the code, nothing to look up.
+- Two to four options that lead to different products, each with what happens then. Recommend one, and say why.
+- When a look says more than words, add a picture of each variant with `add_image`.
+- Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press.
+- Give people the link that every answer has, and not only the number.
 
 ## Safety
 

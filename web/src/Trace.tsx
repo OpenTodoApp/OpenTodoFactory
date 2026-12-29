@@ -17,6 +17,14 @@ const VERB: Record<string, string> = {
   progress: 'reported',
   linked: 'linked',
   shipped: 'shipped it',
+  asked: 'asks',
+  recorded: 'wrote down a choice',
+  decided: 'decided',
+  withdrew: 'took the question back',
+  tried: 'tried it: it works',
+  'found wrong': 'tried it: something is wrong',
+  'to try': 'asks to try it',
+  pictured: 'added a picture',
   added: 'added it',
   described: 'described it',
   arranged: 'moved {note} features between areas',
@@ -52,6 +60,7 @@ export function EventLine({ e, whole }: { e: Event; whole?: boolean }) {
                 next: 'Next up',
                 building: 'Building',
                 review: 'In review',
+                release: 'Ready for release',
                 backlog: 'Backlog',
                 dropped: 'Dropped',
                 proposed: 'Proposed',
@@ -108,7 +117,7 @@ export function Said({ input: i, link }: { input: Input; link?: boolean }) {
   )
 }
 
-const ORDER: Stage[] = ['proposed', 'backlog', 'next', 'building', 'review', 'shipped']
+const ORDER: Stage[] = ['proposed', 'backlog', 'next', 'building', 'review', 'release', 'shipped']
 
 function Step({
   icon,

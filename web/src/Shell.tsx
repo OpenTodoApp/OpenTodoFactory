@@ -29,7 +29,15 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', key)
   }, [])
   const page = parts[1] ?? ''
-  const at = { changes: 'pipeline', findings: 'inbox', docs: 'features', tests: 'features' }[page] ?? page
+  const at =
+    {
+      changes: 'team',
+      pipeline: 'team',
+      findings: 'inbox',
+      docs: 'features',
+      tests: 'features',
+      decisions: 'features',
+    }[page] ?? page
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line
   const c = data?.counts
   const item = (id: string, icon: IconName, label: string, count?: number) => (
@@ -77,8 +85,9 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
           <nav aria-label={t('Factory')} className="space-y-0.5">
             {item('', 'activity', t('Today'))}
-            {item('inbox', 'lightbulb', t('Ideas'), c?.inputs)}
-            {item('pipeline', 'list-checks', t('Work'))}
+            {item('inbox', 'lightbulb', t('Ideas'), c && c.inputs - c.feedback)}
+            {item('team', 'bot', t('Team'), c?.working)}
+            {item('feedback', 'message-square', t('Feedback'), c?.feedback)}
             {item('features', 'layers', t('Product'))}
           </nav>
         </div>

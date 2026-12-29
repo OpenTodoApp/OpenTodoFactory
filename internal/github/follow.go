@@ -94,6 +94,9 @@ func (f *Follower) pass(ctx context.Context, p *store.Project) error {
 	if err := Follow(ctx, f.Store, p, pulls); err != nil {
 		return err
 	}
+	if err := f.contributed(ctx, p, pulls); err != nil {
+		return err
+	}
 	if p.Issues != store.IssuesOff {
 		at := p.Repo + " " + p.Issues + " " + p.Trusted // all are looked at again when who may come in changed
 		all, err := f.Client.Issues(ctx, p.Repo, f.took[p.ID] != at)
@@ -121,6 +124,32 @@ func (f *Follower) pass(ctx context.Context, p *store.Project) error {
 	}
 	f.last[p.Slug] = at
 	return nil
+}
+
+// contributed brings in the pull requests of people from outside that no change knows, so that they are seen before
+// somebody merges them.
+func (f *Follower) contributed(ctx context.Context, p *store.Project, pulls []Pull) error {
+	known, err := f.Store.Sources(ctx, p)
+	if err != nil {
+		return err
+	}
+	var all []store.Issue
+	for _, pull := range pulls {
+		ref, have := known[pull.URL]
+		if !pull.outside() || (have && (ref == "" || pull.State == "open")) || (!have && pull.State != "open") {
+			continue
+		}
+		i := store.Issue{URL: pull.URL, Text: strings.TrimSpace(pull.Title + "\n\n" + pull.Body), By: pull.User.Login, Pull: true, Closed: pull.State != "open", Merged: pull.Merged != nil}
+		if !have {
+			if i.Files, err = f.Client.PullFiles(ctx, p.Repo, pull.Number, func(name string) bool {
+				return strings.HasPrefix(store.ImportName(name), "changes/")
+			}); err != nil {
+				return err
+			}
+		}
+		all = append(all, i)
+	}
+	return f.Store.TakePulls(ctx, bot, p, all, known)
 }
 
 // Follow links pull requests to the changes they name and moves these: to review with an open one, to shipped when all
@@ -155,7 +184,7 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 			}
 			moved = true
 		}
-		if !moved || c.Stage == store.Proposed {
+		if !moved {
 			continue
 		}
 		open, merged := 0, ""
@@ -166,12 +195,17 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 				merged = l.URL
 			}
 		}
+		if c.Stage == store.Proposed && (open > 0 || merged == "") {
+			continue // merged, whoever keeps the repository said yes
+		}
 		stage := ""
 		switch {
 		case open > 0 && c.Stage != store.Review:
 			stage = store.Review
-		case open == 0 && merged != "" && p.ShipOnMerge && (c.Tasks == 0 || c.Done == c.Tasks || c.Stage == store.Review):
-			stage = store.Shipped
+		case open == 0 && merged != "" && p.AfterMerge != "stay" && c.Stage != store.Release && (c.Tasks == 0 || c.Done == c.Tasks || c.Stage == store.Review):
+			stage = p.AfterMerge
+		case c.Stage == store.Proposed:
+			stage = store.Building
 		}
 		if stage != "" {
 			if err := s.Move(ctx, bot, p, []string{c.Ref}, stage, ""); err != nil {

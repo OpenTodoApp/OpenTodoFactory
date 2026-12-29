@@ -42,14 +42,18 @@ const usage = `otf: OpenTodo Factory in a terminal
   otf inbox                                ideas and feedback nobody turned into work yet
   otf discuss REF TEXT                     think along about an input before it becomes work; "-" reads the standard input
   otf propose FILE                         write features, changes and findings from JSON; "-" reads the standard input
+  otf ask FILE                             put a choice before people, from JSON; "-" reads the standard input
+  otf decisions [REF...]                   what people chose, and what waits for an answer
+  otf image REF FILE                       add a picture; -kind before, after or variant, -label TEXT
   otf findings                             duplicates, contradictions, gaps, opportunities
 
   otf ready                                what can be built now, and what waits for what
   otf pipeline [STAGE]                     what is next, and who is on what
   otf plan REF... [-stage S] [-before REF] [-priority P]
+  otf status [REF...]                      where work stands, in a few lines: stage, tasks, links, decisions
   otf brief REF...                         everything needed to build these
   otf start REF...                         say that you begin, and get the brief
-  otf report REF [-note TEXT] [-tick 1.1,1.2] [-link URL] [-stage review]
+  otf report REF [-note TEXT] [-tick 1.1,1.2] [-link URL] [-stage review] [-try TEXT]
   otf ship REF -link URL                   it is merged: its requirements are built
   otf issues REF...                        make GitHub issues of changes
 
@@ -153,10 +157,13 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 	f.Var(&links, "link", "address of a pull request, commit or issue (more than once)")
 	outline := f.Bool("outline", false, "names of requirements only")
 	feature := f.String("feature", "", "slug of the feature the feedback is about")
-	stage := f.String("stage", "", "backlog, next, building, review, shipped or dropped")
+	stage := f.String("stage", "", "backlog, next, building, review, release, shipped or dropped")
 	before := f.String("before", "", "a change, start or end")
 	priority := f.String("priority", "", "none, low, medium, high or urgent")
 	note := f.String("note", "", "what is done or in the way")
+	try := f.String("try", "", "what a person still has to try once it is out")
+	kind := f.String("kind", "", "of a picture: before, after or variant")
+	label := f.String("label", "", "what a picture shows")
 	tick := f.String("tick", "", "numbers of the tasks done, with commas")
 	as := f.String("as", or(os.Getenv("OTF_AS"), "otf"), "who works, as people see it")
 	takeOver := f.Bool("take-over", false, "take work over from someone else")
@@ -231,7 +238,14 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		return c.call(ctx, "ready", args{})
 	case "findings":
 		return c.call(ctx, "findings", args{})
-	case "propose":
+	case "status", "decisions":
+		return c.call(ctx, command, args{"refs": append([]string{}, words...)})
+	case "image":
+		if err := need(2); err != nil {
+			return err
+		}
+		return c.image(ctx, first, words[1], *kind, *label)
+	case "propose", "ask":
 		if err := need(1); err != nil {
 			return err
 		}
@@ -243,7 +257,7 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return err
 		}
-		return c.call(ctx, "propose", a)
+		return c.call(ctx, command, a)
 	case "pipeline":
 		a := args{}
 		if first != "" {
@@ -275,6 +289,9 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		}
 		if *tick != "" {
 			a["ticked"] = strings.Split(*tick, ",")
+		}
+		if *try != "" {
+			a["try"] = *try
 		}
 		var all []args
 		for _, l := range links {
@@ -475,6 +492,24 @@ func (c *client) path(rest string) (string, error) {
 		return "", errors.New("name the project with -project, OTF_PROJECT or a .otf file")
 	}
 	return "/api/v1/projects/" + url.PathEscape(c.project) + rest, nil
+}
+
+// image sends a picture; the server tells what it is from its bytes.
+func (c *client) image(ctx context.Context, ref, file, kind, label string) error {
+	at, err := c.path("/images")
+	if err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(file) // #nosec G304 -- the file the person named
+	if err != nil {
+		return err
+	}
+	raw, err = c.do(ctx, http.MethodPost, at+"?"+url.Values{"ref": {ref}, "kind": {kind}, "label": {label}}.Encode(), bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(c.out, string(bytes.TrimSpace(raw)))
+	return err
 }
 
 func (c *client) importFrom(ctx context.Context, dir string) error {

@@ -164,6 +164,65 @@ func (s *Server) workRoutes() {
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
 	})
+	s.in("GET /decisions", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Decisions(r.Context(), p, r.FormValue("state"), r.URL.Query()["ref"]...)
+		return s.ok(w, all, err)
+	})
+	s.byHand("POST /decisions", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.Decision
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		in.DecidedBy, in.Place = v.Name, "Factory"
+		d, err := s.Store.Record(r.Context(), v.actor(), p, in)
+		return s.ok(w, d, err)
+	})
+	s.byHand("PUT /decisions/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Option   int    `json:"option"` // -1 for an answer in one's own words
+			Text     string `json:"text"`
+			Withdraw bool   `json:"withdraw"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		if in.Withdraw {
+			return s.ok(w, nil, s.Store.Withdraw(r.Context(), v.actor(), p, r.PathValue("ref")))
+		}
+		return s.ok(w, nil, s.Store.Decide(r.Context(), v.actor(), p, r.PathValue("ref"), in.Option, in.Text))
+	})
+	s.byHand("POST /changes/{ref}/tried", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Works bool   `json:"works"`
+			Text  string `json:"text"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		ref, err := s.Store.Tried(r.Context(), v.actor(), p, r.PathValue("ref"), in.Works, in.Text)
+		return s.ok(w, map[string]string{"ref": ref}, err)
+	})
+	s.byHand("PUT /changes/{ref}/trial", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in store.Report
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.Report(r.Context(), v.actor(), p, r.PathValue("ref"), "", store.Report{Try: in.Try}))
+	})
+	s.in("GET /images", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		all, err := s.Store.Images(r.Context(), p.ID, r.FormValue("ref"))
+		return s.ok(w, all, err)
+	})
+	s.in("GET /images/{id}", store.Viewer, s.image)
+	s.in("POST /images", store.Editor, func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		q := r.URL.Query() // the body is the picture
+		return s.takeImage(w, r, v.actor(), p, store.Image{Ref: q.Get("ref"), Kind: q.Get("kind"), Label: q.Get("label")})
+	})
+	s.byHand("DELETE /images/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		return s.ok(w, nil, s.Store.DeleteImage(r.Context(), v.actor(), p, id))
+	})
+	s.handle("POST "+pathUpload+"{secret}", public("the address itself is the secret: it works once, for minutes"), s.uploaded)
 	s.in("GET /findings", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
 		all, err := s.Store.Findings(r.Context(), p.ID, r.FormValue("state"))
 		return s.ok(w, all, err)

@@ -98,6 +98,7 @@ export const STAGE: Record<Stage, { name: string; hue: Hue; icon: IconName }> = 
   next: { name: 'Next up', hue: 'blue', icon: 'arrow-right' },
   building: { name: 'Building', hue: 'orange', icon: 'zap' },
   review: { name: 'In review', hue: 'cyan', icon: 'eye' },
+  release: { name: 'Ready for release', hue: 'teal', icon: 'rocket' },
   shipped: { name: 'Shipped', hue: 'green', icon: 'check' },
   dropped: { name: 'Dropped', hue: 'slate', icon: 'x' },
 }
@@ -595,8 +596,27 @@ export function ProductTabs({ at }: { at: string }) {
       at={at}
       tabs={[
         { id: 'features', name: t('Features'), href: href('features') },
+        { id: 'decisions', name: t('Decisions'), href: href('decisions') },
         { id: 'docs', name: t('Documentation'), href: href('docs') },
         { id: 'tests', name: t('Tests'), href: href('tests') },
+      ]}
+    />
+  )
+}
+
+/** The parts of Team, on each of its pages. */
+export function TeamTabs({ at, left }: { at: string; left?: number }) {
+  const { project } = useHere()
+  const href = (to: string) => `/${project.slug}/${to}`
+  return (
+    <Tabs
+      at={at}
+      tabs={[
+        { id: 'now', name: t('Now'), href: href('team') },
+        { id: '', name: t('Plan'), href: href('pipeline') },
+        { id: 'left', name: t('Unfinished'), href: href('pipeline?stage=left'), count: left },
+        { id: 'shipped', name: t('Shipped'), href: href('pipeline?stage=shipped') },
+        { id: 'dropped', name: t('Dropped'), href: href('pipeline?stage=dropped') },
       ]}
     />
   )
@@ -665,6 +685,7 @@ export function ChangeRow({
           <LinkMark key={l.url} link={l} />
         ))}
       </span>
+      {c.trial && c.stage === 'shipped' && <span className="text-meta text-warning">{t('To be tried')}</span>}
       {stage &&
         (c.left ? <span className="text-meta text-muted">{t('Unfinished')}</span> : <StageMark stage={c.stage} />)}
       <Ref>{c.ref}</Ref>

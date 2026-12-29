@@ -174,6 +174,26 @@ CREATE TABLE found (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENC
 CREATE INDEX found_ref ON found(project_id, kind, ref);
 CREATE VIRTUAL TABLE words USING fts5(title, body, tokenize='unicode61 remove_diacritics 2');
 CREATE TRIGGER found_delete AFTER DELETE ON found BEGIN DELETE FROM words WHERE rowid = old.id; END;
+`, `
+ALTER TABLE changes ADD COLUMN summary TEXT NOT NULL DEFAULT ''; -- what changes for who uses the product, in plain words
+ALTER TABLE changes ADD COLUMN trial TEXT NOT NULL DEFAULT ''; -- what a person still has to try, though it is out
+ALTER TABLE projects ADD COLUMN after_merge TEXT NOT NULL DEFAULT 'shipped' CHECK (after_merge IN ('stay','release','shipped'));
+UPDATE projects SET after_merge = 'stay' WHERE ship_on_merge = 0;
+ALTER TABLE projects DROP COLUMN ship_on_merge;
+CREATE TABLE decisions ( -- a question for a person, with its answer; or a choice made elsewhere
+  id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE, num INTEGER NOT NULL,
+  question TEXT NOT NULL, context TEXT NOT NULL DEFAULT '', options TEXT NOT NULL DEFAULT '[]', recommended INTEGER NOT NULL DEFAULT -1,
+  reason TEXT NOT NULL DEFAULT '', refs TEXT NOT NULL DEFAULT '[]', accepts TEXT NOT NULL DEFAULT '[]',
+  state TEXT NOT NULL CHECK (state IN ('open','heard','decided','withdrawn')), answer TEXT NOT NULL DEFAULT '',
+  decided_by TEXT NOT NULL DEFAULT '', place TEXT NOT NULL DEFAULT '', decided_at INTEGER NOT NULL DEFAULT 0,
+  by TEXT NOT NULL, by_kind TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (project_id, num)) STRICT;
+CREATE INDEX decisions_state ON decisions(project_id, state);
+CREATE TABLE images (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, -- never one that was: browsers keep pictures
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL, kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('','before','after','variant')), label TEXT NOT NULL DEFAULT '',
+  type TEXT NOT NULL, body BLOB NOT NULL, by TEXT NOT NULL, by_kind TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
+CREATE INDEX images_ref ON images(project_id, ref);
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

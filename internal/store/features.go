@@ -85,7 +85,7 @@ type FullFeature struct {
 	Said     []Input  `json:"said"`
 }
 
-const open = "('proposed','backlog','next','building','review')"
+const open = "('proposed','backlog','next','building','review','release')"
 
 func listFeatures(ctx context.Context, q querier, project int64, slug string) ([]Feature, error) {
 	return list(ctx, q, func(r scanner) (Feature, error) {

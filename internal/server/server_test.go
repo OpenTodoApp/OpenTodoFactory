@@ -152,7 +152,7 @@ func TestAnAgentWorksThroughMCP(t *testing.T) {
 	token := s.setUp()
 	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
 	args := map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it with you."}},
-		"changes": []any{map[string]any{"slug": "csv", "title": "Export CSV", "tasks": "- [ ] 1.1 Write\n- [ ] 1.2 Test", "requirements": []any{map[string]any{"feature": "export", "op": "add", "name": "CSV", "text": req}},
+		"changes": []any{map[string]any{"slug": "csv", "title": "Export CSV", "summary": "Take your tasks to a spreadsheet.", "tasks": "- [ ] 1.1 Write\n- [ ] 1.2 Test", "requirements": []any{map[string]any{"feature": "export", "op": "add", "name": "CSV", "text": req}},
 			"tests": []any{map[string]any{"feature": "export", "requirement": "CSV", "scenario": "It does"}}}}}
 	if out, ok := s.tool(token, "propose", args); !ok || !strings.Contains(out, "DM-1") {
 		t.Fatal(out)
@@ -300,5 +300,35 @@ func TestAppIsServed(t *testing.T) {
 		if code, _ := s.ask("", "GET", path, nil); code != want {
 			t.Errorf("%s: %d, not %d", path, code, want)
 		}
+	}
+}
+
+func TestAPictureIsSentToItsAddressOnce(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	out, ok := s.tool(token, "add_input", map[string]string{"text": "an idea"})
+	if !ok {
+		t.Fatal(out)
+	}
+	ref, _, _ := strings.Cut(out, " ")
+	out, ok = s.tool(token, "add_image", map[string]string{"ref": ref, "kind": "variant"})
+	if !ok {
+		t.Fatal(out)
+	}
+	_, path, _ := strings.Cut(out, "'")
+	path, _, _ = strings.Cut(path, "'")
+	send := func() int {
+		res, err := http.Post(s.URL+path, "", strings.NewReader("\x89PNG\r\n\x1a\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	if code := send(); code != 200 {
+		t.Fatal(code)
+	}
+	if code := send(); code != 404 {
+		t.Fatalf("it worked again: %d", code)
 	}
 }

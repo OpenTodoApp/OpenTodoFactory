@@ -47,8 +47,10 @@ type Forge interface {
 type Set struct {
 	Store *store.Store
 	Forge Forge
-	// Address is where people open the app, for links in issues; "" without one.
+	// Address is where people open the app, for links; "" without one.
 	Address string
+	// Upload makes an address that takes one picture, once, within minutes.
+	Upload func(who store.Actor, p *store.Project, i store.Image) (string, error)
 }
 
 // Caller is who calls.
@@ -191,13 +193,22 @@ var (
 	project = str("The project's slug or key, from list_projects. Not needed when there is only one.")
 	text    = Schema{"type": "string"}
 	as      = str("Who works, as people will see it: “Claude, thread Reminders”. Use the same name every time.")
-	stages  = []string{store.Backlog, store.Next, store.Building, store.Review, store.Shipped, store.Dropped}
+	stages  = []string{store.Backlog, store.Next, store.Building, store.Review, store.Release, store.Shipped, store.Dropped}
 	links   = array(object([]string{"url"}, Schema{"url": text, "title": text, "kind": oneOf("Known by itself for GitHub.", "issue", "pr", "commit", "branch", "url"), "state": str("open, merged or closed.")}), "Where the work is: pull request, commit, issue.")
 	reports = array(object([]string{"feature", "requirement"}, Schema{
 		"feature": str("Its slug."), "requirement": str("The requirement's exact name."), "scenario": str("The scenario's exact name. Without it the test covers the whole requirement."),
 		"title": text, "kind": str("unit, integration, end to end, manual…"), "ref": str("Where the test is: “path::name”."),
 		"state": oneOf("Default planned.", "planned", "written", "passing", "failing")}), "Tests that check requirements.")
 )
+
+// at is the address of something in the project, for the agent to give to a person.
+func (c *call) at(ref string) string {
+	page := "changes/" + ref
+	if _, err := store.ParseRef(c.project, ref); err != nil {
+		page = "features/" + ref
+	}
+	return c.Address + "/" + c.project.Slug + "/" + page
+}
 
 func (c *call) whole(ctx context.Context) (w dossier.Whole, err error) {
 	w.Project = c.project

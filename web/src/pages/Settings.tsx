@@ -290,14 +290,17 @@ function Automation() {
                 : t('Agents propose, you accept. Nothing is built before.')
             }
           />
-          <Switch
-            checked={project.shipOnMerge}
-            onChange={(shipOnMerge) => set({ shipOnMerge })}
-            label={t('A merged pull request ships its change')}
-            description={t(
-              'When all pull requests of a change are merged, its requirements become part of the features.',
-            )}
-          />
+          <label className="grid gap-1.5 text-body">
+            <span className="font-medium text-default">{t('When the pull request of a change is merged')}</span>
+            <Select
+              value={project.afterMerge}
+              onChange={(e) => set({ afterMerge: e.target.value as Project['afterMerge'] })}
+            >
+              <option value="shipped">{t('It is out: people have it at once')}</option>
+              <option value="release">{t('It waits for the release')}</option>
+              <option value="stay">{t('It stays in review, and a person moves it')}</option>
+            </Select>
+          </label>
         </div>
       </Section>
     </>

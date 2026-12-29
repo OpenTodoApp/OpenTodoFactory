@@ -130,7 +130,7 @@ func (t *tx) closeInput(ref, state, outcome string, changes ...int64) error {
 			return err
 		}
 		// The issue it was is the issue of the change: no second one is made, and the pull request closes it.
-		if err := t.exec("INSERT OR IGNORE INTO links (change_id, kind, url, title, state) SELECT ?, 'issue', source, '', 'open' FROM inputs WHERE id = ? AND source <> ''", c, id); err != nil {
+		if err := t.exec("INSERT OR IGNORE INTO links (change_id, kind, url, title, state) SELECT ?, CASE WHEN source LIKE '%/pull/%' THEN 'pr' ELSE 'issue' END, source, '', 'open' FROM inputs WHERE id = ? AND source <> ''", c, id); err != nil {
 			return err
 		}
 	}

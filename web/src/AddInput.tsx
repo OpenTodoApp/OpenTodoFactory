@@ -11,14 +11,16 @@ export function AddInput({
   onClose,
   feature = '',
   change,
+  kind: first,
 }: {
   onClose: () => void
   feature?: string
   change?: string
+  kind?: 'idea' | 'feedback'
 }) {
   const { project } = useHere()
   const { data: features } = useData<Feature[]>(`/projects/${project.slug}/features`)
-  const [kind, setKind] = useState<'idea' | 'feedback'>(feature ? 'feedback' : 'idea')
+  const [kind, setKind] = useState<'idea' | 'feedback'>(first ?? (feature ? 'feedback' : 'idea'))
   const [about, setAbout] = useState(feature)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -38,7 +40,7 @@ export function AddInput({
   }
   return (
     <Dialog
-      title={feature ? t('Give feedback') : t('Add an idea')}
+      title={feature || first ? t('Give feedback') : t('Add an idea')}
       onClose={onClose}
       footer={
         <Button variant="primary" disabled={!text.trim() || busy} onClick={save}>

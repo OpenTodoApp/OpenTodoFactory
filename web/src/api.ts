@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export type Stage = 'proposed' | 'backlog' | 'next' | 'building' | 'review' | 'shipped' | 'dropped'
+export type Stage = 'proposed' | 'backlog' | 'next' | 'building' | 'review' | 'release' | 'shipped' | 'dropped'
 export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent'
 export type Op = 'add' | 'modify' | 'remove' | 'rename'
 export type TestState = '' | 'planned' | 'written' | 'passing' | 'failing'
@@ -20,7 +20,7 @@ export interface Project {
   hue: string
   repo: string
   agentsAccept: boolean
-  shipOnMerge: boolean
+  afterMerge: 'stay' | 'release' | 'shipped'
   issues: 'off' | 'trusted' | 'all'
   trusted: string
   auto: 'off' | 'discuss' | 'propose'
@@ -43,6 +43,10 @@ export interface Counts {
   stages: Partial<Record<Stage, number>>
   inputs: number
   findings: number
+  decisions: number
+  trials: number
+  feedback: number
+  working: number
 }
 export interface Feature {
   slug: string
@@ -166,6 +170,46 @@ export interface Change {
   work?: Work
   /** Begun, and nobody is on it. */
   left: boolean
+  /** What a person still has to try, now that it is out. */
+  trial: string
+  /** What changes for who uses the product, in plain words. */
+  summary: string
+  /** The first words of why. */
+  gist: string
+}
+export interface Option {
+  label: string
+  effect: string
+  image?: number
+  accepts?: string[]
+  drops?: string[]
+}
+export interface Decision {
+  ref: string
+  question: string
+  context: string
+  options: Option[]
+  recommended: number
+  reason: string
+  refs: string[]
+  accepts: string[]
+  state: 'open' | 'heard' | 'decided' | 'withdrawn'
+  answer: string
+  decidedBy: string
+  place: string
+  decided: number
+  by: string
+  byKind: string
+  created: number
+}
+export interface Image {
+  id: number
+  ref: string
+  kind: '' | 'before' | 'after' | 'variant'
+  label: string
+  by: string
+  byKind: string
+  created: number
 }
 export interface FeatureDelta extends Delta {
   feature: string
@@ -176,6 +220,8 @@ export interface FullChange extends Change {
   why: string
   design: string
   taskList: string
+  decisions: Decision[]
+  images: Image[]
   requirements: FeatureDelta[]
   said: Input[]
 }

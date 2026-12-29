@@ -50,14 +50,15 @@ const (
 // Server is the http.Handler of the app.
 type Server struct {
 	Config
-	mux    *http.ServeMux
-	limit  limiter
-	tools  *tools.Set
-	agent  *agent.Agent
-	follow *github.Follower
-	live   live
-	checks checks
-	routes []string // of the API, with who may call each (tests)
+	mux     *http.ServeMux
+	limit   limiter
+	tools   *tools.Set
+	agent   *agent.Agent
+	follow  *github.Follower
+	live    live
+	checks  checks
+	routes  []string // of the API, with who may call each (tests)
+	uploads uploads
 }
 
 // policy says who may call a route. The zero value is not a policy, so that one cannot be forgotten.
@@ -100,7 +101,7 @@ func New(c Config) *Server {
 	s := &Server{Config: c, mux: http.NewServeMux(), limit: limiter{every: time.Minute, most: 10}}
 	gh := github.New(func() string { return s.key(keyGitHub) })
 	s.follow = &github.Follower{Client: gh, Store: c.Store, Log: c.Log}
-	s.tools = &tools.Set{Store: c.Store, Forge: s.follow}
+	s.tools = &tools.Set{Store: c.Store, Forge: s.follow, Upload: s.upload}
 	if c.PublicURL != nil {
 		s.tools.Address = origin(c.PublicURL)
 	}
@@ -216,7 +217,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// A browser sends the cookie by itself, so a change must come from this app's page. A token is sent only by the
 		// program that holds it, and the endpoints of OAuth and MCP never look at the cookie.
 		_, bearer := bearerToken(r)
-		apart := r.URL.Path == "/mcp" || r.URL.Path == pathToken || r.URL.Path == pathRegister
+		apart := r.URL.Path == "/mcp" || r.URL.Path == pathToken || r.URL.Path == pathRegister || strings.HasPrefix(r.URL.Path, pathUpload)
 		if !bearer && !apart && !s.ownOrigin(r) {
 			s.fail(w, r, errOrigin)
 			return
@@ -224,6 +225,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit := int64(maxBody)
 		if strings.HasSuffix(r.URL.Path, "/import") {
 			limit = maxImport
+		} else if strings.HasSuffix(r.URL.Path, "/images") || strings.HasPrefix(r.URL.Path, pathUpload) {
+			limit = store.MaxImage + 1
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 	}

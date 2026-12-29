@@ -72,11 +72,9 @@ func ImportName(name string) string {
 	return ""
 }
 
-// Import takes in what a repository says: its OpenSpec folder and the pages of docs/ that name features. What the
-// repository has under specs/ is what is built. Changes it archived are shipped; those Factory made and that are not
-// there stay as they are.
-func (s *Store) Import(ctx context.Context, who Actor, p *Project, files map[string]string) (out Imported, err error) {
-	specs, docs, changes := map[string]string{}, map[string]string{}, map[string]*theirs{}
+// sortFiles tells the features, the pages and the changes of a repository apart.
+func sortFiles(files map[string]string) (specs, docs map[string]string, changes map[string]*theirs) {
+	specs, docs, changes = map[string]string{}, map[string]string{}, map[string]*theirs{}
 	for name, body := range files {
 		name = ImportName(name)
 		parts := strings.Split(name, "/")
@@ -116,6 +114,14 @@ func (s *Store) Import(ctx context.Context, who Actor, p *Project, files map[str
 			}
 		}
 	}
+	return specs, docs, changes
+}
+
+// Import takes in what a repository says: its OpenSpec folder and the pages of docs/ that name features. What the
+// repository has under specs/ is what is built. Changes it archived are shipped; those Factory made and that are not
+// there stay as they are.
+func (s *Store) Import(ctx context.Context, who Actor, p *Project, files map[string]string) (out Imported, err error) {
+	specs, docs, changes := sortFiles(files)
 	if len(specs)+len(changes)+len(docs) == 0 {
 		return out, problem("There is nothing of OpenSpec here: no openspec/specs, openspec/changes or docs with Markdown files.")
 	}
@@ -273,6 +279,17 @@ func (t *tx) prove() error {
 	  WHERE feature_id IN (SELECT id FROM features WHERE project_id = ?2)`, t.project.Key, t.project.ID)
 }
 
+// titleOf is what a proposal calls its change.
+func titleOf(c *theirs) string {
+	first, _, _ := strings.Cut(c.proposal, "\n")
+	if _, name, ok := strings.Cut(first, ":"); ok && strings.HasPrefix(first, "# ") {
+		if name = strings.TrimSpace(name); name != "" {
+			return strings.ToUpper(name[:1]) + name[1:]
+		}
+	}
+	return titled(c.slug)
+}
+
 func (t *tx) importChange(c *theirs, out *Imported) error {
 	have, err := t.change(c.slug)
 	fresh := err == ErrNotFound
@@ -296,15 +313,7 @@ func (t *tx) importChange(c *theirs, out *Imported) error {
 		stage = Building
 	}
 	if fresh {
-		title := titled(c.slug)
-		first, _, _ := strings.Cut(c.proposal, "\n")
-		if _, name, ok := strings.Cut(first, ":"); ok && strings.HasPrefix(first, "# ") {
-			title = strings.TrimSpace(name)
-			if title != "" {
-				title = strings.ToUpper(title[:1]) + title[1:]
-			}
-		}
-		if have, err = t.addChange(c.slug, title, stage, "openspec"); err != nil {
+		if have, err = t.addChange(c.slug, titleOf(c), stage, "openspec"); err != nil {
 			return err
 		}
 	}

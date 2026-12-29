@@ -95,9 +95,9 @@ func pipeline(b *page, all []store.Change) {
 	if len(all) == 0 {
 		b.line("Nothing is planned.")
 	}
-	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review",
+	names := map[string]string{store.Proposed: "Proposed (a person has to accept these first)", store.Backlog: "Backlog", store.Next: "Next up, in this order", store.Building: "Being built", store.Review: "In review", store.Release: "Merged, waiting for the release",
 		left: "Left unfinished: begun, and nobody is on them. See what is missing in the code before you go on"}
-	for _, stage := range []string{store.Building, store.Review, store.Next, store.Backlog, store.Proposed, left} {
+	for _, stage := range []string{store.Building, store.Review, store.Release, store.Next, store.Backlog, store.Proposed, left} {
 		first := true
 		for _, c := range all {
 			if c.Left != (stage == left) || !c.Left && c.Stage != stage {
@@ -130,6 +130,9 @@ func ChangeLine(c store.Change) string {
 	}
 	if len(c.Waits) > 0 {
 		more = append(more, "waits for "+strings.Join(c.Waits, ", "))
+	}
+	if c.Trial != "" {
+		more = append(more, "a person has to try: "+c.Trial)
 	}
 	if c.Work != nil {
 		by := "with " + c.Work.Who
@@ -318,6 +321,9 @@ func next(all []store.Coming) string {
 func Change(c *store.FullChange) string {
 	var b page
 	b.line("# %s %s\n", c.Ref, c.Title)
+	if c.Summary != "" {
+		b.line("%s\n", c.Summary)
+	}
 	b.line("Stage: %s. Priority: %s. Slug: %s. Written by %s on %s.", c.Stage, c.Priority, c.Slug, c.By, day(c.Created))
 	if c.Shipped > 0 {
 		b.line("Shipped on %s.", day(c.Shipped))
@@ -331,8 +337,20 @@ func Change(c *store.FullChange) string {
 	for _, l := range c.Links {
 		b.line("- %s: %s%s", l.Kind, l.URL, suffix(" (", l.State, ")"))
 	}
+	if c.Trial != "" {
+		b.line("It is out, and a person still has to try: %s", c.Trial)
+	}
 	if c.Why != "" {
 		b.line("\n## Why\n\n%s", c.Why)
+	}
+	if len(c.Decisions) > 0 {
+		b.line("\n## Decisions\n\n%s", Decisions(c.Decisions))
+	}
+	if len(c.Images) > 0 {
+		b.line("\n## Pictures\n")
+		for _, i := range c.Images {
+			b.line("- image %d%s%s", i.ID, suffix(", ", i.Kind, ""), suffix(": ", i.Label, ""))
+		}
 	}
 	b.line("\n## Requirements")
 	for _, op := range []struct{ op, title string }{{spec.Add, "New"}, {spec.Modify, "Changed: this is the whole new text"}, {spec.Rename, "Renamed"}, {spec.Remove, "Removed"}} {
@@ -404,7 +422,8 @@ func Brief(p *store.Project, all []*store.FullChange, features []*store.FullFeat
 - Say that you begin with start_work, then report_work at every step worth knowing: a note, the tasks you ticked, the pull request.
 - Put the ref (such as %s) in the pull request's title. That links it by itself.
 - Every scenario below is a test to write. Report it with its place in the code ("path::name") and its state.
-- Report the stage "review" when the pull request is open. When it is merged, "shipped" makes these requirements part of the features.
+- Report the stage "review" when the pull request is open, "release" when it is merged and waits to go out, "shipped" when people have it: that makes these requirements part of the features. Say in "try" what a person still has to try then, such as "on an iPhone".
+- Where only a person can choose, use ask, and go on with what does not depend on it. The answer comes with your next report_work.
 - What is wrong or missing in the text below is worth a finding (propose) and not a guess in silence.
 `, refs[0])
 	for _, c := range all {
@@ -450,6 +469,46 @@ func Findings(all []store.Finding) string {
 	}
 	for _, f := range all {
 		b.line("- **%s** %s, %s: %s [%s]\n  %s", f.Ref, f.Kind, f.Severity, f.Title, strings.Join(f.Refs, ", "), strings.ReplaceAll(strings.TrimSpace(f.Detail), "\n", "\n  "))
+	}
+	return b.String()
+}
+
+// Decisions are questions for people and what they chose, a paragraph each.
+func Decisions(all []store.Decision) string {
+	var b page
+	for _, d := range all {
+		b.line("- **%s** %s [%s]", d.Ref, d.Question, strings.Join(d.Refs, ", "))
+		switch d.State {
+		case store.Decided:
+			b.line("  Decided: **%s** (%s, %s%s)", strings.ReplaceAll(d.Answer, "\n", " "), d.DecidedBy, day(d.Decided), suffix(", ", d.Place, ""))
+		case store.Heard:
+			b.line("  %s chose “%s” (%s). It counts when a person confirms it in the app.", d.DecidedBy, cut(d.Answer, 300), d.Place)
+		case store.Withdrawn:
+			b.line("  Withdrawn.")
+		default:
+			var names []string
+			for i, o := range d.Options {
+				names = append(names, o.Label+map[bool]string{true: " (recommended)"}[i == d.Recommended])
+			}
+			b.line("  Waits for a person: %s", strings.Join(names, " / "))
+		}
+	}
+	return b.String()
+}
+
+// Status is a change in a few lines: where it stands, its tasks and its links.
+func Status(c *store.FullChange) string {
+	var b page
+	b.line("## %s", ChangeLine(c.Change))
+	b.line("Stage: %s%s. %d requirements, %d of %d scenarios pass.", c.Stage, map[bool]string{true: ", and nobody is on it"}[c.Left], len(c.Requirements), c.Quality.Passing, c.Quality.Scenarios)
+	if c.Work != nil && c.Work.Note != "" {
+		b.line("Last word: %s", cut(c.Work.Note, 300))
+	}
+	if c.TaskList != "" {
+		b.line("\n%s", c.TaskList)
+	}
+	if len(c.Decisions) > 0 {
+		b.line("\n%s", Decisions(c.Decisions))
 	}
 	return b.String()
 }

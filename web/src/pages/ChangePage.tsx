@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AddInput } from '../AddInput'
 import { ask, useData, type FeatureDelta, type FullChange, type Priority, type Stage } from '../api'
 import { ChangeEditor } from '../ChangeEditor'
+import { Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { diff } from '../diff'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
@@ -10,6 +11,7 @@ import {
   Ago,
   Confirm,
   copy,
+  Dialog,
   Fold,
   LinkMark,
   Menu,
@@ -27,6 +29,7 @@ import {
   StageMark,
   Tabs,
   TestDot,
+  TextArea,
   useHere,
   Waiting,
   WorkLine,
@@ -45,7 +48,13 @@ export default function ChangePage({ name }: { name: string }) {
   const base = `/projects/${project.slug}`
   const { data: c, error } = useData<FullChange>(`${base}/changes/${encodeURIComponent(name)}`)
   const [open, setOpen] = useState<'edit' | 'hand' | 'delete' | 'feedback'>()
-  const crumbs = [{ name: t('Work'), href: `/${project.slug}/pipeline` }]
+  const make = useMake()
+  const [trying, setTrying] = useState<string>()
+  useEffect(() => {
+    // A number may be an idea or feedback instead.
+    if (error?.status === 404 && name.startsWith(project.key + '-')) go(`/${project.slug}/inbox/${name}`, true)
+  }, [error, name, project])
+  const crumbs = [{ name: t('Plan'), href: `/${project.slug}/pipeline` }]
   if (!c)
     return (
       <Page title={name} crumbs={crumbs}>
@@ -100,9 +109,10 @@ export default function ChangePage({ name }: { name: string }) {
                   icon: 'copy',
                   do: () => void run(async () => copy(await ask<string>('GET', `${base}/brief?ref=${c.ref}`))),
                 },
-                ...(['next', 'backlog', 'building', 'review', 'shipped', 'dropped'] as Stage[])
+                ...(['next', 'backlog', 'building', 'review', 'release', 'shipped', 'dropped'] as Stage[])
                   .filter((s) => s !== c.stage && c.stage !== 'shipped')
                   .map((s) => ({ name: t(STAGE[s].name), icon: STAGE[s].icon, do: () => void move(s) })),
+                { name: t('Have it tried'), icon: 'eye', do: () => setTrying(c.trial) },
                 c.stage !== 'shipped' && {
                   name: t('Delete'),
                   icon: 'trash-2',
@@ -132,6 +142,15 @@ export default function ChangePage({ name }: { name: string }) {
             {c.stage === 'proposed' && (
               <Notice>{t('{name} proposes this. Nobody builds it until someone says yes.', { name: c.by })}</Notice>
             )}
+            {c.stage === 'shipped' && c.trial && <TurnCard turn={{ ...make.trial(c), more: undefined }} />}
+            {c.stage !== 'shipped' && c.trial && (
+              <Notice>{t('When it is out, somebody tries: {what}', { what: c.trial })}</Notice>
+            )}
+            {c.decisions
+              .filter((d) => d.state === 'open' || d.state === 'heard')
+              .map((d) => (
+                <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
+              ))}
             {c.work && (
               <div className="rounded-control border border-default bg-sunken px-3 py-2">
                 <WorkLine change={c} />
@@ -157,6 +176,11 @@ export default function ChangePage({ name }: { name: string }) {
                 </div>
               )}
             </Section>
+            {c.images.length > 0 && (
+              <Section title={t('How it looks')}>
+                <Pictures of={c.ref} images={c.images} />
+              </Section>
+            )}
             <Section title={t('Requirements')} count={c.requirements.length}>
               {c.requirements.map((d, n) => (
                 <DeltaCard key={n} d={d} open={c.requirements.length === 1} />
@@ -186,6 +210,16 @@ export default function ChangePage({ name }: { name: string }) {
                   {c.taskList}
                 </Markdown>
               </Fold>
+              {c.decisions.some((d) => d.state === 'decided') && (
+                <Fold title={t('Decisions')} open={c.decisions.length < 4}>
+                  <Decided all={c.decisions.filter((d) => d.state === 'decided')} />
+                </Fold>
+              )}
+              {!c.images.length && edit && (
+                <Fold title={t('Pictures')}>
+                  <Pictures of={c.ref} images={c.images} />
+                </Fold>
+              )}
             </div>
           </div>
           <aside className="order-first lg:order-none">
@@ -256,6 +290,32 @@ export default function ChangePage({ name }: { name: string }) {
             </dl>
           </aside>
         </div>
+      )}
+      {trying !== undefined && (
+        <Dialog
+          title={t('Have it tried')}
+          onClose={() => setTrying(undefined)}
+          footer={
+            <Button
+              variant="primary"
+              onClick={async () => {
+                await run(() => ask('PUT', `${base}/changes/${c.ref}/trial`, { try: trying }))
+                setTrying(undefined)
+              }}
+            >
+              {t('Save')}
+            </Button>
+          }
+        >
+          <TextArea
+            label={t('What a person has to try')}
+            data-focus
+            rows={2}
+            value={trying}
+            onChange={(e) => setTrying(e.target.value)}
+            hint={t('Such as: reminders on an iPhone. It comes up on Today once the change is out.')}
+          />
+        </Dialog>
       )}
       {open === 'edit' && <ChangeEditor change={c} onClose={() => setOpen(undefined)} />}
       {open === 'hand' && <HandOff refs={[c.ref]} onClose={() => setOpen(undefined)} />}

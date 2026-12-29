@@ -10,7 +10,10 @@ import { Tips } from './ui/Tips'
 
 const ActivityPage = lazy(() => import('./pages/Activity'))
 const ChangePage = lazy(() => import('./pages/ChangePage'))
+const DecisionsPage = lazy(() => import('./pages/Decisions'))
 const DocsPage = lazy(() => import('./pages/Docs'))
+const FeedbackPage = lazy(() => import('./pages/Feedback'))
+const TeamPage = lazy(() => import('./pages/Team'))
 const FeaturePage = lazy(() => import('./pages/FeaturePage'))
 const FeaturesPage = lazy(() => import('./pages/Features'))
 const FindingsPage = lazy(() => import('./pages/Findings'))
@@ -76,6 +79,12 @@ function Inside() {
             <TodayPage key={key} />
           ) : page === 'inbox' ? (
             <InboxPage key={key} open={id} />
+          ) : page === 'feedback' ? (
+            <FeedbackPage key={key} />
+          ) : page === 'team' ? (
+            <TeamPage key={key} />
+          ) : page === 'decisions' ? (
+            <DecisionsPage key={key} open={id} />
           ) : page === 'features' ? (
             id ? (
               <FeaturePage key={key} slug={id} />

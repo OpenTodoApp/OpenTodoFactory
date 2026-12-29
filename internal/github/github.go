@@ -115,7 +115,13 @@ type Pull struct {
 	Body   string  `json:"body"`
 	State  string  `json:"state"`
 	Merged *string `json:"merged_at"`
-	Head   struct {
+	Number int     `json:"number"`
+	User   struct {
+		Login string `json:"login"`
+		Type  string `json:"type"`
+	} `json:"user"`
+	Association string `json:"author_association"`
+	Head        struct {
 		Ref string `json:"ref"`
 	} `json:"head"`
 }
@@ -133,6 +139,41 @@ func (c *Client) Pulls(ctx context.Context, repo string) ([]Pull, error) {
 	var all []Pull
 	return all, c.json(ctx, http.MethodGet, "/repos/"+repo+"/pulls?state=all&sort=updated&direction=desc&per_page=50", nil, &all)
 }
+
+// outside says whether someone who may not write to the repository made it, and no program.
+func (p Pull) outside() bool {
+	return p.User.Login != "" && p.User.Type != "Bot" && !slices.Contains(insiders, p.Association)
+}
+
+var insiders = []string{"OWNER", "MEMBER", "COLLABORATOR"}
+
+// PullFiles are the files a pull request adds or alters, as they are in it, that want says yes to.
+func (c *Client) PullFiles(ctx context.Context, repo string, number int, want func(string) bool) (map[string]string, error) {
+	var all []struct {
+		Name   string `json:"filename"`
+		Status string `json:"status"`
+	}
+	if err := c.json(ctx, http.MethodGet, fmt.Sprintf("/repos/%s/pulls/%d/files?per_page=100", repo, number), nil, &all); err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, f := range all {
+		if f.Status == "removed" || !want(f.Name) || len(out) == maxPullFiles {
+			continue
+		}
+		var got struct {
+			Content []byte `json:"content"`
+		}
+		where := (&url.URL{Path: "/repos/" + repo + "/contents/" + f.Name}).EscapedPath()
+		if err := c.json(ctx, http.MethodGet, fmt.Sprintf("%s?ref=refs/pull/%d/head", where, number), nil, &got); err != nil {
+			return nil, err
+		}
+		out[f.Name] = string(got.Content)
+	}
+	return out, nil
+}
+
+const maxPullFiles = 40
 
 // Issues are those touched last, open and closed; at first, every open one.
 func (c *Client) Issues(ctx context.Context, repo string, first bool) ([]store.Issue, error) {
@@ -164,7 +205,7 @@ func (c *Client) Issues(ctx context.Context, repo string, first bool) ([]store.I
 				continue // GitHub lists them here too
 			}
 			one := store.Issue{URL: i.URL, Text: strings.TrimSpace(i.Title + "\n\n" + i.Body), By: i.User.Login, Closed: i.State != "open",
-				Trusted: slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, i.Association)}
+				Trusted: slices.Contains(insiders, i.Association)}
 			for _, l := range i.Labels {
 				one.Feedback = one.Feedback || strings.Contains(strings.ToLower(l.Name), "bug") || strings.Contains(strings.ToLower(l.Name), "feedback")
 			}

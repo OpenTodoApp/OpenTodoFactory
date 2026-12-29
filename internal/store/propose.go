@@ -32,6 +32,7 @@ type ProposedChange struct {
 	Slug string `json:"slug"`
 	ChangeEdit
 	Tests  []TestReport `json:"tests"`
+	Links  []Link       `json:"links"`
 	Inputs []string     `json:"inputs"` // the inputs it answers
 }
 
@@ -133,6 +134,9 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 				if len(deref(c.Requirements)) == 0 {
 					bad = append(bad, "changes › "+name+": a new change needs at least one requirement it adds, modifies, removes or renames.")
 				}
+				if who.Kind == Agent && strings.TrimSpace(deref(c.Summary)) == "" {
+					bad = append(bad, "changes › "+name+": a new change needs a “summary”: what changes for the person who uses the product, in one or two plain sentences.")
+				}
 				got, err = t.addChange(c.Slug, deref(c.Title), out.Stage, "")
 			}
 			no, err := failed(err, "changes › "+name+": ")
@@ -154,6 +158,11 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 			}
 			if _, err := failed(t.report(c.Tests), at); err != nil {
 				return err
+			}
+			for _, l := range c.Links {
+				if _, err := failed(t.link(got.id, l), at); err != nil {
+					return err
+				}
 			}
 			for _, input := range c.Inputs {
 				if _, err := failed(t.closeInput(input, "done", "", got.id), at); err != nil {

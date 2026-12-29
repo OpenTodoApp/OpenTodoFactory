@@ -867,3 +867,18 @@
     animation: none;
   }
 }
+/* A question takes the place of the one that was answered. */
+@keyframes deck-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+.deck-in {
+  animation: deck-in var(--duration-emphasis) var(--ease-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-in {
+    animation: none;
+  }
+}

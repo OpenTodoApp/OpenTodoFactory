@@ -26,6 +26,9 @@ type Issue struct {
 	Feedback      bool
 	Trusted       bool // the writer may write to the repository
 	Closed        bool
+	// Pull says that it is a pull request, Merged that it was taken in, Files what it does in the specs.
+	Pull, Merged bool
+	Files        map[string]string
 }
 
 // Trusts says whether a project counts someone on GitHub among its own.
@@ -40,24 +43,48 @@ func (s *Store) TakeIssues(ctx context.Context, who Actor, p *Project, all []Iss
 	if p.Issues == IssuesOff {
 		return nil
 	}
-	known, err := list(ctx, s.rd, func(r scanner) (k [2]string, err error) { err = r.Scan(&k[0], &k[1]); return },
-		`SELECT source, CASE state WHEN 'new' THEN ?2 || '-' || num ELSE '' END FROM inputs WHERE project_id = ?1 AND source <> ''
-		 UNION ALL SELECT l.url, '' FROM links l JOIN changes c ON c.id = l.change_id WHERE c.project_id = ?1 AND l.kind = 'issue'`, p.ID, p.Key)
+	at, err := s.Sources(ctx, p)
 	if err != nil {
 		return err
+	}
+	return s.takeIssues(ctx, who, p, all, at)
+}
+
+// TakePulls brings pull requests of people from outside into the inbox while they are open. One that brings a change in
+// the specs becomes that change, proposed, before anybody merges it.
+func (s *Store) TakePulls(ctx context.Context, who Actor, p *Project, all []Issue, at map[string]string) error {
+	q := *p
+	q.Issues = IssuesAll
+	return s.takeIssues(ctx, who, &q, all, at)
+}
+
+// Sources are the issues and pull requests a project knows already, each with its input while that waits.
+func (s *Store) Sources(ctx context.Context, p *Project) (map[string]string, error) {
+	known, err := list(ctx, s.rd, func(r scanner) (k [2]string, err error) { err = r.Scan(&k[0], &k[1]); return },
+		`SELECT source, CASE state WHEN 'new' THEN ?2 || '-' || num ELSE '' END FROM inputs WHERE project_id = ?1 AND source <> ''
+		 UNION ALL SELECT l.url, '' FROM links l JOIN changes c ON c.id = l.change_id WHERE c.project_id = ?1 AND l.kind IN ('issue','pr')`, p.ID, p.Key)
+	if err != nil {
+		return nil, err
 	}
 	at := map[string]string{}
 	for _, k := range known {
 		at[k[0]] = at[k[0]] + k[1]
 	}
+	return at, nil
+}
+
+func (s *Store) takeIssues(ctx context.Context, who Actor, p *Project, all []Issue, at map[string]string) error {
 	var fresh []Issue
-	var gone []string
+	gone := map[string]string{}
 	for _, i := range all {
 		ref, have := at[i.URL]
 		trusted := i.Trusted || p.Trusts(i.By)
 		switch {
 		case have && i.Closed && ref != "":
-			gone = append(gone, ref)
+			gone[ref] = "Closed on GitHub."
+			if i.Merged {
+				gone[ref] = "Merged on GitHub."
+			}
 		case !have && !i.Closed && (trusted || p.Issues == IssuesAll):
 			i.Trusted = trusted
 			fresh = append(fresh, i)
@@ -76,17 +103,54 @@ func (s *Store) TakeIssues(ctx context.Context, who Actor, p *Project, all []Iss
 				i.Text = strings.ToValidUTF8(i.Text[:50_000], "")
 			}
 			by := Actor{Name: "@" + i.By, Kind: Human}
-			if _, err := t.addInput(by, kind, "", i.Text, i.URL, i.Trusted); err != nil {
+			ref, err := t.addInput(by, kind, "", i.Text, i.URL, i.Trusted)
+			if err != nil {
+				return err
+			}
+			if err := t.takeChanges(by, ref, i); err != nil {
 				return err
 			}
 		}
-		for _, ref := range gone {
-			if err := t.closeInput(ref, "dismissed", "Closed on GitHub."); err != nil {
+		for ref, why := range gone {
+			if err := t.closeInput(ref, "dismissed", why); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// takeChanges makes proposed changes of what a pull request does in the specs. What is there already is left alone.
+func (t *tx) takeChanges(by Actor, ref string, i Issue) error {
+	_, _, changes := sortFiles(i.Files)
+	for _, c := range changes {
+		if c.shipped > 0 {
+			continue
+		}
+		if _, err := t.change(c.slug); err != ErrNotFound {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		made, err := t.addChange(c.slug, titleOf(c), Proposed, "openspec")
+		if err != nil {
+			return err
+		}
+		if err := t.exec("UPDATE changes SET by = ?, by_kind = ? WHERE id = ?", by.Name, by.Kind, made.id); err != nil {
+			return err
+		}
+		if err := t.importChange(c, &Imported{}); err != nil {
+			return err
+		}
+		if err := t.closeInput(ref, "done", "", made.id); err != nil {
+			return err
+		}
+		if err := t.note("proposed", t.project.ref(made.num), made.title, by.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // LetIn is a person's yes to an input of someone the project does not know: agents may work with it from then on.

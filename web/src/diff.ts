@@ -1,7 +1,5 @@
-/** What changed between two texts, by lines: the longest common sequence kept, the rest taken out or put in. */
-export function diff(before: string, after: string): { op: ' ' | '-' | '+'; text: string }[] {
-  const a = before.split('\n')
-  const b = after.split('\n')
+/** What changed between two lists of words or sentences: the longest common sequence kept, the rest taken out or put in. */
+export function diff(a: string[], b: string[]): { op: ' ' | '-' | '+'; text: string }[] {
   const len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
   for (let i = a.length - 1; i >= 0; i--)
     for (let j = b.length - 1; j >= 0; j--)

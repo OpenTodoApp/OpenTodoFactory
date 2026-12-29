@@ -13,7 +13,7 @@ import {
   run,
   STAGE,
   StageMark,
-  Tabs,
+  TeamTabs,
   useHere,
   Waiting,
 } from '../parts'
@@ -21,7 +21,7 @@ import { go, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
-const OPEN: Stage[] = ['building', 'review', 'proposed', 'next', 'backlog']
+const OPEN: Stage[] = ['building', 'review', 'release', 'proposed', 'next', 'backlog']
 const FEW = 8
 
 export default function PipelinePage() {
@@ -57,15 +57,9 @@ export default function PipelinePage() {
     await run(() => Promise.all(refs.map((r) => ask('PUT', `${base}/changes/${r}`, { priority }))))
     setPicked([])
   }
-  const tab = (id: string, name: string, n?: number) => ({
-    id,
-    name: t(name),
-    count: n,
-    href: `/${project.slug}/pipeline${id ? '?stage=' + id : ''}`,
-  })
   return (
     <Page
-      title={t('Work')}
+      title={t('Team')}
       actions={
         <>
           <input
@@ -85,15 +79,7 @@ export default function PipelinePage() {
         </>
       }
     >
-      <Tabs
-        at={past || left ? at : ''}
-        tabs={[
-          tab('', 'Open'),
-          tab('left', 'Unfinished', past ? undefined : data?.filter((c) => c.left).length),
-          tab('shipped', 'Shipped'),
-          tab('dropped', 'Dropped'),
-        ]}
-      />
+      <TeamTabs at={past || left ? at : ''} left={past ? undefined : data?.filter((c) => c.left).length} />
       {picked.length > 0 && (
         <div className="sticky top-0 z-sticky mb-3 flex flex-wrap items-center gap-2 rounded-control border border-strong bg-pop px-3 py-2 shadow-2">
           <span className="me-auto text-body">{t('{n} chosen', { n: picked.length })}</span>
@@ -104,13 +90,13 @@ export default function PipelinePage() {
           <Menu
             label={t('Move to')}
             className="ui-btn ui-btn--secondary ui-btn--sm"
-            items={((left ? ['shipped', 'next', 'backlog', 'dropped'] : ['next', 'backlog', 'dropped']) as Stage[]).map(
-              (s) => ({
-                name: t(STAGE[s].name),
-                icon: STAGE[s].icon,
-                do: () => void move(picked, s),
-              }),
-            )}
+            items={(
+              (left ? ['release', 'shipped', 'next', 'backlog', 'dropped'] : ['next', 'backlog', 'dropped']) as Stage[]
+            ).map((s) => ({
+              name: t(STAGE[s].name),
+              icon: STAGE[s].icon,
+              do: () => void move(picked, s),
+            }))}
           >
             {t('Move to')}
             <Icon name="chevron-down" size="xs" />
@@ -230,7 +216,7 @@ export default function PipelinePage() {
                             },
                             ...(
                               (left
-                                ? ['shipped', 'next', 'backlog', 'dropped']
+                                ? ['release', 'shipped', 'next', 'backlog', 'dropped']
                                 : ['next', 'backlog', 'dropped']) as Stage[]
                             )
                               .filter((s) => s !== stage)

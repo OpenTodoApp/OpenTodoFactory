@@ -1,26 +1,28 @@
 import { useState } from 'react'
-import { AddInput } from '../AddInput'
-import { ask, useData, type Input, type Job } from '../api'
+import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
+import { Compose } from '../Compose'
+import { Decided, Pictures, TurnCard, useMake } from '../Decide'
 import { t } from '../i18n'
 import { Markdown } from '../md'
 import {
   Ago,
   Card,
+  ChangeRow,
   copy,
   Dialog,
   Empty,
+  Fold,
   IdeasTabs,
   Menu,
   Page,
   run,
-  Section,
   TextArea,
   useHere,
   Waiting,
   Who,
 } from '../parts'
 import { go, Link, usePlace } from '../router'
-import { Said, TraceView } from '../Trace'
+import { TraceView } from '../Trace'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { Icon } from '../ui/Icon'
@@ -32,13 +34,20 @@ export default function InboxPage({ open }: { open?: string }) {
   const state = query.get('state') ?? 'new'
   const base = `/projects/${project.slug}`
   const { data, error } = useData<Input[]>(open ? base + '/inputs' : `${base}/inputs?state=${state}`)
-  const [adding, setAdding] = useState(false)
+  const { data: decisions } = useData<Decision[]>(open ? null : base + '/decisions?state=waiting')
   const job = useJob()
   const at = (s: string) => `/${project.slug}/inbox${s === 'new' ? '' : '?state=' + s}`
   if (open) {
     const i = data?.find((x) => x.ref === open)
     return (
-      <Page title={open} crumbs={[{ name: t('Ideas'), href: at('new') }]}>
+      <Page
+        title={open}
+        crumbs={[
+          i?.kind === 'feedback'
+            ? { name: t('Feedback'), href: `/${project.slug}/feedback` }
+            : { name: t('Ideas'), href: at('new') },
+        ]}
+      >
         {i ? (
           <One input={i} job={job} />
         ) : (
@@ -47,7 +56,9 @@ export default function InboxPage({ open }: { open?: string }) {
       </Page>
     )
   }
-  const waiting = data?.filter((i) => !i.held) ?? []
+  const ideas = data?.filter((i) => i.kind === 'idea')
+  const waiting = ideas?.filter((i) => !i.held) ?? []
+  const asks = new Set(decisions?.flatMap((d) => d.refs))
   return (
     <Page
       title={t('Ideas')}
@@ -60,22 +71,23 @@ export default function InboxPage({ open }: { open?: string }) {
                 {t('Turn into work')}
               </Button>
             )}
-            <Button size="sm" variant="primary" onClick={() => setAdding(true)}>
-              <Icon name="plus" />
-              {t('Add an idea')}
-            </Button>
           </>
         )
       }
     >
       <IdeasTabs at={state} />
       <JobPanel job={job} />
+      {edit && state === 'new' && (
+        <div className="mx-auto mb-7 max-w-3xl">
+          <Compose large />
+        </div>
+      )}
       {!data && <Waiting error={error} />}
-      {data && !data.length && (
+      {ideas && !ideas.length && (
         <Empty icon="inbox" title={state === 'new' ? t('No idea is waiting') : t('Nothing here now')}>
           {state === 'new' && (
             <>
-              <p>{t('Ideas, feedback and GitHub issues come in here, and an agent turns them into work.')}</p>
+              <p>{t('Write one above. An agent helps you shape it, one step at a time.')}</p>
               {project.issues === 'off' && project.repo && (
                 <Link href={`/${project.slug}/settings/automation`} className="ui-btn ui-btn--secondary ui-btn--md">
                   {t('Bring in GitHub issues')}
@@ -85,15 +97,16 @@ export default function InboxPage({ open }: { open?: string }) {
           )}
         </Empty>
       )}
-      <ul className="grid grid-cols-1 gap-2">
-        {data?.map((i) => (
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {ideas?.map((i) => (
           <li key={i.ref}>
             <Link
               href={`/${project.slug}/inbox/${i.ref}`}
-              className="block rounded-card border border-default bg-surface p-3 hover:border-strong"
+              className="flex h-full flex-col rounded-popover border border-default bg-surface p-4 hover:border-strong"
             >
-              <span className="line-clamp-2 text-body whitespace-pre-line text-default wrap-anywhere">{i.text}</span>
-              <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+              <span className="line-clamp-3 flex-1 text-prose text-default wrap-anywhere">{i.text}</span>
+              <span className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+                {asks.has(i.ref) && <Chip hue="orange">{t('Waits for you')}</Chip>}
                 <span>{i.by}</span>
                 <Marks i={i} />
                 {i.changes.length > 0 && (
@@ -110,7 +123,6 @@ export default function InboxPage({ open }: { open?: string }) {
           </li>
         ))}
       </ul>
-      {adding && <AddInput onClose={() => setAdding(false)} />}
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
     </Page>
   )
@@ -120,7 +132,7 @@ function Marks({ i }: { i: Input }) {
   return (
     <>
       {i.kind === 'feedback' && <Chip hue="pink">{t('Feedback')}</Chip>}
-      {i.source && <Chip hue="slate">{t('GitHub issue')}</Chip>}
+      {i.source && <Chip hue="slate">{t(i.source.includes('/pull/') ? 'Pull request' : 'GitHub issue')}</Chip>}
       {i.held ? <Chip hue="orange">{t('Held')}</Chip> : !i.known && <Chip hue="orange">{t('From outside')}</Chip>}
       {i.feature && <span>{i.feature}</span>}
       {i.notes.length > 0 && (
@@ -177,6 +189,10 @@ const TOOL: Record<string, string> = {
   findings: 'Reads the findings',
   propose: 'Writes',
   discuss: 'Writes under',
+  ask: 'Asks',
+  decisions: 'Reads the decisions',
+  status: 'Looks at the work',
+  edit_requirement: 'Edits',
   settle_finding: 'Settles',
   write_doc: 'Writes the page',
 }
@@ -273,130 +289,193 @@ export function NoKey({ prompt, onClose }: { prompt: string; onClose: () => void
   )
 }
 
+const STEPS = ['The idea', 'The direction', 'The shape', 'In development', 'Out']
+
+/** One idea on its way to being built: where it is, and the one thing to do next. */
 function One({ input: i, job }: { input: Input; job: Doing }) {
   const { project, edit, status } = useHere()
-  const base = `/projects/${project.slug}/inputs/${i.ref}`
+  const root = `/projects/${project.slug}`
+  const base = `${root}/inputs/${i.ref}`
+  const { data: waiting } = useData<Decision[]>(`${root}/decisions?ref=${i.ref}`)
+  const { data: trace } = useData<Trace>(i.changes.length ? `${root}/trace/${i.ref}` : null)
+  const { data: images } = useData<Image[]>(`${root}/images?ref=${i.ref}`)
+  const make = useMake()
   const [answer, setAnswer] = useState('')
   const [dismissing, setDismissing] = useState(false)
   const [why, setWhy] = useState('')
   const settle = (state: string, outcome = '') => run(() => ask('PUT', base, { state, outcome }))
+  const asked = waiting?.filter((d) => d.state === 'open' || d.state === 'heard') ?? []
+  const chosen = waiting?.filter((d) => d.state === 'decided') ?? []
+  const made = trace?.changes ?? []
+  const proposed = made.filter((c) => c.stage === 'proposed')
+  const out = made.length > 0 && made.every((c) => c.stage === 'shipped' || c.stage === 'dropped')
+  const at = made.length ? (proposed.length ? 2 : out ? 4 : 3) : chosen.length && !asked.length ? 2 : 1
+  const explore = () =>
+    job.start(
+      'discuss',
+      [i.ref],
+      t(
+        'In the OpenTodo Factory project “{project}”, think along about {ref} before it becomes work: read it and what is near it, then put two to four ways to answer it with ask, naming {ref} in refs.',
+        { project: project.slug, ref: i.ref },
+      ),
+    )
+  const write = () => job.start('inbox', [i.ref], prompt(project.slug, i.ref))
   return (
-    <div className="grid grid-cols-1 gap-6">
-      <JobPanel job={job} />
-      {i.held && (
-        <Notice
-          tone="warning"
-          action={
-            edit && (
-              <Button size="sm" onClick={() => run(() => ask('POST', base + '/in'))}>
-                {t('Let it in')}
-              </Button>
-            )
-          }
-        >
-          {t(
-            'Someone from outside wrote this. Agents work here without your yes, so they do not see it until you let it in.',
-          )}
-        </Notice>
-      )}
-      <Card className="p-4">
-        <Said input={i} />
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-soft pt-3">
-          <span className="me-auto flex flex-wrap items-center gap-2 text-meta text-muted">
-            <Marks i={{ ...i, feature: '', notes: [] }} />
-          </span>
-          {edit && i.state === 'new' && !i.held && (
-            <>
-              <Button size="sm" variant="ghost" onClick={() => setDismissing(true)}>
-                {t('Dismiss')}
-              </Button>
-              <Button
-                size="sm"
-                disabled={job.running}
-                onClick={() =>
-                  job.start(
-                    'discuss',
-                    [i.ref],
-                    t(
-                      'In the OpenTodo Factory project “{project}”, think along about {ref} before it becomes work: write two or three ways to answer it, with what each costs and which you would take, using discuss.',
-                      { project: project.slug, ref: i.ref },
-                    ),
-                  )
-                }
+    <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 py-2 sm:py-4">
+      {i.state !== 'dismissed' && (
+        <ol className="flex gap-1.5" aria-label={t('Where it is')}>
+          {STEPS.map((name, n) => (
+            <li key={name} className="min-w-0 flex-1" aria-current={n === at ? 'step' : undefined}>
+              <span className={`block h-1 rounded-full ${n <= at ? 'bg-accent' : 'bg-stat-track'}`} />
+              <span
+                className={`mt-1.5 block truncate text-meta ${n === at ? 'font-medium text-strong' : 'text-muted max-sm:sr-only'}`}
               >
-                <Icon name="lightbulb" />
-                {t('Brainstorm')}
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={job.running}
-                onClick={() => job.start('inbox', [i.ref], prompt(project.slug, i.ref))}
-              >
-                <Icon name="sparkles" />
-                {t('Turn into work')}
-              </Button>
-            </>
-          )}
-          {edit && i.state !== 'new' && (
-            <Menu
-              label={t('More')}
-              items={[{ name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') }]}
-            >
-              <Icon name="ellipsis" />
-            </Menu>
-          )}
-        </div>
-      </Card>
-      <Section title={t('Thinking it through')} count={i.notes.length || undefined}>
-        <div className="grid grid-cols-1 gap-4">
-          {i.notes.map((n, k) => (
-            <article
-              key={k}
-              className={`rounded-card border border-default p-4 ${n.byKind === 'human' ? 'bg-sunken' : 'bg-surface'}`}
-            >
-              <header className="mb-2 flex items-center gap-2 text-meta text-muted">
-                <Who name={n.by} kind={n.byKind} />
-                <span className="ms-auto">
-                  <Ago at={n.at} />
-                </span>
-              </header>
-              <Markdown small>{n.text}</Markdown>
-            </article>
+                {t(name)}
+              </span>
+            </li>
           ))}
-          {edit && i.state === 'new' && (
-            <form
-              className="grid grid-cols-1 gap-2"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                await run(() => ask('POST', base + '/notes', { text: answer }))
-                setAnswer('')
-              }}
-            >
-              <TextArea
-                label={i.notes.length ? t('Your answer') : t('Add to it')}
-                rows={2}
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                hint={
-                  project.auto === 'discuss' && status.ai
-                    ? t('The AI goes on from your answer by itself within a few minutes.')
-                    : t('What you write here counts when it is turned into work.')
-                }
-              />
-              <Button type="submit" size="sm" className="justify-self-end" disabled={!answer.trim()}>
-                {t('Write')}
-              </Button>
-            </form>
-          )}
-        </div>
-      </Section>
-      {i.changes.length > 0 && (
-        <Section title={t('What became of it')}>
-          <TraceView of={i.ref} />
-        </Section>
+        </ol>
       )}
-      {i.outcome && <p className="text-body text-muted">{i.outcome}</p>}
+      <div>
+        <p className="text-h2 font-medium whitespace-pre-line text-strong wrap-anywhere">
+          {i.text.length > 600 ? i.text.slice(0, 600) + '…' : i.text}
+        </p>
+        {i.text.length > 600 && (
+          <Fold title={t('Read all of it')}>
+            <Markdown small>{i.text}</Markdown>
+          </Fold>
+        )}
+        <p className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+          <Who name={i.by} kind={i.byKind} />
+          <Ago at={i.created} />
+          <Marks i={{ ...i, notes: [] }} />
+          {i.source && (
+            <a href={i.source} target="_blank" rel="noreferrer noopener" className="text-accent hover:underline">
+              GitHub
+            </a>
+          )}
+          {edit && (
+            <span className="ms-auto">
+              <Menu
+                label={t('More')}
+                items={[
+                  i.state === 'new'
+                    ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }
+                    : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') },
+                ]}
+              >
+                <Icon name="ellipsis" />
+              </Menu>
+            </span>
+          )}
+        </p>
+      </div>
+      <JobPanel job={job} />
+      {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined }} />}
+      {asked.map((d) => (
+        <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
+      ))}
+      {proposed.map((c) => (
+        <TurnCard key={c.ref} turn={make.proposed(c)} />
+      ))}
+      {i.state === 'dismissed' && (
+        <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
+      )}
+      {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
+      {edit && !job.running && i.state === 'new' && !i.held && !asked.length && !made.length && (
+        <Card className="deck-in p-5 shadow-2 sm:p-6">
+          <h2 className="text-h2 text-strong">
+            {chosen.length ? t('The direction is clear. Shall it be written up?') : t('Which way could it go?')}
+          </h2>
+          <p className="mt-1.5 text-prose text-muted">
+            {chosen.length
+              ? t('An agent turns it into requirements, tests and tasks. You read them before anything is built.')
+              : t('An agent looks at what is near it in the product and brings you two to four ways, to choose one.')}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {chosen.length ? (
+              <Button variant="primary" onClick={write}>
+                <Icon name="sparkles" />
+                {t('Write it up')}
+              </Button>
+            ) : (
+              <>
+                <Button variant="primary" onClick={explore}>
+                  <Icon name="lightbulb" />
+                  {t('Find ways')}
+                </Button>
+                <Button variant="ghost" onClick={write}>
+                  {t('It is clear already: write it up')}
+                </Button>
+              </>
+            )}
+          </div>
+        </Card>
+      )}
+      {made
+        .filter((c) => c.stage !== 'proposed')
+        .map((c) => (
+          <Card key={c.ref} className="px-2 py-1">
+            <ChangeRow change={c} />
+          </Card>
+        ))}
+      <div>
+        {chosen.length > 0 && (
+          <Fold title={t('What you chose')} open>
+            <Decided all={chosen} />
+          </Fold>
+        )}
+        <Fold
+          title={t('Thinking it through')}
+          open={!!i.notes.length && i.state === 'new' && !asked.length && !chosen.length}
+          aside={i.notes.length ? <span className="text-meta text-muted">{i.notes.length}</span> : undefined}
+        >
+          <div className="grid grid-cols-1 gap-4">
+            {i.notes.map((n, k) => (
+              <article key={k} className="border-s-2 border-default ps-3">
+                <header className="mb-1 flex items-center gap-2 text-meta text-muted">
+                  <Who name={n.by} kind={n.byKind} />
+                  <Ago at={n.at} />
+                </header>
+                <Markdown small>{n.text}</Markdown>
+              </article>
+            ))}
+            {edit && i.state === 'new' && (
+              <form
+                className="grid grid-cols-1 gap-2"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  await run(() => ask('POST', base + '/notes', { text: answer }))
+                  setAnswer('')
+                }}
+              >
+                <TextArea
+                  label={i.notes.length ? t('Your answer') : t('Add to it')}
+                  rows={2}
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  hint={
+                    project.auto === 'discuss' && status.ai
+                      ? t('The AI goes on from your answer by itself within a few minutes.')
+                      : t('What you write here counts when it is turned into work.')
+                  }
+                />
+                <Button type="submit" size="sm" className="justify-self-end" disabled={!answer.trim()}>
+                  {t('Write')}
+                </Button>
+              </form>
+            )}
+          </div>
+        </Fold>
+        <Fold title={t('Pictures')} open={!!images?.length}>
+          <Pictures of={i.ref} images={images ?? []} />
+        </Fold>
+        {made.length > 0 && (
+          <Fold title={t('Its whole way')}>
+            <TraceView of={i.ref} />
+          </Fold>
+        )}
+      </div>
       {job.told && <NoKey prompt={job.told} onClose={job.close} />}
       {dismissing && (
         <Dialog
@@ -407,7 +486,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
               variant="primary"
               onClick={async () => {
                 await settle('dismissed', why)
-                go(`/${project.slug}/inbox`)
+                go(`/${project.slug}/${i.kind === 'feedback' ? 'feedback' : 'inbox'}`)
               }}
             >
               {t('Dismiss')}

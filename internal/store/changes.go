@@ -18,12 +18,13 @@ const (
 	Next     = "next"
 	Building = "building"
 	Review   = "review"
+	Release  = "release" // merged, and waits to go out
 	Shipped  = "shipped"
 	Dropped  = "dropped"
 )
 
 // Stages are all of them.
-var Stages = []string{Proposed, Backlog, Next, Building, Review, Shipped, Dropped}
+var Stages = []string{Proposed, Backlog, Next, Building, Review, Release, Shipped, Dropped}
 
 // Priorities by number, as people write them.
 var Priorities = []string{"none", "low", "medium", "high", "urgent"}
@@ -59,6 +60,12 @@ type Change struct {
 	Work *Work `json:"work,omitempty"`
 	// Left is a change that was begun and that nobody is on: no one reports, and no pull request is open.
 	Left bool `json:"left"`
+	// Trial is what a person still has to try, now that it is out: "reminders on an iPhone".
+	Trial string `json:"trial"`
+	// Summary is what changes for who uses the product, in a sentence or two of plain words.
+	Summary string `json:"summary"`
+	// Gist is the first words of why, for whoever has to say yes without reading it all.
+	Gist string `json:"gist"`
 }
 
 // Link is where a change is elsewhere: an issue, a pull request, a commit.
@@ -95,6 +102,8 @@ type FullChange struct {
 	TaskList     string         `json:"taskList"`
 	Requirements []FeatureDelta `json:"requirements"`
 	FullInputs   []Input        `json:"said"`
+	Decisions    []Decision     `json:"decisions"`
+	Images       []Image        `json:"images"`
 }
 
 // ParseRef reads OT-12, or 12.
@@ -116,16 +125,17 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var num, started, beat int64
 		var priority int
 		var tasks, features, waits, who, note string
-		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped,
+		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.Gist,
 			&tasks, &features, &waits, &c.Deltas, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
+		c.Gist = gist(c.Gist)
 		c.Features, c.Waits = split(features), split(waits)
 		if started > 0 {
 			c.Work = &Work{who, note, started, beat, beat < quiet}
 		}
 		return c, err
-	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.tasks,
+	}, `SELECT c.id, c.num, c.slug, c.title, c.stage, c.priority, c.by, c.by_kind, c.origin, c.created_at, c.updated_at, c.shipped_at, c.trial, c.summary, substr(c.why, 1, 1200), c.tasks,
 	  coalesce((SELECT group_concat(DISTINCT f.slug) FROM deltas d JOIN features f ON f.id = d.feature_id WHERE d.change_id = c.id), ''),
 	  coalesce((SELECT group_concat('`+p.Key+`-' || o.num) FROM waits w JOIN changes o ON o.id = w.on_id WHERE w.change_id = c.id AND o.stage IN `+open+`), ''),
 	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
@@ -161,6 +171,26 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 	return all, s.measure(ctx, p.ID, all)
 }
 
+// gist is the first paragraph of a text in up to 280 characters, ended at a sentence where there is one.
+func gist(s string) string {
+	for _, part := range strings.Split(s, "\n\n") {
+		part = strings.Join(strings.Fields(part), " ")
+		if part == "" || strings.HasPrefix(part, "#") {
+			continue
+		}
+		r := []rune(part)
+		if len(r) <= 280 {
+			return part
+		}
+		part = string(r[:279])
+		if at := strings.LastIndex(part, ". "); at > 80 {
+			return part[:at+1]
+		}
+		return part + "…"
+	}
+	return ""
+}
+
 func split(s string) []string {
 	if s == "" {
 		return []string{}
@@ -170,10 +200,12 @@ func split(s string) []string {
 
 // Changes are the open ones in the order of the pipeline or, with a stage, those in it; what is over comes last first.
 func (s *Store) Changes(ctx context.Context, p *Project, stage string, limit int) ([]Change, error) {
-	const byStage = "CASE c.stage WHEN 'proposed' THEN 0 WHEN 'backlog' THEN 1 WHEN 'next' THEN 2 WHEN 'building' THEN 3 WHEN 'review' THEN 4 END, c.rank"
+	const byStage = "CASE c.stage WHEN 'proposed' THEN 0 WHEN 'backlog' THEN 1 WHEN 'next' THEN 2 WHEN 'building' THEN 3 WHEN 'review' THEN 4 WHEN 'release' THEN 5 END, c.rank"
 	switch stage {
 	case "":
 		return s.changes(ctx, p, "AND c.stage IN "+open, byStage)
+	case "trial": // not a stage: what is out and somebody has to try
+		return s.changes(ctx, p, "AND c.stage = 'shipped' AND c.trial <> ''", "c.shipped_at DESC")
 	case Shipped, Dropped:
 		return s.changes(ctx, p, "AND c.stage = ?", fmt.Sprintf("max(c.shipped_at, c.updated_at) DESC LIMIT %d", limit), stage)
 	}
@@ -221,13 +253,20 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 			d.Scenarios = cover(d.Name, d.Text, tests[d.Feature])
 		}
 	}
-	c.FullInputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID})
+	if c.FullInputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID}); err != nil {
+		return nil, err
+	}
+	if c.Decisions, err = s.Decisions(ctx, p, "", append([]string{c.Ref}, c.Inputs...)...); err != nil {
+		return nil, err
+	}
+	c.Images, err = s.Images(ctx, p.ID, c.Ref)
 	return c, err
 }
 
 // ChangeEdit is what to alter of a change; nil leaves as it is.
 type ChangeEdit struct {
 	Title        *string         `json:"title,omitempty"`
+	Summary      *string         `json:"summary,omitempty"`
 	Why          *string         `json:"why,omitempty"`
 	Design       *string         `json:"design,omitempty"`
 	Tasks        *string         `json:"tasks,omitempty"`
@@ -251,8 +290,11 @@ func (t *tx) change(ref string) (row, error) {
 		Scan(&c.id, &c.num, &c.slug, &c.title, &c.stage))
 }
 
+// maxSummary keeps what a person decides from to a glance.
+const maxSummary = 280
+
 func (t *tx) editChange(c *row, e ChangeEdit) error {
-	for column, v := range map[string]*string{"title": e.Title, "why": e.Why, "design": e.Design, "tasks": e.Tasks} {
+	for column, v := range map[string]*string{"title": e.Title, "summary": e.Summary, "why": e.Why, "design": e.Design, "tasks": e.Tasks} {
 		if v == nil {
 			continue
 		}
@@ -262,6 +304,9 @@ func (t *tx) editChange(c *row, e ChangeEdit) error {
 				return problem("A change needs a title.")
 			}
 			c.title = value
+		}
+		if n := len([]rune(value)); column == "summary" && n > maxSummary {
+			return problem("The summary has %d characters; the most is %d. Say only what changes for the person who uses the product.", n, maxSummary)
 		}
 		if err := t.exec("UPDATE changes SET "+column+" = ? WHERE id = ?", value, c.id); err != nil {
 			return err
@@ -641,8 +686,10 @@ type Report struct {
 	Tasks *string      `json:"tasks,omitempty"` // the whole checklist, ticked so far
 	Links []Link       `json:"links"`
 	Tests []TestReport `json:"tests"`
-	// Stage is review, shipped, or next to give it back; empty stays.
+	// Stage is review, release, shipped, or next to give it back; empty stays.
 	Stage string `json:"stage"`
+	// Try is what a person still has to try once it is out; "" says that it was tried and works.
+	Try *string `json:"try,omitempty"`
 }
 
 // Report keeps the progress of a change.
@@ -670,6 +717,14 @@ func (s *Store) Report(ctx context.Context, who Actor, p *Project, ref, agent st
 		}
 		if r.Note != "" {
 			if err := t.note("progress", p.ref(c.num), c.title, r.Note); err != nil {
+				return err
+			}
+		}
+		if r.Try != nil {
+			if err := t.exec("UPDATE changes SET trial = ? WHERE id = ?", strings.TrimSpace(*r.Try), c.id); err != nil {
+				return err
+			}
+			if err := t.note(map[bool]string{true: "tried", false: "to try"}[strings.TrimSpace(*r.Try) == ""], p.ref(c.num), c.title, *r.Try); err != nil {
 				return err
 			}
 		}
