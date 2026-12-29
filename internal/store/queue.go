@@ -59,7 +59,7 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 		at := slices.IndexFunc(v.Notes, func(n Note) bool { return n.Waits })
 		one := Queued{Ref: v.Ref, Title: v.Title, Input: v.Input, Stage: v.Stage, Why: "answer", Since: v.Notes[max(at, 0)].At, Waits: []string{}, Talk: v}
 		if c := slices.IndexFunc(all, func(c Change) bool { return c.Ref == v.Ref }); c >= 0 {
-			if all[c].Work != nil && !all[c].Work.Quiet {
+			if w := all[c].Work; w != nil && !w.Quiet && !w.Hold.Waits() {
 				continue // whoever is on it is told with their next report
 			}
 			one.Change = &all[c]
@@ -102,6 +102,8 @@ func (s *Store) Queue(ctx context.Context, p *Project) (*Queue, error) {
 			add(c, "finish", []string{})
 		} else if len(c.Unclear) > 0 {
 			add(c, "write", []string{})
+		} else if c.Stage == Building && c.Work != nil && c.Work.Hold != nil {
+			add(c, "finish", []string{}) // what it waited for is there
 		}
 	}
 	if p.Auto == AutoDiscuss || p.Auto == AutoPropose {

@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react'
 import { useData, type Change, type Flow, type FullChange, type Input, type Stage, type Trace } from './api'
 import { ago, many, t } from './i18n'
+import { signOf } from './List'
+import { held } from './need'
 import { STAGE, useHere, useMinute } from './parts'
 import { plain } from './plain'
 import { Link } from './router'
@@ -62,13 +64,14 @@ export function HomeLine({ open }: { open: Change[] }) {
   const { project } = useHere()
   const { data: flow } = useData<Flow>(`/projects/${project.slug}/flow?since=${midnight()}`)
   if (!flow) return null
-  const at = (stage: Stage) => open.filter((c) => c.stage === stage && !c.left)
+  const at = (stage: Stage) => open.filter((c) => c.stage === stage && !c.left && !held(c))
   const newest = (all: Change[]) => all.toSorted((a, b) => b.updated - a.updated)[0]?.title
   const to = (stage: string) => `/${project.slug}/pipeline?stage=${stage}`
   const [next, building, review] = [at('next'), at('building'), at('review')]
   const left = open.filter((c) => c.left).length
+  const wait = open.filter(held).length
   const [later, ready] = [at('backlog').length, at('release').length]
-  const places: { n: number; name: string; of?: string; href: string; also?: [string, string] | false }[] = [
+  const places: { n: number; name: string; of?: string; href: string; also?: ([string, string] | false)[] }[] = [
     {
       n: flow.came,
       name: many('Came in today|Came in today', flow.came),
@@ -80,21 +83,24 @@ export function HomeLine({ open }: { open: Change[] }) {
       name: many('Accepted|Accepted', next.length),
       of: next[0]?.title, // the first to be taken
       href: to('next'),
-      also: later > 0 && [t('{n} for later', { n: later }), to('backlog')],
+      also: [later > 0 && [t('{n} for later', { n: later }), to('backlog')]],
     },
     {
       n: building.length,
       name: t('Being built'),
       of: newest(building),
       href: to('building'),
-      also: left > 0 && [many('{n} left unfinished|{n} left unfinished', left), to('left')],
+      also: [
+        wait > 0 && [many('{n} built, waiting|{n} built, waiting', wait), to('waiting')],
+        left > 0 && [many('{n} left unfinished|{n} left unfinished', left), to('left')],
+      ],
     },
     {
       n: review.length,
       name: t('In review'),
       of: newest(review),
       href: to('review'),
-      also: ready > 0 && [many('{n} ready to go out|{n} ready to go out', ready), to('release')],
+      also: [ready > 0 && [many('{n} ready to go out|{n} ready to go out', ready), to('release')]],
     },
     { n: flow.out, name: many('Released today|Released today', flow.out), of: flow.shipped, href: to('shipped') },
   ]
@@ -112,13 +118,17 @@ export function HomeLine({ open }: { open: Change[] }) {
                 <span className="mt-1 line-clamp-2 text-meta text-default wrap-anywhere max-sm:hidden">{p.of}</span>
               )}
             </Link>
-            {p.also && (
-              <Link
-                href={p.also[1]}
-                className="relative z-raised mt-1 inline-block text-meta text-muted hover:text-accent hover:underline max-sm:hidden"
-              >
-                {p.also[0]}
-              </Link>
+            {p.also?.map(
+              (a) =>
+                a && (
+                  <Link
+                    key={a[1]}
+                    href={a[1]}
+                    className="relative z-raised mt-1 block w-fit text-meta text-muted hover:text-accent hover:underline max-sm:hidden"
+                  >
+                    {a[0]}
+                  </Link>
+                ),
             )}
           </Station>
         ))}
@@ -154,7 +164,7 @@ export function ChangeLine({ c }: { c: FullChange }) {
       now={now}
       took={took}
       full={part(c)}
-      name={c.left ? t('Unfinished') : c.stage === 'release' ? t('Ready to go out') : undefined}
+      name={c.left || held(c) ? t(signOf(c).name) : c.stage === 'release' ? t('Ready to go out') : undefined}
       count={c.stage === 'building' && c.tasks > 0 ? `${c.done}/${c.tasks}` : undefined}
     />
   )

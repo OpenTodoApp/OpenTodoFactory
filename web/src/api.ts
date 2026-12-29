@@ -182,6 +182,18 @@ export interface Work {
   started: number
   beat: number
   quiet: boolean
+  /** It is built and waits, or did. */
+  hold?: Hold
+}
+export interface Hold {
+  why: 'branch' | 'pull' | 'person' | 'other'
+  note: string
+  /** Where the work is: a branch, a commit, or words. */
+  at: string
+  pull: string
+  since: number
+  /** When what it waited for was there; 0 while it waits. */
+  over: number
 }
 export interface Quality {
   scenarios: number

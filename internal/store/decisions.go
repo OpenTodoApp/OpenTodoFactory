@@ -460,6 +460,11 @@ func (s *Store) Answer(ctx context.Context, who Actor, p *Project, ref string, a
 		if err := t.exec("UPDATE changes SET tasks = ?, updated_at = ? WHERE id = ?", strings.Join(lines, "\n"), t.now, c.id); err != nil {
 			return err
 		}
+		if !a.Works || !slices.ContainsFunc(spec.Asks(strings.Join(lines, "\n")), func(x spec.Ask) bool { return x.Lacks == "" }) {
+			if err := t.goOn(c.num, HoldPerson, task.Text); err != nil {
+				return err
+			}
+		}
 		if note = strings.TrimSpace(task.Number + " " + a.Text); note == "" {
 			note = task.Text
 		}

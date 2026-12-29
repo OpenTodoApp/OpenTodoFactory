@@ -227,6 +227,9 @@ ALTER TABLE inputs ADD COLUMN links TEXT NOT NULL DEFAULT '[]'; -- addresses of 
 ALTER TABLE changes ADD COLUMN repo_tasks TEXT NOT NULL DEFAULT ''; -- the checklist as the repository had it when it was last read
 `, `
 ALTER TABLE changes ADD COLUMN check_code INTEGER NOT NULL DEFAULT 0; -- a person wants to look at the code before it is merged
+`, `
+ALTER TABLE runs ADD COLUMN hold TEXT NOT NULL DEFAULT ''; -- why what is built waits, and where it is, as JSON
+ALTER TABLE runs ADD COLUMN over_at INTEGER NOT NULL DEFAULT 0; -- when what it waited for was there
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

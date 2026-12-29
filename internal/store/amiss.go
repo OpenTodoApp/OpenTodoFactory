@@ -44,14 +44,16 @@ func saysFinished(note string) bool {
 func amiss(c *Change, taskList, note string) []Amiss {
 	var all []Amiss
 	open := spec.Open(taskList)
-	if len(open) > 0 && saysFinished(note) {
-		all = append(all, Amiss{SaysFinished, names(open)})
+	waits := c.Work != nil && c.Work.Hold.Waits()
+	left := slices.DeleteFunc(slices.Clone(open), func(o spec.OpenTask) bool { return waits && opensPull.MatchString(o.Text) })
+	if len(left) > 0 && saysFinished(note) {
+		all = append(all, Amiss{SaysFinished, names(left)})
 	}
 	if c.Stage != Building && c.Stage != Review {
 		return all
 	}
 	pull := slices.ContainsFunc(c.Links, func(l Link) bool { return l.Kind == "pr" && l.State != "closed" })
-	if c.Stage == Building && c.Tasks > 0 && c.Done == c.Tasks && !pull && len(c.Waits) == 0 {
+	if c.Stage == Building && c.Tasks > 0 && c.Done == c.Tasks && !pull && !waits && len(c.Waits) == 0 {
 		all = append(all, Amiss{NothingLeft, []string{}})
 	}
 	if pull {

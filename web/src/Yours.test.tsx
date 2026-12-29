@@ -176,3 +176,20 @@ test('A person wants to check the code: they are asked before it is merged, and 
   fireEvent.click(screen.getByRole('button', { name: 'Good, merge it' }))
   await waitFor(() => expect(calls).toContain('PUT /api/v1/projects/factory/changes/FAC-3 {"checkCode":false}'))
 })
+
+test('Built and waiting: the bar says why, the page where the work is, and nobody is asked or shown as silent', async () => {
+  const hold = { why: 'branch', note: 'Main is closed until 1.33 is out.', at: 'commit 1a2b3c4', pull: '', since: now() - 36000, over: 0 } as const // prettier-ignore
+  const work = { who: 'Claude, thread One', note: '', started: now() - 40000, beat: now() - 36000, quiet: false, hold }
+  const bar = await show({ stage: 'building', work })
+  expect(bar.textContent).toContain('Built and waiting')
+  expect(bar.textContent).toContain('the branch is closed')
+  expect(bar.textContent).not.toContain('last sign')
+  expect(acts(bar)).toEqual([])
+  const page = screen.getByRole('region', { name: 'Built and waiting' }).textContent!
+  for (const x of ['Main is closed until 1.33 is out.', 'commit 1a2b3c4', 'Claude, thread One'])
+    expect(page).toContain(x)
+  cleanup()
+  const free = await show({ stage: 'building', work: { ...work, quiet: true, hold: { ...hold, over: now() } } })
+  expect(free.textContent).toContain('What it waited for is there')
+  expect(acts(free)).toEqual(['Hand to an agent'])
+})

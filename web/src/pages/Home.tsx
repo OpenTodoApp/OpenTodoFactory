@@ -8,7 +8,7 @@ import { HomeLine } from '../Line'
 import { Box, InputRow, Row } from '../List'
 import { Empty, Page, run, useHere, Waiting } from '../parts'
 import { inline } from '../md'
-import { need } from '../need'
+import { held, need } from '../need'
 import { useQueue } from '../queue'
 import { Link } from '../router'
 import { Icon } from '../ui/Icon'
@@ -122,7 +122,8 @@ export default function HomePage() {
         <Waiting error={open.error} />
       </Page>
     )
-  const live = open.data.filter((c) => c.work)
+  const live = open.data.filter((c) => c.work && !c.work.hold)
+  const waiting = open.data.filter(held)
   if (!open.data.length && !turns.length && !whole.counts.features && !inputs.length)
     return (
       <Page title={t('Home')} head={<></>}>
@@ -204,6 +205,15 @@ export default function HomePage() {
             </li>
           ))}
         </Box>
+        {waiting.length > 0 && (
+          <Box icon="hourglass" hue="teal" title={t('Built, waiting')} count={waiting.length}>
+            {waiting.slice(0, FEW).map((c) => (
+              <li key={c.ref} className="border-t border-soft first:border-0">
+                <Row change={c} />
+              </li>
+            ))}
+          </Box>
+        )}
         <InLineBox changes={open.data} inputs={inputs} />
       </div>
     </Page>

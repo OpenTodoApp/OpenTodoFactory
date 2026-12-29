@@ -647,6 +647,12 @@ func TestAReportIsCheckedAgainstTheTasks(t *testing.T) {
 		t.Errorf("%+v", c)
 	}
 	has(report(map[string]any{"ticked": []string{"1.2", "2.1"}, "note": "All done."}), "3 of 3", "with no pull request linked")
+	hold := map[string]any{"why": "branch", "note": "The branch is closed for a release.", "at": "commit abc1234"}
+	for _, args := range []map[string]any{{"note": "All done.", "waiting": hold}, {"note": "Finished, not published yet.", "unticked": []string{"1.2"}, "waiting": hold}} {
+		if out := report(args); strings.Contains(out, amiss) {
+			t.Error("it has a reason to wait: ", out)
+		}
+	}
 	has(report(map[string]any{"unticked": []string{"1.2"}, "note": "Waits for the checks.", "links": []any{map[string]any{"url": "https://github.com/a/b/pull/7"}}}), "while 1.2, which asks to open it, is open")
 	if out := report(map[string]any{"ticked": []string{"1.2"}, "note": "It is done."}); strings.Contains(out, amiss) {
 		t.Error(out)

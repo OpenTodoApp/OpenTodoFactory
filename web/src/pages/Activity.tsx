@@ -3,6 +3,8 @@ import { useState, type ReactNode } from 'react'
 import { ask, useData, type Change, type Event, type Thing } from '../api'
 import { lang, t, when } from '../i18n'
 import { PLACES, placeOf, Road } from '../Line'
+import { signOf } from '../List'
+import { held } from '../need'
 import { Empty, Page, run, useHere, Waiting } from '../parts'
 import { plain } from '../plain'
 import { go, Link, usePlace } from '../router'
@@ -74,7 +76,7 @@ function Things() {
                       {x.kind === 'change' ? x.title : plain(x.title).title}
                     </span>
                     <span data-hue={place.hue} className="text-meta font-medium text-hue max-md:text-end">
-                      {t(c?.left ? 'Unfinished' : place.name)}
+                      {t(c && (c.left || held(c)) ? signOf(c).name : place.name)}
                     </span>
                     <Road stage={x.stage} of={c} />
                     <span
