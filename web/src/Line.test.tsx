@@ -42,7 +42,7 @@ const show = (what: React.ReactNode) =>
     </HereContext>,
   )
 
-test('Home counts what stands at each place, and apart what was left', async () => {
+test('Home counts what stands at each place, with what nobody is on, which it names', async () => {
   show(
     <HomeLine
       open={[
@@ -58,11 +58,11 @@ test('Home counts what stands at each place, and apart what was left', async () 
   expect(places.map((p) => within(p).getAllByRole('link')[0].textContent)).toEqual([
     '2Came in todayFaster search',
     '1AcceptedFirst in line',
-    '1Being builtOn it',
+    '2Being builtOn it',
     '0In review',
     '1Released todayDark mode',
   ])
-  expect(screen.getByText('1 left unfinished').getAttribute('href')).toBe('/factory/pipeline?stage=left')
+  expect(screen.getByText('1 with nobody on it').getAttribute('href')).toBe('/factory/pipeline?stage=left')
   expect(screen.getByText('1 for later')).toBeTruthy()
 })
 

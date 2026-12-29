@@ -64,11 +64,12 @@ export default function ChangesPage() {
     (!words || (c.ref + ' ' + c.title + ' ' + c.features.join(' ')).toLowerCase().includes(words)) &&
     (!area || areas(c.features).includes(area)) &&
     (!priority || c.priority === priority)
-  const order = (c: Change) => OPEN.indexOf(c.stage) + (onHold(c) ? 0.5 : 0)
+  // What nobody is on comes last: a project can have much that was begun long ago.
+  const order = (c: Change) => (c.left ? OPEN.length : OPEN.indexOf(c.stage) + (onHold(c) ? 0.5 : 0))
   const rows = (data ?? [])
     .filter(
       (c) =>
-        (past || c.left === (set === 'left')) &&
+        (set !== 'left' || c.left) &&
         (set !== 'waiting' || !!onHold(c)) &&
         (!only || set || (c.stage === only && !onHold(c))) &&
         (at !== 'ready' || ((c.stage === 'next' || c.stage === 'backlog') && !blocked.has(c.ref))) &&
@@ -183,7 +184,7 @@ export default function ChangesPage() {
       {waiting ? (
         <Waiting error={open.error} />
       ) : board ? (
-        <Board all={open.data!.filter((c) => !c.left && fits(c))} out={(shipped ?? []).filter(fits)} move={move} />
+        <Board all={open.data!.filter(fits)} out={(shipped ?? []).filter(fits)} move={move} />
       ) : (
         <div className="panel">
           <div className={`panel-head rounded-t-card ${picked.length ? 'sticky top-0 z-sticky' : ''}`}>
@@ -230,7 +231,7 @@ export default function ChangesPage() {
                   aria-label={t('Which changes')}
                   className="flex min-w-0 flex-1 basis-40 items-center gap-x-4 overflow-x-auto whitespace-nowrap [scrollbar-width:none]"
                 >
-                  {show('', t('Open'), open.data!.filter((c) => !c.left).length)}
+                  {show('', t('Open'), open.data!.length)}
                   {(waits > 0 || set === 'waiting') && show('waiting', t('Built, waiting'), waits)}
                   {show('left', t('Unfinished'), open.data!.filter((c) => c.left).length)}
                   {show('shipped', t('Released'), counts?.counts.stages.shipped)}
@@ -404,7 +405,7 @@ function Board({ all, out, move }: { all: Change[]; out: Change[]; move: Move })
         of:
           s === 'shipped'
             ? out.toSorted((a, b) => b.shipped - a.shipped)
-            : all.filter((c) => c.stage === s && !onHold(c)),
+            : all.filter((c) => c.stage === s && !onHold(c)).toSorted((a, b) => +a.left - +b.left),
       },
       ...(s === 'building' && waits.length ? [{ s, id: 'waiting', of: waits }] : []),
     ])
@@ -526,7 +527,7 @@ function Tile({ c }: { c: Change }) {
             <Label key={a}>{a}</Label>
           ))}
       </span>
-      {(c.work || c.waits.length > 0) && c.stage !== 'shipped' && (
+      {(c.work || c.left || c.waits.length > 0) && c.stage !== 'shipped' && (
         <span className="mt-1 block truncate text-meta text-muted">
           <Standing of={c} />
         </span>
