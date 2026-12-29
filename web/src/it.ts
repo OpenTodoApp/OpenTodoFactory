@@ -1114,8 +1114,8 @@ export const it: Record<string, string> = {
   'A reply that is posted stays readable on GitHub. If your answer is another, an agent reopens the issue.':
     'Una risposta pubblicata resta leggibile su GitHub. Se la tua risposta è un’altra, un agente riapre la issue.',
   'What is built already stays until you answer.': 'Ciò che è già costruito resta finché non rispondi.',
-  'What is not merged yet waits for you. What is merged stays in until you answer.':
-    'Ciò che non è ancora unito ti aspetta. Ciò che è unito resta finché non rispondi.',
+  'After “Undo it” you choose: it stays in, or an agent takes it out again.':
+    'Dopo “Annulla” scegli: resta dentro, o un agente la toglie di nuovo.',
   'Choose the words': 'Scegli le parole',
   'New rule': 'Nuova regola',
   'In the last 7 days it would have saved you one question: {refs}.|In the last 7 days it would have saved you {n} questions: {refs}.':
@@ -1135,8 +1135,19 @@ export const it: Record<string, string> = {
   'An agent takes the change back out, with a pull request.': 'Un agente toglie la modifica, con una pull request.',
   'A rule let agents merge “{title}”. Shall it stay in?':
     'Una regola ha lasciato unire agli agenti “{title}”. Deve restare?',
-  'What you always answer the same way is decided without asking you. Only people make rules.':
-    'Ciò a cui rispondi sempre allo stesso modo viene deciso senza chiederti. Solo le persone fanno regole.',
+  'A rule gives the answer that you always give. Only people make them.':
+    'Una regola dà la risposta che dai sempre. Solo le persone le fanno.',
+  'One question less for you this week|{n} questions less for you this week':
+    'Una domanda in meno questa settimana|{n} domande in meno questa settimana',
+  'Your rules answer for you': 'Le tue regole rispondono per te',
+  'Everything is asked of you': 'Ti viene chiesto tutto',
+  'Rules that are on': 'Regole attive',
+  'What else a rule can answer': 'A cos’altro può rispondere una regola',
+  'What a rule can answer': 'A cosa può rispondere una regola',
+  'One rule is on|{n} rules are on': 'Una regola è attiva|{n} regole sono attive',
+  'No rule is on': 'Nessuna regola è attiva',
+  'Nothing came up for it yet': 'Non le è ancora capitato niente',
+  'Show fewer': 'Mostrane meno',
   'A rule that is proposed': 'Una regola proposta',
   'Factory proposes': 'Factory propone',
   'You answered this {n} times in a row: {refs}.': 'Hai risposto così {n} volte di fila: {refs}.',
@@ -1147,7 +1158,6 @@ export const it: Record<string, string> = {
   'Changing these rules': 'Cambiare queste regole',
   'One question less for you today|{n} questions less for you today':
     'Una domanda in meno oggi|{n} domande in meno oggi',
-  'No rule decided anything today': 'Oggi nessuna regola ha deciso niente',
   'It is off. You are asked again.': 'È disattivata. Ti viene di nuovo chiesto.',
   'Not where you marked “I want to check the code”.': 'Non dove hai segnato “Voglio controllare il codice”.',
   'From your answer to': 'Dalla tua risposta a',
@@ -1156,7 +1166,6 @@ export const it: Record<string, string> = {
   'Leave it as it is': 'Lasciala com’è',
   'This rule is on': 'Questa regola è attiva',
   'It decided once|It decided {n} times': 'Ha deciso una volta|Ha deciso {n} volte',
-  'It has not decided anything yet': 'Non ha ancora deciso niente',
   'Back with you': 'Torna a te',
   'You decided: {answer}': 'Hai deciso: {answer}',
   'It is back with you, and the agent is told.': 'Torna a te, e l’agente è avvisato.',

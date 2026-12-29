@@ -423,21 +423,25 @@ func (s *Store) NoRule(ctx context.Context, who Actor, p *Project, kind string) 
 	})
 }
 
-// merges keeps that the rule for merging decided about a change: it is in review with all done, and an agent merges it.
+// merges keeps that the rule for merging decided about a change: it is in review with all done, and an agent merges it, or its
+// pull request is merged and no person was asked, which is how it goes when the last task is to see it live.
 func (t *tx) merges(c *row) error {
 	p := t.project
-	if t.who.Kind != Agent || !p.AgentsMerge || p.Closed != "" {
+	if t.who.Kind == Human || !p.AgentsMerge || p.Closed != "" {
 		return nil
 	}
 	ref := p.ref(c.num)
-	var tasks, by string
-	var ok bool
-	if err := t.QueryRowContext(t.ctx, `SELECT tasks, stage = 'review' AND check_code = 0 AND EXISTS (SELECT 1 FROM links WHERE change_id = c.id AND kind = 'pr')
+	var tasks, stage, by string
+	var ok, merged bool
+	if err := t.QueryRowContext(t.ctx, `SELECT tasks, stage, check_code = 0 AND words_only = 0 AND EXISTS (SELECT 1 FROM links WHERE change_id = c.id AND kind = 'pr')
 	  AND NOT EXISTS (SELECT 1 FROM decisions d, json_each(d.refs) WHERE d.project_id = c.project_id AND d.kind = 'merge' AND value = ?),
-	  coalesce((SELECT by FROM rules WHERE project_id = c.project_id AND kind = 'merge'), '') FROM changes c WHERE id = ?`, ref, c.id).Scan(&tasks, &ok, &by); err != nil {
+	  EXISTS (SELECT 1 FROM links WHERE change_id = c.id AND kind = 'pr' AND state = 'merged') AND EXISTS (SELECT 1 FROM runs WHERE change_id = c.id),
+	  coalesce((SELECT by FROM rules WHERE project_id = c.project_id AND kind = 'merge'), '') FROM changes c WHERE id = ?`, ref, c.id).Scan(&tasks, &stage, &ok, &merged, &by); err != nil {
 		return err
 	}
-	if done, all := spec.Tasks(tasks); !ok || done < all {
+	done, all := spec.Tasks(tasks)
+	ready := t.who.Kind == Agent && stage == Review && done == all
+	if !ok || !ready && (!merged || stage == Proposed || stage == Dropped) {
 		return nil
 	}
 	_, err := t.addDecision(Decision{Kind: KindMerge, Question: c.title, Refs: []string{ref}, Recommended: 0, State: Decided, Ruled: true, Decided: t.now,

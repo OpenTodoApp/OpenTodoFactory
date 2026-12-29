@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Decision, type Project, type Rule, type Rules, type Status } from './api'
 import RulesPage from './pages/Rules'
@@ -122,7 +122,6 @@ test('the page shows what a rule decided, takes it back, and switches the rule o
   ]
   show(<RulesPage />)
   await screen.findByText('Factory proposes')
-  fireEvent.click(screen.getByText('It decided 2 times'))
   fireEvent.click(screen.getByText('Undo it'))
   await waitFor(() => expect(calls).toEqual(['POST /api/v1/projects/factory/decisions/FAC-9/undo']))
   fireEvent.click(screen.getByText('Always ask me from now on'))
@@ -130,6 +129,45 @@ test('the page shows what a rule decided, takes it back, and switches the rule o
   expect(calls[1]).toContain('"on":false')
   fireEvent.click(screen.getByText('Not now'))
   await waitFor(() => expect(calls[2]).toBe('PUT /api/v1/projects/factory/rules/look {"none":true}'))
+})
+
+test('the page counts what rules answered, and an answer of long ago is one press away', async () => {
+  const now = Math.floor(Date.now() / 1000)
+  const all = [1, 2, 3, 4].map((n) => ({
+    ...decided,
+    ref: `FAC-${n}`,
+    question: `Question ${n}`,
+    ruled: true,
+    decided: now,
+  }))
+  has.rules = [{ ...rule, decided: all }]
+  show(<RulesPage />)
+  await screen.findByRole('heading', { name: '4 questions less for you today' })
+  screen.getByText('Question 3')
+  expect(screen.queryByText('Question 4')).toBeNull()
+  fireEvent.click(screen.getByText('Show all 4'))
+  screen.getByText('Question 4')
+})
+
+test('a rule can be switched on without a question, after its words are chosen', async () => {
+  show(<RulesPage />)
+  await screen.findByRole('heading', { name: 'Everything is asked of you' })
+  fireEvent.click(screen.getByText('show me designs first'))
+  fireEvent.click(screen.getByRole('radio', { name: 'build it without designs' }))
+  expect(calls).toEqual([])
+  const card = screen.getByText('build it without designs').closest('li')!
+  fireEvent.click(within(card).getByText('Switch the rule on'))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  expect(calls[0]).toContain('PUT /api/v1/projects/factory/rules/look')
+  expect(calls[0]).toContain('"answer":"build"')
+})
+
+test('who may not make rules sees them without their buttons', async () => {
+  has.rules = [rule]
+  show(<RulesPage />, 'editor')
+  await screen.findByText('Your rules answer for you')
+  expect(screen.queryByText('Switch the rule on')).toBeNull()
+  expect(screen.getByRole('switch')).toHaveProperty('disabled', true)
 })
 
 test('a reply brings a decision back, and the exception shows first what it would have changed', async () => {

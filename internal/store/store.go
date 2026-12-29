@@ -263,6 +263,23 @@ CREATE TABLE answers ( -- the last answer of each person that they can take back
 `, `
 ALTER TABLE rules ADD COLUMN excepts TEXT NOT NULL DEFAULT '[]'; -- of those the server can check
 ALTER TABLE decisions ADD COLUMN reply TEXT NOT NULL DEFAULT ''; -- what whoever reported it said after a rule had answered
+`, `
+-- What agents merged without asking was not kept when a task was left for after the merge. It is known since the settings of
+-- the project were last saved: since then they are as they are now.
+CREATE TEMP TABLE merged AS
+  SELECT c.project_id, c.num, c.title, p.key || '-' || c.num AS ref, iif(c.shipped_at > 0, c.shipped_at, c.updated_at) AS at,
+    p.seq + row_number() OVER (PARTITION BY c.project_id ORDER BY iif(c.shipped_at > 0, c.shipped_at, c.updated_at), c.num) AS seq,
+    coalesce((SELECT by FROM rules WHERE project_id = p.id AND kind = 'merge'), '') AS by
+  FROM changes c JOIN projects p ON p.id = c.project_id
+  WHERE p.agents_merge = 1 AND c.check_code = 0 AND c.words_only = 0 AND c.stage NOT IN ('proposed','dropped')
+    AND EXISTS (SELECT 1 FROM links WHERE change_id = c.id AND kind = 'pr' AND state = 'merged') AND EXISTS (SELECT 1 FROM runs WHERE change_id = c.id)
+    AND NOT EXISTS (SELECT 1 FROM decisions d, json_each(d.refs) WHERE d.project_id = p.id AND d.kind = 'merge' AND value = p.key || '-' || c.num)
+    AND iif(c.shipped_at > 0, c.shipped_at, c.updated_at) > (SELECT coalesce(max(at), p.created_at) FROM events WHERE project_id = p.id AND verb IN ('project','rule on','rule off'));
+INSERT INTO decisions (project_id, num, question, options, recommended, refs, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled)
+  SELECT project_id, seq, title, '[{"label":"Merge it","effect":"An agent merges it once its checks pass.","is":"merge"}]', 0, json_array(ref), 'decided', 'Merge it', by,
+    'When the checks of a change pass: merge it without asking.', at, 'Factory', 'system', at, 'merge', 'merge', 1 FROM merged;
+UPDATE projects SET seq = (SELECT max(seq) FROM merged WHERE project_id = projects.id) WHERE id IN (SELECT project_id FROM merged);
+DROP TABLE merged;
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

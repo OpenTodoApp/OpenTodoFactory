@@ -240,6 +240,42 @@ func TestMergingIsARule(t *testing.T) {
 		t.Errorf("nobody takes it out: %+v, %v", q, err)
 	}
 
+	// Its last task is to see it live, so it is never in review with all done: the merge itself says it.
+	in := reminders()
+	tasks := "- [x] 1.1 Build it\n- [ ] 2.1 Merged, and the live address serves it"
+	in.Changes[0].Slug, in.Changes[0].Tasks = "three", &tasks
+	for i := range *in.Changes[0].Requirements {
+		(*in.Changes[0].Requirements)[i].Name += " again"
+	}
+	got, err := s.Propose(ctx, claude, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	third := got.Changes[0]
+	pull := Link{Kind: "pr", URL: "https://github.com/a/b/pull/9", State: "merged"}
+	github := Actor{Name: "GitHub", Kind: System}
+	before := len(merge().Decided)
+	if err := s.SetLinks(ctx, github, p, third, []Link{pull}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(merge().Decided); n != before {
+		t.Error("nobody accepted or began it, and the rule is said to have merged it")
+	}
+	if err := s.Move(ctx, ada, p, got.Changes, Next, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, got.Changes, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.SetLinks(ctx, github, p, third, []Link{pull}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d := merge().Decided; len(d) != before+1 || d[0].Refs[0] != third {
+		t.Errorf("merged without asking, and not kept once: %+v", d)
+	}
+
 	// The rule and the setting are one.
 	if err := s.SetRule(ctx, ada, p, Rule{Kind: KindMerge, Answer: "merge"}); err != nil {
 		t.Fatal(err)

@@ -28,6 +28,10 @@ project can turn on.
 - “Are you working?” and “What do you need from me?” stand above the field of every chat. Factory answers them at once from
   what it knows, and no agent is asked. A message that waits says about when agents usually look, once their looks show a
   rhythm, or else when one last did, with the sentence to copy that makes one look now.
+- The page of the rules opens with how many questions they saved you, and each rule shows the last that it answered with its
+  picture, to undo right there. What else a rule can answer stands under it: choose the words and switch it on, also before
+  anybody asked. The rule for merging counts every change that agents merged without asking, which it did not when the last
+  task was left for after the merge; those since the settings were last saved are counted too.
 - When more than six things wait for you, Home groups them by what they take: a minute, the phone in your hand, a computer or
   some calm. Begin a group and answer one after the other: the next comes by itself, the bar shows how far you are, the last
   answer can be taken back, and you can leave at any moment.
