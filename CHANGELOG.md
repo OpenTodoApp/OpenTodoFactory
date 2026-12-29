@@ -21,6 +21,7 @@ project can turn on.
   what it finished before. What waits is one line each that opens.
 - When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
   page on its way shows its outline.
+- The page of a decision is wider on a computer, so the pictures of its answers are larger; lines of text stay short.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its
