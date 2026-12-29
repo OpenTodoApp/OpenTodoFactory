@@ -114,3 +114,15 @@ test('an answer in one’s own words is shown as it was given', () => {
   show({ ...asked, state: 'decided', answer: 'Half of it', decidedBy: 'Ada', decided: 2 })
   expect(screen.getByText('Chosen').closest('section')!.textContent).toContain('Half of it')
 })
+
+test('A question that needs a step elsewhere has a link to that exact page, also once it is answered', async () => {
+  const href = 'https://github.com/OpenTodoApp/OpenTodo/actions/runs/52565691376'
+  for (const state of ['open', 'decided'] as const) {
+    show({ ...asked, state, answer: 'Yes, keep it', context: `It waits for your approval here: ${href}.` })
+    expect((await screen.findByRole('link', { name: 'Open on GitHub' })).getAttribute('href')).toBe(href)
+    const said = screen.getByRole('link', { name: 'OpenTodoApp/OpenTodo/actions/runs/52565691376' })
+    expect(said.getAttribute('href')).toBe(href)
+    expect(said.className).toContain('underline')
+    cleanup()
+  }
+})

@@ -47,7 +47,16 @@ func TestTheQueueSaysWhenAgentsLookNext(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if q, _ := s.Queue(ctx, p); q.Next != start.Add(4*time.Hour).Unix() {
-		t.Fatalf("%+v", q)
+	for _, late := range []time.Duration{0, 2 * time.Hour, 48 * time.Hour} { // a look that is missed stays missed until one comes
+		s.Now = func() time.Time { return start.Add(3*time.Hour + late) }
+		if q, _ := s.Queue(ctx, p); q.Next != start.Add(4*time.Hour).Unix() {
+			t.Fatalf("%v later: %+v", late, q)
+		}
+	}
+	if err := s.Checked(ctx, claude, p); err != nil {
+		t.Fatal(err)
+	}
+	if q, _ := s.Queue(ctx, p); q.Next != 0 {
+		t.Fatalf("one look long after is no rhythm: %+v", q)
 	}
 }

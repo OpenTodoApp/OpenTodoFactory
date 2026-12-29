@@ -3,12 +3,12 @@ import { useState, type ReactNode } from 'react'
 import { ask, type Ask, type Change, type FullChange, type Work } from './api'
 import { Bar, Stands, type Field } from './Bar'
 import { useMake } from './Decide'
-import { useInLine } from './Hand'
+import { useInLine, useTell } from './Hand'
 import { ago, many, t, when } from './i18n'
 import { TONE, whyHeld, type Check } from './List'
 import { inline } from './md'
 import { held, need, openPull, theirs, type Need } from './need'
-import { useQueue } from './queue'
+import { place, useQueue } from './queue'
 import { Ago, copy, run, useHere, useSet, useMinute, type MenuItem } from './parts'
 import { Link } from './router'
 import { toClear, understood } from './Understood'
@@ -46,6 +46,36 @@ export function Working({ c }: { c: Change }) {
   )
 }
 
+/** Work that went quiet, put back in line. Whoever takes it goes on after the last step that is done. */
+export function GoOn({ c, size = 'lg' }: { c: Change; size?: 'sm' | 'lg' }) {
+  const { edit } = useHere()
+  const { tell } = useTell()
+  const { find } = useQueue()
+  const [busy, setBusy] = useState(false)
+  useMinute()
+  if (!edit || !isQuiet(c.work!)) return null
+  const line = find(c.ref)
+  if (line?.why === 'answer')
+    return <span className="text-meta text-muted first-letter:uppercase">{place(line.place)}</span>
+  return (
+    <span className="relative z-raised">
+      <Button
+        size={size}
+        disabled={busy}
+        data-tip={t('What is done is kept. The next agent goes on from there.')}
+        onClick={async () => {
+          setBusy(true)
+          await tell([c.ref], '', 'go', t('It is in line for an agent.'))
+          setBusy(false)
+        }}
+      >
+        <Icon name="rotate-cw" size={size === 'sm' ? 'xs' : 'sm'} />
+        {t('Have it go on')}
+      </Button>
+    </span>
+  )
+}
+
 /** What a person can try now: not before it is built. */
 export const tries = (c: FullChange): Ask[] =>
   c.stage === 'review' || c.stage === 'release' || c.stage === 'shipped' || c.stage === 'building' ? (c.asks ?? []) : []
@@ -78,7 +108,8 @@ export function ChangeBar({
   const over = c.stage === 'shipped'
   const asked = !over && c.stage !== 'dropped' && c.decisions.find((d) => d.state === 'open' || d.state === 'heard')
   const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
-  const on = !!c.work && !c.work.hold
+  // Work that went quiet and was put back in line is in line.
+  const on = !!c.work && !c.work.hold && !(handed && isQuiet(c.work))
   const queued =
     now !== 'try' &&
     !on &&
@@ -307,7 +338,7 @@ export function ChangeBar({
         ),
       }
     : on && !['try', 'look', 'release'].includes(now)
-      ? { state: <Working c={c} /> }
+      ? { state: <Working c={c} />, acts: <GoOn c={c} /> }
       : (queued && inLine) || says[now]()
 
   const close = () => setSaying(undefined)
