@@ -132,6 +132,7 @@ func (s *Server) Run(ctx context.Context) {
 	var w sync.WaitGroup
 	w.Go(func() { s.follow.Run(ctx) })
 	w.Go(func() { s.checker(ctx) })
+	w.Go(func() { s.agent.Run(ctx, s.Log) })
 	<-ctx.Done()
 	s.live.close()
 	s.agent.Close()

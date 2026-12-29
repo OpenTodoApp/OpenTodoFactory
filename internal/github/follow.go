@@ -23,9 +23,10 @@ type Follower struct {
 	mu   sync.Mutex // one sync at a time: a repository is large
 	last map[string]string
 	next map[int64]time.Time
+	took map[int64]string // the repository whose open issues were all taken in
 }
 
-// Every is how often GitHub is asked: one or two requests for each repository.
+// Every is how often GitHub is asked: up to three requests for each repository.
 const Every = time.Minute
 
 var bot = store.Actor{Name: "GitHub", Kind: store.System}
@@ -56,7 +57,7 @@ func (f *Follower) Sync(ctx context.Context, who store.Actor, p *store.Project) 
 
 // Run follows until it is told to stop.
 func (f *Follower) Run(ctx context.Context) {
-	f.last, f.next = map[string]string{}, map[int64]time.Time{}
+	f.last, f.next, f.took = map[string]string{}, map[int64]time.Time{}, map[int64]string{}
 	for tick := time.NewTicker(Every); ; {
 		select {
 		case <-ctx.Done():
@@ -92,6 +93,17 @@ func (f *Follower) pass(ctx context.Context, p *store.Project) error {
 	}
 	if err := Follow(ctx, f.Store, p, pulls); err != nil {
 		return err
+	}
+	if p.Issues != store.IssuesOff {
+		at := p.Repo + " " + p.Issues + " " + p.Trusted // all are looked at again when who may come in changed
+		all, err := f.Client.Issues(ctx, p.Repo, f.took[p.ID] != at)
+		if err == nil {
+			err = f.Store.TakeIssues(ctx, bot, p, all)
+		}
+		if err != nil {
+			return err
+		}
+		f.took[p.ID] = at
 	}
 	if p.Synced == 0 {
 		return nil // nobody asked to read its specs

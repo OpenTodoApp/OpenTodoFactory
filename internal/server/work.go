@@ -49,6 +49,14 @@ func (s *Server) workRoutes() {
 		all, err := s.Store.Changes(r.Context(), p, r.FormValue("stage"), 200)
 		return s.ok(w, all, err)
 	})
+	s.in("GET /trace/{ref}", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		t, err := s.Store.Trace(r.Context(), p, r.PathValue("ref"))
+		return s.ok(w, t, err)
+	})
+	s.in("GET /ready", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		ready, blocked, err := s.Store.Ready(r.Context(), p)
+		return s.ok(w, map[string]any{"ready": ready, "blocked": blocked}, err)
+	})
 	s.in("GET /changes/{ref}", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
 		c, err := s.Store.Change(r.Context(), p, r.PathValue("ref"))
 		return s.ok(w, c, err)
@@ -136,6 +144,18 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.CloseInput(r.Context(), v.actor(), p, r.PathValue("ref"), in.State, in.Outcome))
 	})
+	s.byHand("POST /inputs/{ref}/notes", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Text string `json:"text"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.Discuss(r.Context(), v.actor(), p, r.PathValue("ref"), in.Text))
+	})
+	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
+	})
 	s.in("GET /findings", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
 		all, err := s.Store.Findings(r.Context(), p.ID, r.FormValue("state"))
 		return s.ok(w, all, err)
@@ -197,7 +217,7 @@ func (s *Server) workRoutes() {
 		if err := read(r, &in); err != nil {
 			return err
 		}
-		if in.Kind != agent.Inbox && in.Kind != agent.Review && (in.Kind != agent.Ask || in.Text == "") {
+		if in.Kind != agent.Inbox && in.Kind != agent.Review && (in.Kind != agent.Discuss || len(in.Refs) == 0) && (in.Kind != agent.Ask || in.Text == "") {
 			return errUnclear
 		}
 		j, err := s.agent.Start(v.actor(), p, in.Kind, in.Text, in.Refs)

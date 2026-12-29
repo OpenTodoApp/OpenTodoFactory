@@ -96,6 +96,15 @@ var All = []Tool{
 			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Feature, in.Text)
 			return ref + " is in the inbox.", err
 		}),
+	tool("discuss", "Discuss an input", "Thinks along about an input before it becomes work: two or three different ways to answer it with what each costs, which you would take and why, and what only a person can decide. It is kept under the input, where people answer.", true, []string{"ref", "text"},
+		Schema{"project": project, "ref": str("The input, such as OT-3."), "text": str("Markdown. Short: a person decides from it.")},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			Ref     string `json:"ref"`
+			Text    string `json:"text"`
+		}) (string, error) {
+			return "It is under " + in.Ref + ", for people to answer.", c.Store.Discuss(ctx, c.Actor, c.project, in.Ref, in.Text)
+		}),
 	tool("propose", "Propose features, changes and findings",
 		"Writes work into the project, whole or not at all: new features, changes to them, findings (duplicates, inconsistencies, gaps, opportunities, questions) and what became of inputs. It says everything that is wrong at once, so correct it and send it again. "+
 			"A feature is something the product does, and holds only what is built. A change is one piece of work that a person can review: it adds, modifies, removes or renames requirements of one or more features. "+wording+
@@ -147,6 +156,30 @@ var All = []Tool{
 				return out, nil
 			}
 			return dossier.Pipeline(c.project, all), nil
+		}),
+	tool("ready", "Ready to build", "What can be built now: accepted changes with nobody on them and nothing they need still open, the first to take first. It also says what waits and for what, and where two would touch the same features, so that several agents can work at once.", false, nil,
+		Schema{"project": project, "limit": Schema{"type": "integer", "minimum": 1, "maximum": 100, "description": "Default 20."}},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			Limit   int    `json:"limit"`
+		}) (string, error) {
+			ready, blocked, err := c.Store.Ready(ctx, c.project)
+			if in.Limit < 1 {
+				in.Limit = 20
+			}
+			return dossier.Ready(c.project, ready, blocked, in.Limit), err
+		}),
+	tool("trace", "Trace", "The whole way of an input, a change or a feature: what people said, what it was turned into and by whom, the requirements, the issues and pull requests, and the tests.", false, []string{"ref"},
+		Schema{"project": project, "ref": str("OT-12, or a feature's slug.")},
+		func(ctx context.Context, c *call, in struct {
+			Project string `json:"project"`
+			Ref     string `json:"ref"`
+		}) (string, error) {
+			t, err := c.Store.Trace(ctx, c.project, in.Ref)
+			if err != nil {
+				return "", err
+			}
+			return dossier.Trace(in.Ref, t), nil
 		}),
 	tool("set_pipeline", "Plan the pipeline", "Moves changes to a stage, puts them in order, or sets their priority. The refs keep the order given.", true, []string{"refs"},
 		Schema{"project": project, "refs": array(text, "Changes such as OT-12."), "stage": oneOf("Left out, they stay where they are.", stages...), "before": str("Put them just before this change, at the “start” or at the “end”."), "priority": oneOf("", store.Priorities...)},
@@ -447,14 +480,21 @@ func (c *call) Inbox(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	have := len(all)
+	all = slices.DeleteFunc(all, func(i store.Input) bool { return i.Held })
+	held := ""
+	if n := have - len(all); n > 0 {
+		held = fmt.Sprintf("%d more from people outside the project wait for a person to let them in.\n", n)
+	}
 	if len(all) == 0 {
-		return "The inbox is empty.", nil
+		return "The inbox is empty. " + held, nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, `# Inbox of %s: %d
 
 Turn these into work with one or a few calls of propose:
 
+0. Where someone wrote more under an input, that is the talk about it: the last word of a person counts. When an input is open to very different answers, do not guess: write the options with discuss and leave it there.
 1. Read what is near each one (read, search). It may be built already, planned already, or against what the product does.
 2. Several inputs can be one change, and one input several changes. Keep a change small enough to review.
 3. Name in “inputs” what each change answers. Close with “closed” what becomes no change, and say why to the person who wrote it.
@@ -477,7 +517,7 @@ Turn these into work with one or a few calls of propose:
 		}
 		b.WriteString("\n")
 	}
-	return b.String(), nil
+	return b.String() + held, nil
 }
 
 // Issue is an issue made, or its text when GitHub is not connected.

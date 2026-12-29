@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -22,20 +23,25 @@ type Project struct {
 	// AgentsAccept lets agents put changes in the pipeline without a person's yes.
 	AgentsAccept bool `json:"agentsAccept"`
 	// ShipOnMerge ships a change when all its pull requests are merged.
-	ShipOnMerge bool  `json:"shipOnMerge"`
-	Synced      int64 `json:"synced"`
+	ShipOnMerge bool `json:"shipOnMerge"`
+	// Issues is which issues of the repository come in, and Trusted whose besides those who may write to it.
+	Issues  string `json:"issues"`
+	Trusted string `json:"trusted"`
+	// Auto is what the server's own model does with what comes in, without being asked.
+	Auto   string `json:"auto"`
+	Synced int64  `json:"synced"`
 	// Role is what the person who asks may do.
 	Role string `json:"role"`
 }
 
-const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.ship_on_merge, p.synced_at,
+const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.ship_on_merge, p.issues, p.trusted, p.auto, p.synced_at,
   CASE WHEN u.role = 'owner' THEN 'admin' ELSE m.role END
   FROM projects p JOIN users u ON u.id = ? LEFT JOIN members m ON m.project_id = p.id AND m.user_id = u.id
   WHERE (u.role = 'owner' OR m.role IS NOT NULL) `
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
-	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.ShipOnMerge, &p.Synced, &p.Role)
+	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.ShipOnMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Synced, &p.Role)
 	return p, err
 }
 
@@ -55,7 +61,7 @@ func (s *Store) Project(ctx context.Context, user int64, name string) (*Project,
 
 // AllProjects are every project, for the server's own work.
 func (s *Store) AllProjects(ctx context.Context) ([]Project, error) {
-	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, ship_on_merge, synced_at, 'admin' FROM projects`)
+	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, ship_on_merge, issues, trusted, auto, synced_at, 'admin' FROM projects`)
 }
 
 var (
@@ -72,6 +78,15 @@ func (p *Project) check() error {
 	}
 	if !keyFits.MatchString(p.Key) {
 		all = append(all, "The key is 2 to 6 letters or digits, starting with a letter, such as OT.")
+	}
+	if p.Issues == "" {
+		p.Issues = IssuesOff
+	}
+	if p.Auto == "" {
+		p.Auto = AutoOff
+	}
+	if !slices.Contains([]string{IssuesOff, IssuesTrusted, IssuesAll}, p.Issues) || !slices.Contains([]string{AutoOff, AutoDiscuss, AutoPropose}, p.Auto) {
+		all = append(all, "The issues to take are off, trusted or all; what the AI does by itself is off, discuss or propose.")
 	}
 	if p.Repo != "" && !repoFits.MatchString(p.Repo) {
 		all = append(all, "The repository is written owner/name.")
@@ -120,8 +135,8 @@ func (s *Store) SetProject(ctx context.Context, who Actor, p Project) error {
 		return err
 	}
 	return s.write(ctx, who, &p, func(t *tx) error {
-		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, ship_on_merge = ? WHERE id = ?",
-			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.ShipOnMerge, p.ID); err != nil {
+		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, ship_on_merge = ?, issues = ?, trusted = ?, auto = ? WHERE id = ?",
+			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.ShipOnMerge, p.Issues, p.Trusted, p.Auto, p.ID); err != nil {
 			return taken(err)
 		}
 		return t.note("project", "", p.Name, "")

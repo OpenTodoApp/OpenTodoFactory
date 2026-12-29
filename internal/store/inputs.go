@@ -20,6 +20,12 @@ type Input struct {
 	Created int64    `json:"created"`
 	Closed  int64    `json:"closed"`
 	Changes []string `json:"changes"` // what it became
+	Source  string   `json:"source"`  // the issue it was
+	// Known says that someone of the project wrote it or let it in. Held is what it means where agents work without a
+	// person's yes: they do not see it, and nothing is made of it.
+	Known bool   `json:"known"`
+	Held  bool   `json:"held"`
+	Notes []Note `json:"notes"`
 }
 
 // InputFilter chooses inputs; its zero value is all of them.
@@ -32,11 +38,14 @@ type InputFilter struct {
 func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Input, error) {
 	return list(ctx, s.rd, func(r scanner) (Input, error) {
 		var i Input
-		var changes string
-		err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &changes)
+		var changes, notes string
+		if err := r.Scan(&i.Ref, &i.Kind, &i.Feature, &i.Text, &i.State, &i.Outcome, &i.By, &i.ByKind, &i.Created, &i.Closed, &i.Source, &i.Known, &i.Held, &notes, &changes); err != nil {
+			return i, err
+		}
 		i.Changes = split(changes)
-		return i, err
-	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at,
+		return i, json.Unmarshal([]byte(notes), &i.Notes)
+	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at, i.source, i.trust, i.trust = 0 AND p.agents_accept = 1,
+	  (SELECT json_group_array(json_object('by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text) ORDER BY n.id) FROM notes n WHERE n.input_id = i.id),
 	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), '')
 	  FROM inputs i JOIN projects p ON p.id = i.project_id LEFT JOIN features f ON f.id = i.feature_id
 	  WHERE i.project_id = ?1 AND (?2 = '' OR i.state = ?2) AND (?3 = '' OR f.slug = ?3) AND (?4 = '' OR p.key || '-' || i.num = ?4)
@@ -46,33 +55,54 @@ func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Inp
 // AddInput keeps what someone said. It is about a feature, or about the whole product.
 func (s *Store) AddInput(ctx context.Context, who Actor, p *Project, kind, feature, words string) (ref string, err error) {
 	err = s.write(ctx, who, p, func(t *tx) error {
-		words = strings.TrimSpace(words)
-		if words == "" || len(words) > 50_000 {
-			return problem("Write something, up to 50,000 characters.")
-		}
-		if kind != "idea" && kind != "feedback" {
-			return problem("An input is an idea or feedback.")
-		}
-		var id any
-		if feature != "" {
-			f, err := t.feature(feature)
-			if err != nil {
-				return problem("There is no feature %q.", feature)
-			}
-			id = f
-		}
-		n, err := t.next()
-		if err != nil {
-			return err
-		}
-		ref = p.ref(n)
-		if err := t.exec("INSERT INTO inputs (project_id, num, kind, feature_id, text, by, by_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			p.ID, n, kind, id, words, who.Name, who.Kind, t.now); err != nil {
-			return err
-		}
-		return t.note("said", ref, short(words), kind)
+		ref, err = t.addInput(who, kind, feature, words, "", true)
+		return err
 	})
 	return ref, err
+}
+
+func (t *tx) addInput(by Actor, kind, feature, words, source string, trusted bool) (string, error) {
+	words = strings.TrimSpace(words)
+	if words == "" || len(words) > 50_000 {
+		return "", problem("Write something, up to 50,000 characters.")
+	}
+	if kind != "idea" && kind != "feedback" {
+		return "", problem("An input is an idea or feedback.")
+	}
+	var id any
+	if feature != "" {
+		f, err := t.feature(feature)
+		if err != nil {
+			return "", problem("There is no feature %q.", feature)
+		}
+		id = f
+	}
+	n, err := t.next()
+	if err != nil {
+		return "", err
+	}
+	ref := t.project.ref(n)
+	if err := t.exec("INSERT INTO inputs (project_id, num, kind, feature_id, text, by, by_kind, created_at, source, trust) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		t.project.ID, n, kind, id, words, by.Name, by.Kind, t.now, source, trusted); err != nil {
+		return "", err
+	}
+	return ref, t.note("said", ref, short(words), kind)
+}
+
+// input finds an input to work on. An agent does not touch what is held.
+func (t *tx) input(ref string) (id int64, words string, err error) {
+	n, err := ParseRef(t.project, ref)
+	if err != nil {
+		return 0, "", problem("%s is no input here.", ref)
+	}
+	known := false
+	err = t.QueryRowContext(t.ctx, "SELECT id, text, trust FROM inputs WHERE project_id = ? AND num = ?", t.project.ID, n).Scan(&id, &words, &known)
+	if noRows(err) {
+		return 0, "", problem("%s is no input here.", ref)
+	} else if err == nil && !known && t.who.Kind == Agent && t.project.AgentsAccept {
+		return 0, "", problem("%s is held: someone the project does not know wrote it, and a person has to let it in first.", ref)
+	}
+	return id, words, err
 }
 
 func short(s string) string {
@@ -84,16 +114,8 @@ func short(s string) string {
 }
 
 func (t *tx) closeInput(ref, state, outcome string, changes ...int64) error {
-	n, err := ParseRef(t.project, ref)
+	id, words, err := t.input(ref)
 	if err != nil {
-		return problem("%s is no input here.", ref)
-	}
-	var id int64
-	var words string
-	err = t.QueryRowContext(t.ctx, "SELECT id, text FROM inputs WHERE project_id = ? AND num = ?", t.project.ID, n).Scan(&id, &words)
-	if noRows(err) {
-		return problem("%s is no input here.", ref)
-	} else if err != nil {
 		return err
 	}
 	closed := t.now
@@ -107,8 +129,12 @@ func (t *tx) closeInput(ref, state, outcome string, changes ...int64) error {
 		if err := t.exec("INSERT OR IGNORE INTO input_changes VALUES (?, ?)", id, c); err != nil {
 			return err
 		}
+		// The issue it was is the issue of the change: no second one is made, and the pull request closes it.
+		if err := t.exec("INSERT OR IGNORE INTO links (change_id, kind, url, title, state) SELECT ?, 'issue', source, '', 'open' FROM inputs WHERE id = ? AND source <> ''", c, id); err != nil {
+			return err
+		}
 	}
-	return t.note(map[string]string{"new": "reopened", "done": "answered", "dismissed": "dismissed"}[state], t.project.ref(n), short(words), outcome)
+	return t.note(map[string]string{"new": "reopened", "done": "answered", "dismissed": "dismissed"}[state], strings.ToUpper(ref), short(words), outcome)
 }
 
 // CloseInput says what became of an input, or opens it again with the state new.

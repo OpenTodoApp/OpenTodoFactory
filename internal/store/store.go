@@ -84,6 +84,8 @@ CREATE TABLE projects (
   id INTEGER PRIMARY KEY, slug TEXT NOT NULL UNIQUE, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
   purpose TEXT NOT NULL DEFAULT '', guide TEXT NOT NULL DEFAULT '', hue TEXT NOT NULL DEFAULT 'teal',
   repo TEXT NOT NULL DEFAULT '', agents_accept INTEGER NOT NULL DEFAULT 0, ship_on_merge INTEGER NOT NULL DEFAULT 1,
+  issues TEXT NOT NULL DEFAULT 'off' CHECK (issues IN ('off','trusted','all')), trusted TEXT NOT NULL DEFAULT '',
+  auto TEXT NOT NULL DEFAULT 'off' CHECK (auto IN ('off','discuss','propose')),
   synced_at INTEGER NOT NULL DEFAULT 0, seq INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL) STRICT;
 CREATE TABLE members (
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -135,7 +137,14 @@ CREATE TABLE inputs ( -- what people say, as they said it: ideas, and feedback o
   kind TEXT NOT NULL CHECK (kind IN ('idea','feedback')), feature_id INTEGER REFERENCES features(id) ON DELETE SET NULL,
   text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'new' CHECK (state IN ('new','done','dismissed')),
   outcome TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, by_kind TEXT NOT NULL, created_at INTEGER NOT NULL,
-  closed_at INTEGER NOT NULL DEFAULT 0, UNIQUE (project_id, num)) STRICT;
+  closed_at INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', -- the address of the issue it was
+  trust INTEGER NOT NULL DEFAULT 1, -- 0: a stranger wrote it, and nobody let it in
+  tended INTEGER NOT NULL DEFAULT 0, UNIQUE (project_id, num)) STRICT;
+CREATE UNIQUE INDEX inputs_source ON inputs(project_id, source) WHERE source <> '';
+CREATE TABLE notes ( -- the talk about an input
+  id INTEGER PRIMARY KEY, input_id INTEGER NOT NULL REFERENCES inputs(id) ON DELETE CASCADE,
+  by TEXT NOT NULL, by_kind TEXT NOT NULL, at INTEGER NOT NULL, text TEXT NOT NULL) STRICT;
+CREATE INDEX notes_input ON notes(input_id);
 CREATE TABLE input_changes (
   input_id INTEGER NOT NULL REFERENCES inputs(id) ON DELETE CASCADE,
   change_id INTEGER NOT NULL REFERENCES changes(id) ON DELETE CASCADE, PRIMARY KEY (input_id, change_id)) STRICT, WITHOUT ROWID;

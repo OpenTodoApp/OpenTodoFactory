@@ -90,11 +90,24 @@ func TestAnIdeaBecomesWorkAndShips(t *testing.T) {
 		t.Fatalf("not built as said: %+v", f)
 	}
 	c, err := s.Change(ctx, p, ref)
-	if err != nil || c.Work != nil || len(c.Inputs) != 1 || c.Inputs[0].State != "done" {
+	if err != nil || c.Work != nil || len(c.FullInputs) != 1 || c.FullInputs[0].State != "done" {
 		t.Fatalf("%+v, %v", c, err)
 	}
 	if err := s.Move(ctx, ada, p, []string{ref}, Backlog, ""); err == nil {
 		t.Fatal("history was undone")
+	}
+	for _, from := range []string{idea, ref, "reminders"} { // the whole way is seen from every end of it
+		w, err := s.Trace(ctx, p, from)
+		if err != nil || len(w.Inputs) != 1 || len(w.Changes) != 1 || w.Changes[0].Quality != (Quality{Scenarios: 1, Passing: 1}) || len(w.Changes[0].Checks) != 1 {
+			t.Fatalf("%s: %+v %v", from, w, err)
+		}
+		var verbs []string
+		for _, e := range w.Changes[0].Events {
+			verbs = append(verbs, e.Verb+" "+e.ByKind)
+		}
+		if !slices.Equal(verbs, []string{"proposed agent", "accepted human", "moved agent", "started agent", "progress agent", "shipped agent"}) {
+			t.Fatal(verbs)
+		}
 	}
 }
 
@@ -140,6 +153,117 @@ func TestTheOrderOfThePipeline(t *testing.T) {
 	}
 	if err := s.EditChange(ctx, ada, p, got.Changes[2], ChangeEdit{Waits: &[]string{got.Changes[0]}}); err == nil {
 		t.Fatal("two changes wait for each other")
+	}
+}
+
+func TestStrangersWaitWhereAgentsWorkAlone(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, bot := opened(t)
+	p.Issues, p.Trusted, p.Auto, p.AgentsAccept = IssuesAll, "@bob, cy", AutoPropose, true
+	if err := s.SetProject(ctx, ada, *p); err != nil {
+		t.Fatal(err)
+	}
+	hub := Actor{Name: "GitHub", Kind: System}
+	issue := func(n, by string) Issue {
+		return Issue{URL: "https://github.com/a/b/issues/" + n, Text: "wish " + n, By: by}
+	}
+	issues := []Issue{issue("3", "eve"), issue("2", "Bob"), {URL: "https://github.com/a/b/issues/1", Text: "old", By: "bob", Closed: true}}
+	for range 2 { // each comes in once
+		if err := s.TakeIssues(ctx, hub, p, issues); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := s.Inputs(ctx, p.ID, InputFilter{State: "new"})
+	if err != nil || len(all) != 2 || !all[0].Held || all[1].Held || all[1].By != "@Bob" {
+		t.Fatalf("%+v %v", all, err)
+	}
+	eve, bob := all[0].Ref, all[1].Ref
+	now := time.Now().Add(time.Hour)
+	s.Now = func() time.Time { return now }
+	if refs, err := s.Tend(ctx, bot, p); err != nil || !slices.Equal(refs, []string{bob}) {
+		t.Fatal(refs, err)
+	}
+	if refs, _ := s.Tend(ctx, bot, p); refs != nil {
+		t.Fatal("the same twice", refs)
+	}
+	make := func(slug, input string) error {
+		_, err := s.Propose(ctx, bot, p, Proposal{Features: reminders().Features, Changes: []ProposedChange{{Slug: slug, Inputs: []string{input},
+			ChangeEdit: ChangeEdit{Title: &slug, Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: slug, Text: rem}}}}}}})
+		return err
+	}
+	if err := make("eve", eve); err == nil {
+		t.Fatal("an agent worked from a stranger's words")
+	}
+	if err := make("bob", bob); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Change(ctx, p, "bob")
+	if err != nil || c.Stage != Backlog || len(c.Links) != 1 || c.Links[0].Kind != "issue" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	if err := s.LetIn(ctx, ada, p, eve); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, ada, p, eve, "Only on the phone."); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	if refs, err := s.Tend(ctx, bot, p); err != nil || !slices.Equal(refs, []string{eve}) {
+		t.Fatal(refs, err)
+	}
+	issues[0].Closed = true
+	if err := s.TakeIssues(ctx, hub, p, issues); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ = s.Inputs(ctx, p.ID, InputFilter{Ref: eve}); all[0].State != "dismissed" || len(all[0].Notes) != 1 {
+		t.Fatalf("%+v", all)
+	}
+}
+
+func TestReadyLeavesOutWhatWaits(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	d := func(op, name string) *[]FeatureDelta {
+		return &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: op, Name: name, Text: rem}}}
+	}
+	if _, err := s.Propose(ctx, ada, p, Proposal{Features: reminders().Features, Changes: []ProposedChange{
+		{Slug: "base", ChangeEdit: ChangeEdit{Title: ptr("Base"), Requirements: d(spec.Add, "A")}},
+		{Slug: "said", ChangeEdit: ChangeEdit{Title: ptr("Said"), Requirements: d(spec.Add, "B"), Waits: &[]string{"base"}}},
+		{Slug: "urgent", ChangeEdit: ChangeEdit{Title: ptr("Urgent"), Priority: ptr("urgent"), Requirements: d(spec.Add, "C")}}}}); err != nil {
+		t.Fatal(err)
+	}
+	// One that changes a requirement nobody built yet, as an import can bring in.
+	err := s.write(ctx, ada, p, func(x *tx) error {
+		c, err := x.addChange("follows", "Follows", Backlog, "")
+		if err == nil {
+			err = x.exec("INSERT INTO deltas (change_id, feature_id, pos, op, name, text) SELECT ?, id, 0, 'modify', 'A', 'x' FROM features", c.id)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func() (out string) {
+		ready, blocked, err := s.Ready(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range ready {
+			out += r.Slug + " "
+		}
+		for _, b := range blocked {
+			out += "-" + b.Name + " "
+		}
+		return out
+	}
+	if got := names(); got != "urgent base -Said -Follows " {
+		t.Fatal(got)
+	}
+	if err := s.Move(ctx, ada, p, []string{"base"}, Shipped, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "urgent said follows " {
+		t.Fatal(got)
 	}
 }
 

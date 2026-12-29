@@ -12,8 +12,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/OpenTodoApp/OpenTodo-Factory/internal/store"
 )
 
 // Client talks to GitHub's REST API.
@@ -129,6 +132,49 @@ func (p Pull) Now() string {
 func (c *Client) Pulls(ctx context.Context, repo string) ([]Pull, error) {
 	var all []Pull
 	return all, c.json(ctx, http.MethodGet, "/repos/"+repo+"/pulls?state=all&sort=updated&direction=desc&per_page=50", nil, &all)
+}
+
+// Issues are those touched last, open and closed; at first, every open one.
+func (c *Client) Issues(ctx context.Context, repo string, first bool) ([]store.Issue, error) {
+	out := []store.Issue{}
+	query := "/issues?state=all&sort=updated&direction=desc&per_page=50"
+	if first {
+		query = "/issues?state=open&per_page=100"
+	}
+	for page := 1; page <= 10; page++ {
+		var all []struct {
+			URL   string `json:"html_url"`
+			Title string `json:"title"`
+			Body  string `json:"body"`
+			State string `json:"state"`
+			User  struct {
+				Login string `json:"login"`
+			} `json:"user"`
+			Association string    `json:"author_association"`
+			Pull        *struct{} `json:"pull_request"`
+			Labels      []struct {
+				Name string `json:"name"`
+			} `json:"labels"`
+		}
+		if err := c.json(ctx, http.MethodGet, fmt.Sprintf("/repos/%s%s&page=%d", repo, query, page), nil, &all); err != nil {
+			return nil, err
+		}
+		for _, i := range all {
+			if i.Pull != nil {
+				continue // GitHub lists them here too
+			}
+			one := store.Issue{URL: i.URL, Text: strings.TrimSpace(i.Title + "\n\n" + i.Body), By: i.User.Login, Closed: i.State != "open",
+				Trusted: slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, i.Association)}
+			for _, l := range i.Labels {
+				one.Feedback = one.Feedback || strings.Contains(strings.ToLower(l.Name), "bug") || strings.Contains(strings.ToLower(l.Name), "feedback")
+			}
+			out = append(out, one)
+		}
+		if !first || len(all) < 100 {
+			break
+		}
+	}
+	return out, nil
 }
 
 // Last is the last commit that touched a folder of the default branch.

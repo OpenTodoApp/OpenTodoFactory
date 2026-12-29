@@ -1,5 +1,6 @@
 // Package agent is the server's own model: it turns inputs into work and looks a project over, with the same tools any
-// agent has. It runs only with a key of the owner's, and only when a person asks.
+// agent has. It runs only with a key of the owner's, and only when a person asks or has the
+// project do it by itself.
 package agent
 
 import (
@@ -7,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -79,13 +81,14 @@ var (
 
 // Kinds of job.
 const (
-	Inbox  = "inbox"
-	Review = "review"
-	Ask    = "ask"
+	Inbox   = "inbox"
+	Discuss = "discuss"
+	Review  = "review"
+	Ask     = "ask"
 )
 
 // may are the tools of the model. It writes proposals and findings; it starts nothing, ships nothing and leaves GitHub alone.
-var may = []string{"project_map", "read", "search", "inbox", "pipeline", "findings", "propose", "settle_finding", "write_doc"}
+var may = []string{"project_map", "read", "search", "inbox", "discuss", "pipeline", "findings", "propose", "settle_finding", "write_doc"}
 
 const system = `You are the analyst inside OpenTodo Factory, where a product's features, requirements, tests and open changes are kept. People throw rough ideas and feedback in; you turn them into precise work that a coding agent can build without asking, and you keep the whole consistent.
 
@@ -112,6 +115,8 @@ func (a *Agent) task(kind, words string, refs []string, slug string) string {
 			return fmt.Sprintf("Turn these inputs of the project “%s” into work: %s. Leave the others alone.", slug, strings.Join(refs, ", "))
 		}
 		return fmt.Sprintf("Turn the inbox of the project “%s” into work.", slug)
+	case Discuss:
+		return fmt.Sprintf(`Think along about these inputs of the project “%s”, before anybody turns them into work: %s. For each, read it and what is near it, then write with discuss: what the person really needs, two or three ways to answer it that differ in more than size, with what each gives and costs in this product, the one you would take and why, and the questions only a person can answer, at most three. Go on from what is written under it already, and answer what a person asked there. Propose no changes this time.`, slug, strings.Join(refs, ", "))
 	case Review:
 		return fmt.Sprintf(`Look over the project “%s” as a careful product engineer who sees it for the first time. Read the features that are unfinished, that overlap or that matter most, not only the map. Write what you find with propose, as findings: features or requirements that contradict each other, things said twice, gaps a person would run into, and a few opportunities that what is built makes cheap. At most 15, each with what to do about it, and none that is on the list already. Do not propose changes this time.`, slug)
 	}
@@ -160,6 +165,63 @@ func (a *Agent) copy(j *Job) *Job {
 	c := *j
 	c.Steps = slices.Clone(j.Steps)
 	return &c
+}
+
+// Run looks each minute for projects that want the model to deal with what comes in by itself.
+func (a *Agent) Run(ctx context.Context, log *slog.Logger) {
+	for tick := time.NewTicker(time.Minute); ; {
+		select {
+		case <-ctx.Done():
+			tick.Stop()
+			return
+		case <-tick.C:
+		}
+		if err := a.Tend(ctx); err != nil && ctx.Err() == nil {
+			log.Warn("cannot look for new inputs", "error", err)
+		}
+	}
+}
+
+// Tend starts the jobs that projects want without asking.
+func (a *Agent) Tend(ctx context.Context) error {
+	if a.Key() == "" {
+		return nil
+	}
+	all, err := a.Tools.Store.AllProjects(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range all {
+		if p.Auto == store.AutoOff || a.busy(p.ID) {
+			continue
+		}
+		user, err := a.Tools.Store.Admin(ctx, p.ID)
+		if err != nil {
+			continue // nobody in whose name it could work
+		}
+		who := store.Actor{UserID: user, Name: Name, Kind: store.Agent}
+		refs, err := a.Tools.Store.Tend(ctx, who, &p)
+		if err != nil {
+			return err
+		}
+		if len(refs) == 0 {
+			continue
+		}
+		kind := Inbox
+		if p.Auto == store.AutoDiscuss {
+			kind = Discuss
+		}
+		if _, err := a.Start(who, &p, kind, "", refs); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *Agent) busy(project int64) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.ContainsFunc(a.jobs, func(j *Job) bool { return j.project == project && j.State == "running" })
 }
 
 // Jobs are a project's, the last first.

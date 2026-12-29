@@ -52,6 +52,9 @@ type Change struct {
 	Done     int      `json:"done"`
 	Tasks    int      `json:"tasks"`
 	Links    []Link   `json:"links"`
+	// Inputs are what people said that it answers, Quality how it is tested.
+	Inputs  []string `json:"inputs"`
+	Quality Quality  `json:"quality"`
 	// Work is who is on it now.
 	Work *Work `json:"work,omitempty"`
 }
@@ -89,7 +92,7 @@ type FullChange struct {
 	Design       string         `json:"design"`
 	TaskList     string         `json:"taskList"`
 	Requirements []FeatureDelta `json:"requirements"`
-	Inputs       []Input        `json:"inputs"`
+	FullInputs   []Input        `json:"said"`
 }
 
 // ParseRef reads OT-12, or 12.
@@ -147,7 +150,10 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 			all[i].Links = append(all[i].Links, l.Link)
 		}
 	}
-	return all, err
+	if err != nil {
+		return nil, err
+	}
+	return all, s.measure(ctx, p.ID, all)
 }
 
 func split(s string) []string {
@@ -210,7 +216,7 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 			d.Scenarios = cover(d.Name, d.Text, tests[d.Feature])
 		}
 	}
-	c.Inputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID})
+	c.FullInputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID})
 	return c, err
 }
 
@@ -475,6 +481,14 @@ func (t *tx) moveTo(c *row, stage, note string) error {
 	}
 	if c.stage == Proposed && t.who.Kind == Agent && !t.project.AgentsAccept && stage != Dropped {
 		return problem("%s is proposed and waits for a person's yes in the app. Ask them to accept it there, or to let agents accept in the project's settings.", ref)
+	}
+	if c.stage == Proposed && t.who.Kind == Agent && stage != Dropped {
+		var held bool
+		if err := t.QueryRowContext(t.ctx, "SELECT EXISTS (SELECT 1 FROM input_changes x JOIN inputs i ON i.id = x.input_id WHERE x.change_id = ? AND i.trust = 0)", c.id).Scan(&held); err != nil {
+			return err
+		} else if held {
+			return problem("%s answers someone the project does not know, so a person has to accept it.", ref)
+		}
 	}
 	if stage == Shipped {
 		return t.ship(c, note)

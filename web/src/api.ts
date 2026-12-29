@@ -1,0 +1,327 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+export type Stage = 'proposed' | 'backlog' | 'next' | 'building' | 'review' | 'shipped' | 'dropped'
+export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent'
+export type Op = 'add' | 'modify' | 'remove' | 'rename'
+export type TestState = '' | 'planned' | 'written' | 'passing' | 'failing'
+
+export interface Me {
+  id: number
+  email: string
+  name: string
+  role: 'owner' | 'member'
+}
+export interface Project {
+  slug: string
+  key: string
+  name: string
+  purpose: string
+  guide: string
+  hue: string
+  repo: string
+  agentsAccept: boolean
+  shipOnMerge: boolean
+  synced: number
+  role: 'admin' | 'editor' | 'viewer'
+}
+export interface Status {
+  version: string
+  setup: boolean
+  me?: Me
+  ai?: boolean
+  github?: boolean
+  mcp?: string
+  projects?: Project[]
+}
+export interface Counts {
+  features: number
+  requirements: number
+  tests: Record<string, number>
+  stages: Partial<Record<Stage, number>>
+  inputs: number
+  findings: number
+}
+export interface Feature {
+  slug: string
+  title: string
+  purpose: string
+  area: string
+  rev: number
+  updated: number
+  built: number
+  coming: number
+  state: 'planned' | 'built' | 'changing'
+  changes: string[]
+  tests: Record<string, number>
+  feedback: number
+}
+export interface Scenario {
+  name: string
+  state: TestState
+}
+export interface Delta {
+  op: Op
+  name: string
+  newName?: string
+  text?: string
+}
+export interface Coming extends Delta {
+  change: string
+  title: string
+  stage: Stage
+}
+export interface Requirement {
+  name: string
+  text: string
+  evidence?: string
+  scenarios: Scenario[]
+  next?: Coming[]
+}
+export interface Test {
+  id: number
+  feature: string
+  requirement: string
+  scenario: string
+  title: string
+  kind: string
+  ref: string
+  state: TestState
+  updated: number
+}
+export interface Doc {
+  slug: string
+  title: string
+  section: string
+  body?: string
+  features: string[]
+  origin?: string
+  updated: number
+}
+export interface Input {
+  ref: string
+  kind: 'idea' | 'feedback'
+  feature: string
+  text: string
+  state: 'new' | 'done' | 'dismissed'
+  outcome: string
+  by: string
+  byKind: string
+  created: number
+  closed: number
+  changes: string[]
+}
+export interface FullFeature extends Feature {
+  doc: string
+  requirements: Requirement[]
+  new: Coming[]
+  testList: Test[]
+  docs: Doc[]
+  said: Input[]
+}
+export interface Link {
+  kind: string
+  url: string
+  title: string
+  state: string
+}
+export interface Work {
+  who: string
+  note: string
+  started: number
+  beat: number
+  quiet: boolean
+}
+export interface Quality {
+  scenarios: number
+  planned: number
+  passing: number
+  failing: number
+}
+export interface Change {
+  ref: string
+  slug: string
+  title: string
+  stage: Stage
+  priority: Priority
+  by: string
+  byKind: string
+  created: number
+  updated: number
+  shipped: number
+  features: string[]
+  waits: string[]
+  deltas: number
+  done: number
+  tasks: number
+  links: Link[]
+  inputs: string[]
+  quality: Quality
+  work?: Work
+}
+export interface FeatureDelta extends Delta {
+  feature: string
+  before?: string
+  scenarios: Scenario[]
+}
+export interface FullChange extends Change {
+  why: string
+  design: string
+  taskList: string
+  requirements: FeatureDelta[]
+  said: Input[]
+}
+export interface Ready {
+  ready: (Change & { beside: string[] })[]
+  blocked: { ref: string; title: string; on: string[] }[]
+}
+export interface Finding {
+  ref: string
+  kind: 'duplicate' | 'inconsistency' | 'gap' | 'opportunity' | 'question'
+  severity: 'high' | 'medium' | 'low'
+  title: string
+  detail: string
+  refs: string[]
+  state: 'open' | 'resolved' | 'dismissed'
+  outcome: string
+  by: string
+  byKind: string
+  created: number
+}
+export interface Event {
+  id: number
+  at: number
+  by: string
+  byKind: string
+  verb: string
+  ref: string
+  title: string
+  note: string
+}
+export interface Pass extends Change {
+  requirements: FeatureDelta[]
+  events: Event[]
+  checks: Test[]
+}
+export interface Trace {
+  inputs: Input[]
+  changes: Pass[]
+}
+export interface Revision {
+  rev: number
+  by: string
+  byKind: string
+  reason: string
+  at: number
+  text: string
+}
+export interface Hit {
+  kind: 'feature' | 'change' | 'doc'
+  ref: string
+  part: string
+  title: string
+  piece: string
+}
+export interface Job {
+  id: number
+  kind: 'inbox' | 'review' | 'ask'
+  state: 'running' | 'done' | 'failed' | 'stopped'
+  by: string
+  started: number
+  ended: number
+  steps: { at: number; what: string; text: string }[]
+  error: string
+  in: number
+  out: number
+}
+export interface Person extends Me {
+  in: Project['role']
+}
+export interface Token {
+  id: number
+  name: string
+  readOnly: boolean
+  created: number
+  used: number
+  app: boolean
+}
+
+export class Refused extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
+/** Asks the server. What it refuses is thrown in its own words. */
+export async function ask<T = void>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch('/api/v1' + path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new Refused('offline', 'The server cannot be reached.', 0)
+  }
+  if (!res.ok) {
+    const said = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null
+    throw new Refused(said?.error?.code ?? 'internal', said?.error?.message ?? res.statusText, res.status)
+  }
+  if (res.status === 204) return undefined as T
+  return (res.headers.get('Content-Type')?.startsWith('application/json') ? res.json() : res.text()) as Promise<T>
+}
+
+// What was read last, by address, so that a page seen before shows at once while it is asked for again.
+const seen = new Map<string, unknown>()
+export const forget = () => seen.clear()
+
+// Pages ask again when the project's stream says that something changed.
+const ears = new Set<() => void>()
+export const refresh = () => ears.forEach((ear) => ear())
+
+export function useLive(project: string | undefined) {
+  useEffect(() => {
+    if (!project || typeof EventSource === 'undefined') return
+    const stream = new EventSource(`/api/v1/projects/${project}/live`)
+    let first = true
+    stream.addEventListener('hello', () => {
+      if (!first) refresh() // the connection was lost: something may have been missed
+      first = false
+    })
+    stream.addEventListener('changed', refresh)
+    return () => stream.close()
+  }, [project])
+}
+
+/** Reads something and keeps it up to date. */
+export function useData<T>(path: string | null): { data?: T; error?: Refused; again: () => void } {
+  const [, draw] = useState(0)
+  const [error, setError] = useState<Refused>()
+  const last = useRef(0)
+  const again = useCallback(() => {
+    if (!path) return
+    const turn = ++last.current
+    ask<T>('GET', path).then(
+      (got) => {
+        if (JSON.stringify(seen.get(path)) !== JSON.stringify(got)) seen.set(path, got)
+        if (turn !== last.current) return
+        setError(undefined)
+        draw((n) => n + 1)
+      },
+      (e: Refused) => turn === last.current && setError(e),
+    )
+  }, [path])
+  useEffect(() => {
+    setError(undefined)
+    again()
+    ears.add(again)
+    return () => {
+      ears.delete(again)
+    }
+  }, [again])
+  return { data: path ? (seen.get(path) as T | undefined) : undefined, error, again }
+}

@@ -34,11 +34,15 @@ const usage = `otf: OpenTodo Factory in a terminal
   otf read REF...                          features, changes (OT-12), pages (docs/slug), "feature#Requirement"; -outline for names only
   otf search WORDS...                      find features, requirements, changes and pages
 
+  otf trace REF                            its whole way: who asked, what was made of it, what was built, how it is tested
+
   otf add TEXT                             keep an idea; -feature SLUG makes it feedback. "-" reads the standard input
   otf inbox                                ideas and feedback nobody turned into work yet
+  otf discuss REF TEXT                     think along about an input before it becomes work; "-" reads the standard input
   otf propose FILE                         write features, changes and findings from JSON; "-" reads the standard input
   otf findings                             duplicates, contradictions, gaps, opportunities
 
+  otf ready                                what can be built now, and what waits for what
   otf pipeline [STAGE]                     what is next, and who is on what
   otf plan REF... [-stage S] [-before REF] [-priority P]
   otf brief REF...                         everything needed to build these
@@ -189,7 +193,13 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		return errors.Join(need(1), c.call(ctx, "read", a))
 	case "search":
 		return c.call(ctx, "search", args{"query": strings.Join(words, " ")})
-	case "add":
+	case "add", "discuss":
+		if command == "discuss" {
+			if err := need(2); err != nil {
+				return err
+			}
+			words = words[1:]
+		}
 		body := strings.Join(words, " ")
 		if body == "-" {
 			raw, err := io.ReadAll(in)
@@ -198,6 +208,9 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 			}
 			body = string(raw)
 		}
+		if command == "discuss" {
+			return c.call(ctx, "discuss", args{"ref": first, "text": body})
+		}
 		a := args{"text": body}
 		if *feature != "" {
 			a["feature"], a["kind"] = *feature, "feedback"
@@ -205,6 +218,10 @@ func run(ctx context.Context, argv []string, in io.Reader, out io.Writer) error 
 		return c.call(ctx, "add_input", a)
 	case "inbox":
 		return c.call(ctx, "inbox", args{})
+	case "trace":
+		return errors.Join(need(1), c.call(ctx, "trace", args{"ref": first}))
+	case "ready":
+		return c.call(ctx, "ready", args{})
 	case "findings":
 		return c.call(ctx, "findings", args{})
 	case "propose":
