@@ -1124,7 +1124,7 @@ func (s *Store) SetLinks(ctx context.Context, who Actor, p *Project, ref string,
 				return err
 			}
 		}
-		return nil
+		return t.merges(&c)
 	})
 }
 

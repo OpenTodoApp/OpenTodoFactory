@@ -30,7 +30,7 @@ export const EXCEPT: Record<Exception, string> = {
 export const STAYS: Record<Kind, string> = {
   solved: 'A reply that is posted stays readable on GitHub. If your answer is another, an agent reopens the issue.',
   look: 'What is built already stays until you answer.',
-  merge: 'What is not merged yet waits for you. What is merged stays in until you answer.',
+  merge: 'After “Undo it” you choose: it stays in, or an agent takes it out again.',
 }
 
 export const useRules = () => {
@@ -44,25 +44,45 @@ export function useSetRule() {
 }
 
 /** The rule as a sentence. With `set`, the words that can be chosen are pressed to change them. */
-export function Sentence({ of: r, set }: { of: Rule; set?: (r: Rule) => void }) {
+export function Sentence({
+  of: r,
+  set,
+  large,
+  small,
+}: {
+  of: Rule
+  set?: (r: Rule) => void
+  large?: boolean
+  /** Also where its words can be chosen. */
+  small?: boolean
+}) {
   const [on, setOn] = useState<Slot>()
   const words = { from: r.kind === 'solved' ? FROM : {}, answer: ANSWERS[r.kind] }
   const word = (k: Slot) =>
     set && Object.keys(words[k]).length > 1 ? (
-      <button
-        type="button"
+      // No <button>: that is one box, which breaks a sentence apart where its line ends.
+      <span
+        role="button"
+        tabIndex={0}
         aria-expanded={on === k}
         onClick={() => setOn(on === k ? undefined : k)}
-        className={`border-b-2 border-dotted border-accent text-start font-semibold text-strong ${on === k ? 'bg-accent-soft' : 'hover:bg-hover'}`}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          setOn(on === k ? undefined : k)
+        }}
+        className={`cursor-pointer rounded-sm font-semibold text-strong underline decoration-accent decoration-dotted decoration-2 underline-offset-[0.3em] ${on === k ? 'bg-accent-soft' : 'hover:bg-hover'}`}
       >
         {t(words[k][r[k]])}
-      </button>
+      </span>
     ) : (
       <span className="font-semibold text-strong">{t(words[k][r[k]])}</span>
     )
   return (
     <>
-      <p className={`text-default ${set ? 'text-title leading-8 font-normal' : 'text-prose'}`}>
+      <p
+        className={`text-default ${large ? 'text-title leading-snug font-normal' : set && !small ? 'text-title leading-8 font-normal' : small ? 'text-prose leading-7' : 'text-prose'}`}
+      >
         {t('When')} <span className="font-semibold text-strong">{t(WHEN[r.kind])}</span>
         {r.kind === 'solved' && <>, {word('from')}</>}
         {r.except.map((x, n) => (
@@ -103,7 +123,7 @@ export function Sentence({ of: r, set }: { of: Rule; set?: (r: Rule) => void }) 
 }
 
 /** The questions of the last days that a rule would have answered. */
-const saved = (r: Rule, asked: Preview[]) =>
+export const saved = (r: Rule, asked: Preview[]) =>
   asked.filter((p) => p.answers.includes(r.answer) && (r.from !== 'trusted' || p.trusted))
 
 /** A rule before it is on: its sentence to change, what it would have saved, and the button that switches it on. */
