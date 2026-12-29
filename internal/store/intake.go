@@ -73,12 +73,14 @@ func (s *Store) Sources(ctx context.Context, p *Project) (map[string]string, err
 	return at, nil
 }
 
+const actionsBot = "github-actions[bot]"
+
 func (s *Store) takeIssues(ctx context.Context, who Actor, p *Project, all []Issue, at map[string]string) error {
 	var fresh []Issue
 	gone := map[string]string{}
 	for _, i := range all {
 		ref, have := at[i.URL]
-		trusted := i.Trusted || p.Trusts(i.By)
+		trusted := i.Trusted || p.Trusts(i.By) || i.By == actionsBot // only the repository's own workflows write as it
 		switch {
 		case have && i.Closed && ref != "":
 			gone[ref] = "Closed on GitHub."
@@ -96,7 +98,7 @@ func (s *Store) takeIssues(ctx context.Context, who Actor, p *Project, all []Iss
 	return s.write(ctx, who, p, func(t *tx) error {
 		for _, i := range slices.Backward(fresh) { // the oldest first
 			kind := "idea"
-			if i.Feedback {
+			if i.Feedback || strings.HasSuffix(i.By, "[bot]") {
 				kind = "feedback"
 			}
 			if len(i.Text) > 50_000 {
@@ -168,36 +170,6 @@ func (s *Store) LetIn(ctx context.Context, who Actor, p *Project, ref string) er
 	})
 }
 
-// Note is a turn of the talk about an input, before it becomes work.
-type Note struct {
-	By     string `json:"by"`
-	ByKind string `json:"byKind"`
-	At     int64  `json:"at"`
-	Text   string `json:"text"`
-}
-
-// Discuss adds to the talk about an input.
-func (s *Store) Discuss(ctx context.Context, who Actor, p *Project, ref, words string) error {
-	return s.write(ctx, who, p, func(t *tx) error {
-		if words = strings.TrimSpace(words); words == "" || len(words) > 50_000 {
-			return problem("Write something, up to 50,000 characters.")
-		}
-		id, said, err := t.input(ref)
-		if err != nil {
-			return err
-		}
-		if err := t.exec("INSERT INTO notes (input_id, by, by_kind, at, text) VALUES (?, ?, ?, ?, ?)", id, who.Name, who.Kind, t.now, words); err != nil {
-			return err
-		}
-		if who.Kind == Human { // the model may go on from here
-			if err := t.exec("UPDATE inputs SET tended = 0 WHERE id = ?", id); err != nil {
-				return err
-			}
-		}
-		return t.note("discussed", strings.ToUpper(ref), short(said), short(words))
-	})
-}
-
 // How much the model does by itself: what a day may cost has an end.
 const (
 	TendsADay   = 24
@@ -212,7 +184,7 @@ func (s *Store) Tend(ctx context.Context, who Actor, p *Project) (refs []string,
 		return nil, nil
 	}
 	refs, err = list(ctx, s.rd, text, `SELECT ?2 || '-' || num FROM inputs WHERE project_id = ?1 AND state = 'new' AND trust = 1 AND tended = 0 AND created_at < ?3
-	  AND NOT EXISTS (SELECT 1 FROM notes n WHERE n.input_id = inputs.id AND n.at >= ?3)
+	  AND NOT EXISTS (SELECT 1 FROM messages n WHERE n.project_id = ?1 AND n.num = inputs.num AND n.at >= ?3)
 	  AND (SELECT count(*) FROM events WHERE project_id = ?1 AND verb = 'tended' AND at > ?4) < ?5 ORDER BY id LIMIT ?6`,
 		p.ID, p.Key, s.Now().Unix()-tendSettles, s.Now().Unix()-86400, TendsADay, tendAtOnce)
 	if err != nil || len(refs) == 0 {

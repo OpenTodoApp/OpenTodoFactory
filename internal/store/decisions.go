@@ -323,21 +323,21 @@ func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, o
 		if err := t.apply(accepts, drops); err != nil {
 			return err
 		}
-		for _, r := range d.Refs { // the talk about an input goes on from here
-			var id int64
+		for _, r := range d.Refs { // the talk goes on from here, and an agent takes it up
 			num, err := ParseRef(p, r)
 			if err != nil {
 				continue
 			}
-			if err := t.QueryRowContext(ctx, "SELECT id FROM inputs WHERE project_id = ? AND num = ? AND state = 'new'", p.ID, num).Scan(&id); noRows(err) {
+			var there bool
+			if err := t.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM inputs WHERE project_id = ?1 AND num = ?2 AND state = 'new') OR EXISTS (SELECT 1 FROM changes WHERE project_id = ?1 AND num = ?2 AND stage IN "+open+")", p.ID, num).Scan(&there); err != nil {
+				return err
+			} else if !there {
 				continue
-			} else if err != nil {
+			}
+			if err := t.say(num, d.Question+"\n\n**"+words+"**", "", ""); err != nil {
 				return err
 			}
-			if err := t.exec("INSERT INTO notes (input_id, by, by_kind, at, text) VALUES (?, ?, ?, ?, ?)", id, who.Name, who.Kind, t.now, d.Question+"\n\n**"+words+"**"); err != nil {
-				return err
-			}
-			if err := t.exec("UPDATE inputs SET tended = 0 WHERE id = ?", id); err != nil {
+			if err := t.exec("UPDATE inputs SET tended = 0 WHERE project_id = ? AND num = ?", p.ID, num); err != nil {
 				return err
 			}
 		}

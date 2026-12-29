@@ -1,7 +1,9 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -64,6 +66,8 @@ type Change struct {
 	Trial string `json:"trial"`
 	// Asks are its open tasks that only a person can do.
 	Asks []spec.Ask `json:"asks,omitempty"`
+	// Waiting is since when a person's message waits for an agent.
+	Waiting int64 `json:"waiting,omitempty"`
 	// Unclear are those that seem to be a person's, but do not tell them what to do. Nobody is asked them.
 	Unclear []spec.Ask `json:"unclear,omitempty"`
 	// Summary is what changes for who uses the product, in a sentence or two of plain words.
@@ -113,6 +117,7 @@ type FullChange struct {
 	FullInputs   []Input        `json:"said"`
 	Decisions    []Decision     `json:"decisions"`
 	Images       []Image        `json:"images"`
+	Talk         []Note         `json:"talk"`
 }
 
 // ParseRef reads OT-12, or 12.
@@ -135,7 +140,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 		var priority int
 		var tasks, features, waits, who, note string
 		err := r.Scan(&c.ID, &num, &c.Slug, &c.Title, &c.Stage, &priority, &c.By, &c.ByKind, &c.Origin, &c.Created, &c.Updated, &c.Shipped, &c.Trial, &c.Summary, &c.Gist,
-			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &who, &note, &started, &beat)
+			&tasks, &features, &waits, &c.Deltas, &c.Before, &c.After, &c.Waiting, &who, &note, &started, &beat)
 		c.Ref, c.Priority, c.Links = p.ref(num), Priorities[priority], []Link{}
 		c.Done, c.Tasks = spec.Tasks(tasks)
 		for _, a := range spec.Asks(tasks) {
@@ -158,6 +163,7 @@ func (s *Store) changes(ctx context.Context, p *Project, where, order string, ar
 	  (SELECT count(*) FROM deltas WHERE change_id = c.id),
 	  coalesce((SELECT max(id) FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind = 'before'), 0),
 	  coalesce((SELECT id FROM images i WHERE i.project_id = c.project_id AND i.ref = '`+p.Key+`-' || c.num AND kind <> 'before' ORDER BY kind = 'after' DESC, id DESC LIMIT 1), 0),
+	  coalesce((SELECT min(at) FROM messages m WHERE m.project_id = c.project_id AND m.num = c.num AND m.waits = 1), 0),
 	  coalesce(w.who, ''), coalesce(w.note, ''), coalesce(w.started_at, 0), coalesce(w.beat_at, 0)
 	  FROM changes c LEFT JOIN runs w ON w.id = (SELECT max(id) FROM runs WHERE change_id = c.id AND ended_at = 0)
 	  WHERE c.project_id = ? `+where+` ORDER BY `+order, append([]any{p.ID}, args...)...)
@@ -274,6 +280,12 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 		if d.Op == spec.Add || d.Op == spec.Modify {
 			d.Scenarios = cover(d.Name, d.Text, tests[d.Feature])
 		}
+	}
+	var talk string
+	if err := s.rd.QueryRowContext(ctx, "SELECT "+talkOf("c")+" FROM changes c WHERE id = ?", c.ID).Scan(&talk); err != nil {
+		return nil, err
+	} else if err := json.Unmarshal([]byte(talk), &c.Talk); err != nil {
+		return nil, err
 	}
 	if c.FullInputs, err = s.Inputs(ctx, p.ID, InputFilter{change: c.ID}); err != nil {
 		return nil, err
@@ -656,6 +668,7 @@ func (t *tx) ship(c *row, note string) error {
 
 // Start says that someone begins to build changes. It fails whole when one is not ready or someone else is on it.
 func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string, agent string, takeOver bool) error {
+	agent = cmp.Or(strings.TrimSpace(agent), who.Name)
 	return s.write(ctx, who, p, func(t *tx) error {
 		var bad Problems
 		for _, ref := range refs {
@@ -691,12 +704,26 @@ func (s *Store) Start(ctx context.Context, who Actor, p *Project, refs []string,
 			if err := t.exec("INSERT INTO runs (change_id, user_id, who, started_at, beat_at) VALUES (?, ?, ?, ?, ?)", c.id, who.UserID, agent, t.now, t.now); err != nil {
 				return err
 			}
+			// Whoever begins has the whole brief, with what people wrote: a yes to build it is answered by that.
+			if err := t.exec("UPDATE messages SET waits = 0, read_at = iif(read_at = 0, ?, read_at), read_by = iif(read_by = '', ?, read_by) WHERE project_id = ? AND num = ? AND waits = 1 AND wish = 'go'", t.now, agent, p.ID, c.num); err != nil {
+				return err
+			}
 			if err := t.note("started", p.ref(c.num), c.title, agent); err != nil {
 				return err
 			}
 		}
 		if bad != nil {
 			return bad
+		}
+		if p.AtOnce > 0 && who.Kind == Agent {
+			names, err := list(ctx, t, text, "SELECT ?2 || '-' || c.num || ' (' || r.who || ')' FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.beat_at > ?3 AND c.stage = 'building' ORDER BY c.num",
+				p.ID, p.Key, s.Now().Add(-QuietAfter).Unix())
+			if err != nil {
+				return err
+			}
+			if len(names) > p.AtOnce {
+				return problem("This project lets agents build %d at the same time, and with this it would be %s. Nothing was started: wait until one is in review, or take fewer.", p.AtOnce, strings.Join(names, ", "))
+			}
 		}
 		return nil
 	})
@@ -864,6 +891,9 @@ func (s *Store) DeleteChange(ctx context.Context, who Actor, p *Project, ref str
 			return problem("%s is shipped and part of the history.", p.ref(c.num))
 		}
 		if err := t.unindex("change", p.ref(c.num)); err != nil {
+			return err
+		}
+		if err := t.exec("DELETE FROM messages WHERE project_id = ? AND num = ?", p.ID, c.num); err != nil {
 			return err
 		}
 		if err := t.exec("DELETE FROM changes WHERE id = ?", c.id); err != nil {

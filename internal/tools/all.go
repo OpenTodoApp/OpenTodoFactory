@@ -25,6 +25,17 @@ const wording = "A requirement's text says what the product SHALL or MUST do, th
 
 // All are the tools, in the order an agent meets them.
 var All = []Tool{
+	tool("next", "What waits for you", "What waits for an agent now, the first to take first: messages from people, work that was left, and what is accepted, each with the rules for it. Call it when you are asked to check Factory, on a schedule, or when you are done with something.", false, nil, Schema{"project": project},
+		func(ctx context.Context, c *call, _ only) (string, error) {
+			q, err := c.Store.Queue(ctx, c.project)
+			if err == nil && c.Actor.Kind == store.Agent {
+				err = c.Store.Checked(ctx, c.Actor, c.project)
+			}
+			if err != nil {
+				return "", err
+			}
+			return dossier.Next(c.project, q) + c.link("Factory"), nil
+		}),
 	tool("list_projects", "Projects", "The projects you can work in. Start here, then project_map.", false, nil, Schema{},
 		func(ctx context.Context, c *call, _ struct{}) (string, error) {
 			all, err := c.Store.Projects(ctx, c.UserID)
@@ -99,14 +110,14 @@ var All = []Tool{
 			ref, err := c.Store.AddInput(ctx, c.Actor, c.project, in.Kind, in.Feature, in.Text)
 			return ref + " is in the inbox: " + c.Address + "/" + c.project.Slug + "/inbox/" + ref, err
 		}),
-	tool("discuss", "Discuss an input", "Adds to the talk about an input before it becomes work: what you found out, or an answer to what a person asked there. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref", "text"},
-		Schema{"project": project, "ref": str("The input, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask.")},
+	tool("discuss", "Answer a person", "Writes under an idea, feedback or a change: an answer to what a person wrote there, or what you found out. It marks their messages as answered. When a person has to choose between ways, use ask instead: they get buttons.", true, []string{"ref", "text"},
+		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask.")},
 		func(ctx context.Context, c *call, in struct {
 			Project string `json:"project"`
 			Ref     string `json:"ref"`
 			Text    string `json:"text"`
 		}) (string, error) {
-			return "It is under " + in.Ref + ", for people to answer: " + c.Address + "/" + c.project.Slug + "/inbox/" + in.Ref, c.Store.Discuss(ctx, c.Actor, c.project, in.Ref, in.Text)
+			return "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref), c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
 		}),
 	tool("propose", "Propose features, changes and findings",
 		"Writes work into the project, whole or not at all: new features, changes to them, findings (duplicates, inconsistencies, gaps, opportunities, questions) and what became of inputs. It says everything that is wrong at once, so correct it and send it again. "+
@@ -139,7 +150,10 @@ var All = []Tool{
 			for _, ref := range slices.Concat(got.Changes, got.Features) {
 				out += "- " + ref + ": " + c.at(ref) + "\n"
 			}
-			if got.Stage == store.Proposed && slices.ContainsFunc(in.Changes, func(x store.ProposedChange) bool { return x.Ref == "" }) {
+			if len(got.Accepted) > 0 {
+				out += "\nA person had pressed “Build it” on what this came from, so it is accepted, before what else waits to be built: " + strings.Join(got.Accepted, ", ") + ". Go on with start_work when it is your turn to build.\n"
+			}
+			if got.Stage == store.Proposed && len(got.Accepted) == 0 && slices.ContainsFunc(in.Changes, func(x store.ProposedChange) bool { return x.Ref == "" }) {
 				out += "\nNew changes wait for a person to accept them there. Give them the link."
 			}
 			return out, nil
@@ -273,13 +287,19 @@ var All = []Tool{
 			return dossier.Trace(in.Ref, t), nil
 		}),
 	tool("set_pipeline", "Plan the pipeline", "Moves changes to a stage, puts them in order, or sets their priority. The refs keep the order given.", true, []string{"refs"},
-		Schema{"project": project, "refs": array(text, "Changes such as OT-12."), "stage": oneOf("Left out, they stay where they are.", stages...), "before": str("Put them just before this change, at the “start” or at the “end”."), "priority": oneOf("", store.Priorities...)},
+		Schema{"project": project, "refs": array(text, "Changes such as OT-12."), "stage": oneOf("Left out, they stay where they are.", stages...), "before": str("Put them just before this change, at the “start” or at the “end”."), "priority": oneOf("", store.Priorities...), "because": Schema{"type": "integer", "description": "To accept proposed changes for a person: the number of the message in which they said to go ahead, under the change or under the idea or feedback it came from."}},
 		func(ctx context.Context, c *call, in struct {
 			someRefs
+			Because  int64  `json:"because"`
 			Stage    string `json:"stage"`
 			Before   string `json:"before"`
 			Priority string `json:"priority"`
 		}) (string, error) {
+			if in.Because > 0 {
+				if err := c.Store.AcceptFor(ctx, c.Actor, c.project, in.Refs, in.Because); err != nil {
+					return "", err
+				}
+			}
 			if in.Stage != "" || in.Before != "" {
 				if err := c.Store.Move(ctx, c.Actor, c.project, in.Refs, in.Stage, in.Before); err != nil {
 					return "", err
@@ -348,6 +368,9 @@ var All = []Tool{
 				if in.Tasks != nil || in.Stage != "" {
 					out += "\n\nNobody is asked this task, and it keeps the change from review: " + a.Lacks + ".\n" + a.Line
 				}
+			}
+			if now.Waiting > 0 {
+				out += "\n\nA person wrote under it and waits. Take it into account, and answer with discuss.\n" + dossier.Talk(now.Talk)
 			}
 			if len(now.Decisions) > 0 {
 				out += "\n\nDecisions about it:\n" + dossier.Decisions(now.Decisions)

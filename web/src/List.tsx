@@ -6,6 +6,7 @@ import { need, theirs } from './need'
 import { inline } from './md'
 import { Ago, Num, PriorityMark, STAGE, STAGE_SAYS, useHere, useMinute, Who } from './parts'
 import { plain } from './plain'
+import { isAlert, place, useQueue } from './queue'
 import { Link } from './router'
 import { Button } from './ui/Button'
 import { hueOf, type Hue } from './ui/Chip'
@@ -93,6 +94,8 @@ export function Sign({ of: w }: { of: Work }) {
 
 /** Where a change stands, in a few words. */
 export function Standing({ of: c }: { of: Change }) {
+  const { project } = useHere()
+  const { find } = useQueue()
   if (c.work)
     return (
       <>
@@ -100,6 +103,8 @@ export function Standing({ of: c }: { of: Change }) {
       </>
     )
   const n = need(c)
+  const line = find(c.ref)
+  if (line && c.waiting) return t('waits for an agent, {place}', { place: place(line.place) })
   if (n === 'try')
     return (
       <span className="text-warning">
@@ -108,6 +113,8 @@ export function Standing({ of: c }: { of: Change }) {
           : t('out, to be tried')}
       </span>
     )
+  if (line && project.starts && !line.waits.length && ['start', 'agents', 'unclear'].includes(n))
+    return t('queued for an agent, {place}', { place: place(line.place) })
   if (c.left) return t('begun, and nobody is on it')
   if (c.waits.length && c.stage !== 'shipped') return t('waits for {refs}', { refs: c.waits.join(', ') })
   if (c.stage === 'shipped') return c.shipped ? t('released {time}', { time: ago(c.shipped) }) : t('released')
@@ -279,20 +286,35 @@ function Marks({ c }: { c: Change }) {
 export const isPull = (url: string) => /[/]pull[/]/.test(url)
 
 /** An idea or feedback as a row of a list. */
-export function InputRow({ input: i, children }: { input: Input; children?: ReactNode }) {
+export function InputRow({
+  input: i,
+  lead,
+  queued,
+  children,
+}: {
+  input: Input
+  lead?: ReactNode
+  /** It stands in the queue already, which need not be said again. */
+  queued?: boolean
+  children?: ReactNode
+}) {
+  const { find } = useQueue()
   const { project } = useHere()
   const areas = useAreas()
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   const closed = i.state !== 'new'
+  const line = find(i.ref)
+  const alert = isAlert(i)
   return (
     <Shape
+      lead={lead}
       icon={
         <span
-          data-hue={closed ? 'slate' : i.kind === 'idea' ? 'yellow' : 'cyan'}
-          data-tip={t(i.kind === 'idea' ? 'An idea' : 'Feedback from someone who uses it')}
+          data-hue={closed || alert ? 'slate' : i.kind === 'idea' ? 'yellow' : 'cyan'}
+          data-tip={t(alert ? 'Automatic alert' : i.kind === 'idea' ? 'An idea' : 'Feedback from someone who uses it')}
           className="z-raised mt-[3px] text-hue-solid"
         >
-          <Icon name={i.kind === 'idea' ? 'lightbulb' : 'message-square'} />
+          <Icon name={alert ? 'bell' : i.kind === 'idea' ? 'lightbulb' : 'message-square'} />
         </span>
       }
       href={`/${project.slug}/inbox/${i.ref}`}
@@ -302,6 +324,8 @@ export function InputRow({ input: i, children }: { input: Input; children?: Reac
           {areas([i.feature]).map((a) => (
             <Label key={a}>{a}</Label>
           ))}
+          {line && !queued && <Label hue="blue">{t('Queued, {place}', { place: place(line.place) })}</Label>}
+          {!closed && !line && i.notes.at(-1)?.byKind === 'agent' && <Label hue="orange">{t('Answered')}</Label>}
           {i.held && <Label hue="orange">{t('Held')}</Label>}
           {children}
         </>
@@ -580,13 +604,9 @@ export function AtWork({ change: c, title = true, asks }: { change: Change; titl
         </ol>
       )}
       {w.note && (
-        <details className="group border-t border-soft px-4 py-2 text-body text-muted">
-          <summary className="flex cursor-pointer list-none items-center gap-2 hover:text-default">
-            <Icon name="chevron-right" size="xs" className="mx-0.5 transition-transform group-open:rotate-90" />
-            {t('Last word from the agent')}
-          </summary>
-          <p className="ms-6 mt-1 wrap-anywhere">{inline(w.note)}</p>
-        </details>
+        <p className="border-t border-soft px-4 py-2 text-body text-muted wrap-anywhere">
+          <span className="font-medium text-default">{t('Last word:')}</span> {inline(w.note)}
+        </p>
       )}
     </section>
   )

@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
 import { AddInput } from '../AddInput'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
+import { Conversation, HandOver, InLine, InputList } from '../Hand'
+import { HandOff } from '../HandOff'
 import { t } from '../i18n'
-import { Box, Comment, Head, InputRow, isPull, Label, Row, Sheet, State, Talk, useAreas, Verdict } from '../List'
+import { Box, Comment, Head, isPull, Label, Row, Sheet, State, useAreas, Verdict } from '../List'
 import { Markdown } from '../md'
 import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
-import { plain } from '../plain'
+import { plain, tidy } from '../plain'
+import { isAlert, useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -20,6 +23,7 @@ export default function InboxPage({ open }: { open?: string }) {
   const { data, error } = useData<Input[]>(open ? base + '/inputs' : `${base}/inputs?state=${state}`)
   const { data: decisions } = useData<Decision[]>(open ? null : base + '/decisions?state=waiting')
   const job = useJob()
+  const [handing, setHanding] = useState<string[]>()
   const [adding, setAdding] = useState(false)
   if (open) {
     const i = data?.find((x) => x.ref === open)
@@ -34,7 +38,6 @@ export default function InboxPage({ open }: { open?: string }) {
     )
   }
   const ideas = data?.filter((i) => i.kind === 'idea').toSorted((a, b) => b.created - a.created)
-  const waiting = ideas?.filter((i) => !i.held) ?? []
   const asks = new Set(decisions?.flatMap((d) => d.refs))
   return (
     <Page
@@ -42,12 +45,6 @@ export default function InboxPage({ open }: { open?: string }) {
       actions={
         edit && (
           <>
-            {state === 'new' && waiting.length > 0 && (
-              <Button disabled={!!job.running} onClick={() => job.start('inbox', [], prompt(project.slug))}>
-                <Icon name="sparkles" />
-                {t('Turn into work')}
-              </Button>
-            )}
             <Button variant="primary" onClick={() => setAdding(true)}>
               <Icon name="plus" />
               {t('New idea')}
@@ -74,32 +71,18 @@ export default function InboxPage({ open }: { open?: string }) {
         </Empty>
       )}
       {!!ideas?.length && (
-        <Box
+        <InputList
           title={state === 'new' ? t('To shape') : state === 'done' ? t('Became work') : t('Dismissed')}
-          count={ideas.length}
-        >
-          {ideas.map((i) => (
-            <li key={i.ref} className="border-t border-soft first:border-0">
-              <InputRow input={i}>{asks.has(i.ref) && <Label hue="orange">{t('Waits for you')}</Label>}</InputRow>
-            </li>
-          ))}
-        </Box>
+          inputs={ideas}
+          hand={edit && state === 'new' ? setHanding : undefined}
+          label={(i) => asks.has(i.ref) && <Label hue="orange">{t('Waits for you')}</Label>}
+        />
       )}
       {adding && <AddInput open kind="idea" onClose={() => setAdding(false)} />}
-      {job.told && <NoKey prompt={job.told} onClose={job.close} />}
+      {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>
   )
 }
-
-const prompt = (project: string, refs?: string) =>
-  refs
-    ? t(
-        'In the OpenTodo Factory project “{project}”, turn {refs} into work: read it and what is near it, then propose.',
-        { project, refs },
-      )
-    : t('In the OpenTodo Factory project “{project}”, call inbox and turn everything in it into work with propose.', {
-        project,
-      })
 
 type Doing = ReturnType<typeof useJob>
 
@@ -234,7 +217,8 @@ const STEPS = ['The idea', 'The direction', 'The shape', 'In development', 'Out'
 
 /** One idea on its way to being built: where it is, and the one thing to do next. */
 function One({ input: i, job }: { input: Input; job: Doing }) {
-  const { project, edit, status } = useHere()
+  const { project, edit } = useHere()
+  const { find } = useQueue()
   const root = `/projects/${project.slug}`
   const base = `${root}/inputs/${i.ref}`
   const { data: waiting } = useData<Decision[]>(`${root}/decisions?ref=${i.ref}`)
@@ -251,23 +235,18 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const proposed = made.filter((c) => c.stage === 'proposed')
   const out = made.length > 0 && made.every((c) => c.stage === 'shipped' || c.stage === 'dropped')
   const at = made.length ? (proposed.length ? 2 : out ? 4 : 3) : chosen.length && !asked.length ? 2 : 1
-  const explore = () =>
-    job.start(
-      'discuss',
-      [i.ref],
-      t(
-        'In the OpenTodo Factory project “{project}”, think along about {ref} before it becomes work: read it and what is near it, then put two to four ways to answer it with ask, naming {ref} in refs.',
-        { project: project.slug, ref: i.ref },
-      ),
-    )
-  const write = () => job.start('inbox', [i.ref], prompt(project.slug, i.ref))
   const { title, rest } = plain(i.text)
+  const alert = isAlert(i)
+  const line = find(i.ref)
+  const answer = i.notes.findLast((n) => n.byKind === 'agent')
   const state =
     i.state === 'dismissed'
       ? ({ name: t('Dismissed'), icon: 'circle-slash', hue: 'slate' } as const)
       : i.state === 'done'
         ? ({ name: t('Became work'), icon: 'circle-check', hue: 'green' } as const)
-        : ({ name: t(i.kind === 'idea' ? 'Idea' : 'Feedback'), icon: 'circle-dot', hue: 'violet' } as const)
+        : alert
+          ? ({ name: t('Automatic alert'), icon: 'bell', hue: 'slate' } as const)
+          : ({ name: t(i.kind === 'idea' ? 'Idea' : 'Feedback'), icon: 'circle-dot', hue: 'violet' } as const)
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
   return (
     <>
@@ -349,15 +328,66 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           ],
         ]}
       >
+        <JobPanel job={job} />
+        {i.state === 'dismissed' && (
+          <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
+        )}
+        {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
+        {proposed.map((c) => (
+          <TurnCard key={c.ref} turn={make.proposed(c)} />
+        ))}
+        {made.length > proposed.length && (
+          <Box title={t('What came of it')} count={made.length - proposed.length}>
+            {made
+              .filter((c) => c.stage !== 'proposed')
+              .map((c) => (
+                <li key={c.ref} className="border-t border-soft first:border-0">
+                  <Row change={c} />
+                </li>
+              ))}
+          </Box>
+        )}
+        {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined, by: undefined }} />}
+        {asked.map((d) => (
+          <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
+        ))}
+        {line && !i.held ? (
+          <InLine item={line} talk={i.notes} />
+        ) : (
+          i.state === 'new' &&
+          !i.held &&
+          !asked.length &&
+          edit && (
+            <Verdict
+              hue="violet"
+              title={
+                answer ? t('{name} answered. What shall happen?', { name: answer.by }) : t('What shall happen with it?')
+              }
+              said={
+                alert
+                  ? t('A program of the repository reports it. An agent can find out what is wrong, and repair it.')
+                  : t(
+                      'Have it built, or have an agent look into it and come back with ways to go. You can also just write below.',
+                    )
+              }
+              foot={
+                <HandOver
+                  brief
+                  refs={[i.ref]}
+                  more={
+                    <Button variant="ghost" onClick={() => setDismissing(true)}>
+                      {t('Dismiss')}
+                    </Button>
+                  }
+                />
+              }
+            />
+          )
+        )}
         <Comment by={i.by} kind={i.byKind} at={i.created}>
-          <Markdown small>{rest || i.text}</Markdown>
+          <Markdown small>{rest || tidy(i.text)}</Markdown>
           {images && images.length > 0 && <Pictures of={i.ref} images={images} />}
         </Comment>
-        {i.notes.map((n, k) => (
-          <Comment key={k} by={n.by} kind={n.byKind} at={n.at}>
-            <Markdown small>{n.text}</Markdown>
-          </Comment>
-        ))}
         {chosen.length > 0 && (
           <Box title={t('What you chose')}>
             <li>
@@ -365,64 +395,9 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
             </li>
           </Box>
         )}
-        {i.state === 'dismissed' && (
-          <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
-        )}
-        {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
-        {made.length > 0 && (
-          <Box title={t('What came of it')} count={made.length}>
-            {made.map((c) => (
-              <li key={c.ref} className="border-t border-soft first:border-0">
-                <Row change={c} />
-              </li>
-            ))}
-          </Box>
-        )}
-        <JobPanel job={job} />
-        {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined, by: undefined }} />}
-        {asked.map((d) => (
-          <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
-        ))}
-        {proposed.map((c) => (
-          <TurnCard key={c.ref} turn={make.proposed(c)} />
-        ))}
-        {edit && !job.running && i.state === 'new' && !i.held && !asked.length && !made.length && (
-          <Verdict
-            hue="violet"
-            title={chosen.length ? t('The direction is clear. Shall it be written up?') : t('Which way could it go?')}
-            said={
-              chosen.length
-                ? t('An agent turns it into requirements, tests and tasks. You read them before anything is built.')
-                : t('An agent looks at what is near it in the product and brings you two to four ways, to choose one.')
-            }
-            foot={
-              <div className="flex flex-wrap gap-2">
-                {!chosen.length && (
-                  <Button variant="primary" onClick={explore}>
-                    {t('Find ways')}
-                  </Button>
-                )}
-                <Button variant={chosen.length ? 'primary' : 'secondary'} onClick={write}>
-                  {chosen.length ? t('Write it up') : t('It is clear already: write it up')}
-                </Button>
-              </div>
-            }
-          />
-        )}
-        {edit && i.state === 'new' && (
-          <Talk
-            label={t('Add to it')}
-            hint={
-              project.auto === 'discuss' && status.ai
-                ? t('The AI goes on from your answer by itself within a few minutes.')
-                : t('What you write here counts when it is turned into work.')
-            }
-            send={(text) => run(() => ask('POST', base + '/notes', { text }))}
-          />
-        )}
+        <Conversation of={i.ref} talk={i.notes} closed={i.state !== 'new'} />
         {edit && !images?.length && <Pictures of={i.ref} images={[]} />}
       </Sheet>
-      {job.told && <NoKey prompt={job.told} onClose={job.close} />}
       {dismissing && (
         <Dialog
           title={t('Dismiss {ref}', { ref: i.ref })}

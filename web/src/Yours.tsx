@@ -3,10 +3,12 @@
 import { useState, type ReactNode } from 'react'
 import { ask, type Ask, type Change, type FullChange } from './api'
 import { Answers, useMake } from './Decide'
-import { many, t, when } from './i18n'
+import { InLine } from './Hand'
+import { ago, many, t, when } from './i18n'
 import { TONE, type Check } from './List'
 import { inline } from './md'
 import { need, openPull, theirs, type Need } from './need'
+import { useQueue } from './queue'
 import { copy, run, TextArea, useHere } from './parts'
 import { Link } from './router'
 import { Button } from './ui/Button'
@@ -111,12 +113,22 @@ const agentTasks = (c: FullChange) =>
     )
 
 export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; release: () => void }) {
-  const { edit } = useHere()
+  const { edit, project } = useHere()
+  const { find } = useQueue()
   const link = useRefLink()
   const make = useMake()
   const now = need(c)
   if (c.stage === 'dropped') return null
   const pr = openPull(c)
+  const line = find(c.ref)
+  const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
+  const queued =
+    line &&
+    !c.work &&
+    (handed ||
+      (!c.asks?.length &&
+        ['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) &&
+        (project.starts || c.waiting)))
   const early = c.stage === 'proposed' || c.stage === 'next' || c.stage === 'backlog'
   const over = c.stage === 'shipped'
   const asks = early ? [] : (c.asks ?? [])
@@ -186,7 +198,8 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     start: {
       hue: c.left ? 'yellow' : 'blue',
       icon: 'play',
-      title: c.left ? t('Have it finished: nobody is on it') : t('Hand it to an agent when you want it built'),
+      title:
+        c.left || c.done ? t('Have it finished: nobody is on it') : t('Hand it to an agent when you want it built'),
       said: c.left
         ? t(
             'It was begun and left. An agent goes on from where it stands. If people have it already, mark it as released.',
@@ -219,7 +232,9 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
             left,
           ),
       said: c.work
-        ? t('You are asked here when you are needed.')
+        ? c.waiting
+          ? t('Your message is read with the next report.')
+          : t('It began {time}. You are asked here when you are needed.', { time: ago(c.work.started) })
         : t('Nobody is on it now, and no agent starts by itself. Hand it over when you want it finished.'),
       foot: c.work ? undefined : start,
     },
@@ -237,6 +252,39 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
     },
   }
   const say = says[now]
+  const agents = rest.length > 0 && (
+    <details className="group border-t border-default bg-raised">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 text-body text-muted hover:text-default">
+        <Icon name="bot" />
+        <span className="flex-1">
+          {many('The agents still have one task to do|The agents still have {n} tasks to do', rest.length)}
+        </span>
+        <Icon name="chevron-right" size="xs" className="transition-transform group-open:rotate-90" />
+      </summary>
+      <ul className="grid gap-1.5 px-4 pb-3 ps-11 text-body wrap-anywhere">
+        {rest.map((x, n) => (
+          <li key={n} className="list-disc marker:text-faint">
+            {inline(x)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+  const tries = asks.length > 0 && (
+    <ol>
+      {asks.map((a, n) => (
+        <Try key={a.line} of={a} ref_={c.ref} n={n + 1} />
+      ))}
+    </ol>
+  )
+  if (queued)
+    return (
+      <InLine item={line} talk={c.talk} asks={asks.length > 0}>
+        {tries}
+        <Path c={c} now={now} />
+        {agents}
+      </InLine>
+    )
   return (
     <section data-hue={say.hue} className="overflow-hidden rounded-card border border-hue-solid/50 bg-surface">
       <header className="flex gap-3 bg-[color-mix(in_oklab,var(--hue-solid)_7%,var(--ot-surface))] px-4 py-3.5">
@@ -249,34 +297,11 @@ export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; r
           {say.said && <div className="mt-0.5 max-w-3xl text-body text-default wrap-anywhere">{say.said}</div>}
         </div>
       </header>
-      {asks.length > 0 && (
-        <ol>
-          {asks.map((a, n) => (
-            <Try key={a.line} of={a} ref_={c.ref} n={n + 1} />
-          ))}
-        </ol>
-      )}
+      {tries}
       {say.foot && (edit || now === 'look') && <div className="border-t border-soft px-4 py-3">{say.foot}</div>}
       <Path c={c} now={now} />
       {!early && !over && c.unclear?.length ? <Unclear c={c} all={c.unclear} /> : null}
-      {rest.length > 0 && (
-        <details className="group border-t border-default bg-raised">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 text-body text-muted hover:text-default">
-            <Icon name="bot" />
-            <span className="flex-1">
-              {many('The agents still have one task to do|The agents still have {n} tasks to do', rest.length)}
-            </span>
-            <Icon name="chevron-right" size="xs" className="transition-transform group-open:rotate-90" />
-          </summary>
-          <ul className="grid gap-1.5 px-4 pb-3 ps-11 text-body wrap-anywhere">
-            {rest.map((x, n) => (
-              <li key={n} className="list-disc marker:text-faint">
-                {inline(x)}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      {agents}
     </section>
   )
 }

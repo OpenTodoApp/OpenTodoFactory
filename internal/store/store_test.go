@@ -204,7 +204,7 @@ func TestStrangersWaitWhereAgentsWorkAlone(t *testing.T) {
 	if err := s.LetIn(ctx, ada, p, eve); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Discuss(ctx, ada, p, eve, "Only on the phone."); err != nil {
+	if err := s.Discuss(ctx, ada, p, []string{eve}, "Only on the phone.", ""); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Hour)
@@ -764,5 +764,106 @@ func TestAnAgentSaysInPlainWordsWhatPeopleGet(t *testing.T) {
 	}
 	if c, _ := s.Change(ctx, p, "first-reminders"); c.Summary != "People are told in time." || c.Title != "Remind people" {
 		t.Fatalf("%+v", c.Change)
+	}
+}
+
+// A person's word goes all the way: pressed on feedback, it is first in line, its change is accepted, and beginning it answers.
+func TestHandOver(t *testing.T) {
+	s, p, ada, claude := opened(t)
+	ctx := t.Context()
+	said, err := s.AddInput(ctx, ada, p, "feedback", "", "The badge shows the wrong number")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.AddInput(ctx, ada, p, "idea", "", "A dark mode")
+	if err != nil {
+		t.Fatal(err)
+	}
+	why := func() (out []string) {
+		q, err := s.Queue(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range q.Items {
+			out = append(out, i.Ref+" "+i.Why)
+		}
+		return
+	}
+	if got := why(); len(got) != 0 {
+		t.Fatalf("nothing was handed over, yet %v", got)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{said}, "", "go"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{other}, "just for me", "note"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, claude, p, []string{said}, "", "go"); err == nil {
+		t.Error("an agent said yes")
+	}
+	if got := why(); !slices.Equal(got, []string{said + " answer"}) {
+		t.Fatalf("queue %v", got)
+	}
+	if err := s.Checked(ctx, claude, p); err != nil {
+		t.Fatal(err)
+	}
+	in := Proposal{Features: reminders().Features, Changes: []ProposedChange{{Slug: "badge", Inputs: []string{said}, ChangeEdit: ChangeEdit{Title: ptr("Right badge"), Summary: ptr("The badge is right."), Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: "Badge", Text: rem}}}}}}}
+	got, err := s.Propose(ctx, claude, p, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := got.Changes[0]
+	if !slices.Equal(got.Accepted, []string{ref}) {
+		t.Fatalf("accepted %v", got.Accepted)
+	}
+	if now := why(); !slices.Equal(now, []string{ref + " build"}) {
+		t.Fatalf("queue %v", now)
+	}
+	// A proposal of an agent alone waits for a person; words of a person accept it, those of an agent do not.
+	got, err = s.Propose(ctx, claude, p, Proposal{Changes: []ProposedChange{{Slug: "dark", Inputs: []string{other}, ChangeEdit: ChangeEdit{Title: ptr("Dark"), Summary: ptr("It can be dark."), Requirements: &[]FeatureDelta{{Feature: "reminders", Delta: spec.Delta{Op: spec.Add, Name: "Dark", Text: rem}}}}}}})
+	if err != nil || len(got.Accepted) > 0 {
+		t.Fatal(err, got.Accepted)
+	}
+	dark := got.Changes[0]
+	if err := s.Discuss(ctx, claude, p, []string{dark}, "Shall I?", ""); err != nil {
+		t.Fatal(err)
+	}
+	last := func() Note {
+		c, err := s.Change(ctx, p, dark)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Talk[len(c.Talk)-1]
+	}
+	if err := s.AcceptFor(ctx, claude, p, []string{dark}, last().ID); err == nil {
+		t.Error("an agent's own words accepted a change")
+	}
+	// Handed over and taken back, it is where it was.
+	if err := s.Discuss(ctx, ada, p, []string{dark}, "", "go"); err != nil {
+		t.Fatal(err)
+	}
+	if now := why(); !slices.Equal(now, []string{dark + " answer", ref + " build"}) {
+		t.Fatalf("queue %v", now)
+	}
+	if err := s.Unsay(ctx, ada, p, last().ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := s.Change(ctx, p, dark); c.Stage != Proposed {
+		t.Errorf("taken back it is %s", c.Stage)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{dark}, "Yes, build it", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AcceptFor(ctx, claude, p, []string{dark}, last().ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Discuss(ctx, ada, p, []string{dark}, "Black, not grey", "go"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(ctx, claude, p, []string{dark}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	if n := last(); n.Waits || n.ReadBy != "Claude" {
+		t.Errorf("begun, and %+v", n)
 	}
 }

@@ -38,6 +38,7 @@ const VERB: Record<string, string> = {
   open: 'opened it again',
   found: 'found it',
   discussed: 'wrote under it',
+  'handed over': 'handed it to the agents',
   'let in': 'let it in',
   tended: 'took it up by itself',
   wrote: 'wrote the page',
@@ -48,7 +49,10 @@ const VERB: Record<string, string> = {
 
 /** Where an event leads. */
 export function eventHref(project: { slug: string; key: string }, e: Event): string {
-  if (['said', 'answered', 'dismissed', 'reopened', 'discussed', 'let in', 'tended'].includes(e.verb) && e.ref)
+  if (
+    ['said', 'answered', 'dismissed', 'reopened', 'discussed', 'handed over', 'let in', 'tended'].includes(e.verb) &&
+    e.ref
+  )
     return `/${project.slug}/inbox/${e.ref}`
   if (['found', 'resolved', 'open'].includes(e.verb)) return `/${project.slug}/findings?at=${e.ref}`
   if (e.note === 'doc') return `/${project.slug}/docs/${e.ref}`

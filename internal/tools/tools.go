@@ -210,6 +210,11 @@ func (c *call) at(ref string) string {
 	return c.Address + "/" + c.project.Slug + "/" + page
 }
 
+// link is the address of the project, for the end of an answer.
+func (c *call) link(name string) string {
+	return "\n" + name + ": " + c.Address + "/" + c.project.Slug + "\n"
+}
+
 func (c *call) whole(ctx context.Context) (w dossier.Whole, err error) {
 	w.Project = c.project
 	if w.Counts, err = c.Store.Counts(ctx, c.project.ID); err != nil {

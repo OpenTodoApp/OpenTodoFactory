@@ -27,21 +27,25 @@ type Project struct {
 	// Issues is which issues of the repository come in, and Trusted whose besides those who may write to it.
 	Issues  string `json:"issues"`
 	Trusted string `json:"trusted"`
-	// Auto is what the server's own model does with what comes in, without being asked.
-	Auto   string `json:"auto"`
-	Synced int64  `json:"synced"`
+	// Auto is what agents, and the server's own model, do with what comes in without being asked.
+	Auto string `json:"auto"`
+	// Starts lets agents that look for something to do begin what is accepted, without being asked for it; AtOnce is how
+	// many changes they build at the same time, 0 for no limit.
+	Starts bool  `json:"starts"`
+	AtOnce int   `json:"atOnce"`
+	Synced int64 `json:"synced"`
 	// Role is what the person who asks may do.
 	Role string `json:"role"`
 }
 
-const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.after_merge, p.issues, p.trusted, p.auto, p.synced_at,
+const projectColumns = `SELECT p.id, p.slug, p.key, p.name, p.purpose, p.guide, p.hue, p.repo, p.agents_accept, p.after_merge, p.issues, p.trusted, p.auto, p.starts, p.at_once, p.synced_at,
   CASE WHEN u.role = 'owner' THEN 'admin' ELSE m.role END
   FROM projects p JOIN users u ON u.id = ? LEFT JOIN members m ON m.project_id = p.id AND m.user_id = u.id
   WHERE (u.role = 'owner' OR m.role IS NOT NULL) `
 
 func scanProject(r scanner) (Project, error) {
 	var p Project
-	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.AfterMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Synced, &p.Role)
+	err := r.Scan(&p.ID, &p.Slug, &p.Key, &p.Name, &p.Purpose, &p.Guide, &p.Hue, &p.Repo, &p.AgentsAccept, &p.AfterMerge, &p.Issues, &p.Trusted, &p.Auto, &p.Starts, &p.AtOnce, &p.Synced, &p.Role)
 	return p, err
 }
 
@@ -61,7 +65,7 @@ func (s *Store) Project(ctx context.Context, user int64, name string) (*Project,
 
 // AllProjects are every project, for the server's own work.
 func (s *Store) AllProjects(ctx context.Context) ([]Project, error) {
-	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, after_merge, issues, trusted, auto, synced_at, 'admin' FROM projects`)
+	return list(ctx, s.rd, scanProject, `SELECT id, slug, key, name, purpose, guide, hue, repo, agents_accept, after_merge, issues, trusted, auto, starts, at_once, synced_at, 'admin' FROM projects`)
 }
 
 var (
@@ -141,8 +145,8 @@ func (s *Store) SetProject(ctx context.Context, who Actor, p Project) error {
 		return err
 	}
 	return s.write(ctx, who, &p, func(t *tx) error {
-		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, after_merge = ?, issues = ?, trusted = ?, auto = ? WHERE id = ?",
-			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.AfterMerge, p.Issues, p.Trusted, p.Auto, p.ID); err != nil {
+		if err := t.exec("UPDATE projects SET key = ?, name = ?, purpose = ?, guide = ?, hue = ?, repo = ?, agents_accept = ?, after_merge = ?, issues = ?, trusted = ?, auto = ?, starts = ?, at_once = ? WHERE id = ?",
+			p.Key, p.Name, p.Purpose, p.Guide, p.Hue, p.Repo, p.AgentsAccept, p.AfterMerge, p.Issues, p.Trusted, p.Auto, p.Starts, max(p.AtOnce, 0), p.ID); err != nil {
 			return taken(err)
 		}
 		return t.note("project", "", p.Name, "")

@@ -49,6 +49,8 @@ type Written struct {
 	Changes  []string `json:"changes"`
 	Findings int      `json:"findings"`
 	Stage    string   `json:"stage"`
+	// Accepted are the changes that go straight in line, because a person had handed over what they came from.
+	Accepted []string `json:"accepted"`
 }
 
 // Propose writes a proposal. What is wrong with it is said all at once, so that one more try is enough.
@@ -164,6 +166,10 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 					return err
 				}
 			}
+			by, err := t.handed(c.Inputs)
+			if err != nil {
+				return err
+			}
 			for _, input := range c.Inputs {
 				if _, err := failed(t.closeInput(input, "done", "", got.id), at); err != nil {
 					return err
@@ -177,6 +183,19 @@ func (s *Store) Propose(ctx context.Context, who Actor, p *Project, in Proposal)
 			}
 			if err := t.note(verb, ref, got.title, ""); err != nil {
 				return err
+			}
+			if by != "" && got.stage == Proposed {
+				if err := t.exec("UPDATE changes SET stage = ? WHERE id = ?", Next, got.id); err != nil {
+					return err
+				}
+				got.stage = Next
+				if err := t.order([]row{*got}, "start"); err != nil {
+					return err
+				}
+				if err := t.saidYes(by, ref, got.title, ""); err != nil {
+					return err
+				}
+				out.Accepted = append(out.Accepted, ref)
 			}
 		}
 		for _, f := range in.Findings {
@@ -226,4 +245,19 @@ func orSlug(title *string, slug string) *string {
 		return title
 	}
 	return &slug
+}
+
+// handed is who said that these inputs are to be built, when someone did and nobody took it up yet.
+func (t *tx) handed(inputs []string) (string, error) {
+	for _, ref := range inputs {
+		num, err := ParseRef(t.project, ref)
+		if err != nil {
+			continue // said where it is closed
+		}
+		by, err := text(t.QueryRowContext(t.ctx, "SELECT by FROM messages WHERE project_id = ? AND num = ? AND by_kind = 'human' AND wish = 'go' AND waits = 1 LIMIT 1", t.project.ID, num))
+		if err == nil || !noRows(err) {
+			return by, err
+		}
+	}
+	return "", nil
 }

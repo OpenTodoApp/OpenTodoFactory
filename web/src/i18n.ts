@@ -36,7 +36,7 @@ export function ago(at: number): string {
   if (!at) return ''
   const s = Date.now() / 1000 - at
   const f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' })
-  if (s < 60) return t('now')
+  if (s < 60) return t('just now')
   if (s < 3600) return f.format(-Math.floor(s / 60), 'minute')
   if (s < 86400) return f.format(-Math.floor(s / 3600), 'hour')
   if (s < 86400 * 14) return f.format(-Math.floor(s / 86400), 'day')

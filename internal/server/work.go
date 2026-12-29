@@ -61,6 +61,10 @@ func (s *Server) workRoutes() {
 		t, err := s.Store.Trace(r.Context(), p, r.PathValue("ref"))
 		return s.ok(w, t, err)
 	})
+	s.in("GET /queue", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
+		q, err := s.Store.Queue(r.Context(), p)
+		return s.ok(w, q, err)
+	})
 	s.in("GET /ready", store.Viewer, func(w http.ResponseWriter, r *http.Request, _ *visitor, p *store.Project) error {
 		ready, blocked, err := s.Store.Ready(r.Context(), p)
 		return s.ok(w, map[string]any{"ready": ready, "blocked": blocked}, err)
@@ -152,14 +156,33 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.CloseInput(r.Context(), v.actor(), p, r.PathValue("ref"), in.State, in.Outcome))
 	})
-	s.byHand("POST /inputs/{ref}/notes", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+	s.byHand("DELETE /talk/{id}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return errNotFound
+		}
+		return s.ok(w, nil, s.Store.Unsay(r.Context(), v.actor(), p, id))
+	})
+	s.byHand("POST /talk", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
-			Text string `json:"text"`
+			Refs []string `json:"refs"`
+			Text string   `json:"text"`
+			Wish string   `json:"wish"`
 		}
 		if err := read(r, &in); err != nil {
 			return err
 		}
-		return s.ok(w, nil, s.Store.Discuss(r.Context(), v.actor(), p, r.PathValue("ref"), in.Text))
+		if err := s.Store.Discuss(r.Context(), v.actor(), p, in.Refs, in.Text, in.Wish); err != nil {
+			return err
+		}
+		if in.Wish == "note" {
+			return s.ok(w, nil, nil)
+		}
+		// With a key the server's own model answers at once; without one, or while it is busy, the message waits.
+		if _, err := s.agent.Start(v.actor(), p, agent.Answer, "", in.Refs); err != nil && !errors.Is(err, agent.ErrNoKey) && !errors.Is(err, agent.ErrBusy) {
+			return err
+		}
+		return s.ok(w, nil, nil)
 	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))

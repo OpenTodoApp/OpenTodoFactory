@@ -14,8 +14,16 @@ const bare = (line: string) =>
 
 const MOST = 110
 
+/** Without what the form of an issue leaves behind: questions nobody answered, and empty blocks of code. */
+export const tidy = (text: string) =>
+  text
+    .replace(/^#{1,6} [^\n]*\n\s*(?:_No response_|(`{3,})[^\n]*\n\s*\1)[ \t]*(?=\n|$)/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
 export function plain(text: string): { title: string; rest: string } {
-  const lines = text.trim().split('\n')
+  text = tidy(text.replace(/\r\n?/g, '\n'))
+  const lines = text.split('\n')
   const at = lines.findIndex((l) => bare(l))
   if (at < 0) return { title: text.trim(), rest: '' }
   let line = bare(lines[at])

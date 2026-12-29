@@ -45,7 +45,7 @@ func (s *Store) Inputs(ctx context.Context, project int64, f InputFilter) ([]Inp
 		i.Changes = split(changes)
 		return i, json.Unmarshal([]byte(notes), &i.Notes)
 	}, `SELECT p.key || '-' || i.num, i.kind, coalesce(f.slug, ''), i.text, i.state, i.outcome, i.by, i.by_kind, i.created_at, i.closed_at, i.source, i.trust, i.trust = 0 AND p.agents_accept = 1,
-	  (SELECT json_group_array(json_object('by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text) ORDER BY n.id) FROM notes n WHERE n.input_id = i.id),
+	  `+talkOf("i")+`,
 	  coalesce((SELECT group_concat(p.key || '-' || c.num) FROM input_changes x JOIN changes c ON c.id = x.change_id WHERE x.input_id = i.id), '')
 	  FROM inputs i JOIN projects p ON p.id = i.project_id LEFT JOIN features f ON f.id = i.feature_id
 	  WHERE i.project_id = ?1 AND (?2 = '' OR i.state = ?2) AND (?3 = '' OR f.slug = ?3) AND (?4 = '' OR p.key || '-' || i.num = ?4)
@@ -124,6 +124,11 @@ func (t *tx) closeInput(ref, state, outcome string, changes ...int64) error {
 	}
 	if err := t.exec("UPDATE inputs SET state = ?, outcome = CASE WHEN ? = '' AND ? <> 'new' THEN outcome ELSE ? END, closed_at = ? WHERE id = ?", state, outcome, state, outcome, closed, id); err != nil {
 		return err
+	}
+	if t.who.Kind == Agent && state != "new" { // what it became is the answer
+		if err := t.exec("UPDATE messages SET waits = 0 WHERE waits = 1 AND project_id = ? AND num = (SELECT num FROM inputs WHERE id = ?)", t.project.ID, id); err != nil {
+			return err
+		}
 	}
 	for _, c := range changes {
 		if err := t.exec("INSERT OR IGNORE INTO input_changes VALUES (?, ?)", id, c); err != nil {

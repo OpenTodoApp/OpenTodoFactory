@@ -1,7 +1,9 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { ask, refresh, useData, type Person, type Project, type Token } from '../api'
+import { LastCheck } from '../Hand'
 import { lang, setLang, t } from '../i18n'
 import { Ago, Confirm, copy, Empty, Page, run, Section, Tabs, TextArea, useHere, Waiting } from '../parts'
+import { theLine } from '../queue'
 import { go } from '../router'
 import { Button } from '../ui/Button'
 import { Face } from '../ui/Face'
@@ -240,39 +242,39 @@ function Automation() {
           </div>
         )}
       </Section>
-      {status.ai && (
-        <Section title={t('What the AI does by itself')}>
-          <Choice
-            name={t('What the AI does by itself')}
-            value={project.auto}
-            onChange={(auto) => set({ auto })}
-            options={[
-              {
-                id: 'off',
-                title: t('Nothing'),
-                about: t('It works when you press the button, or when your agent does it.'),
-              },
-              {
-                id: 'discuss',
-                title: t('It brainstorms'),
-                about: t(
-                  'Under every new idea it writes ways to answer it and what each costs. You answer, it goes on, and you decide when it becomes work.',
-                ),
-              },
-              {
-                id: 'propose',
-                title: t('It writes the change'),
-                about: t('Every new idea becomes requirements, scenarios and tasks.'),
-              },
-            ]}
-          />
-          {project.auto !== 'off' && (
-            <p className="mt-2 text-meta text-muted">
-              {t('At most 24 runs a day, of up to 10 ideas each, and only on what trusted people wrote.')}
-            </p>
-          )}
-        </Section>
-      )}
+      <Section title={t('What agents do with what comes in')}>
+        <Choice
+          name={t('What agents do with what comes in')}
+          value={project.auto}
+          onChange={(auto) => set({ auto })}
+          options={[
+            {
+              id: 'off',
+              title: t('Nothing'),
+              about: t('It waits until you hand it over or write under it.'),
+            },
+            {
+              id: 'discuss',
+              title: t('They look into it'),
+              about: t('They find out what is behind it and ask you which way to go. Then you decide.'),
+            },
+            {
+              id: 'propose',
+              title: t('They write the change'),
+              about: t(
+                'Every new idea and feedback becomes a change with requirements and tasks, which waits for your yes.',
+              ),
+            },
+          ]}
+        />
+        {project.auto !== 'off' && status.ai && (
+          <p className="mt-2 text-meta text-muted">
+            {t(
+              'The AI of the server: at most 24 runs a day, of up to 10 ideas each, and only on what trusted people wrote.',
+            )}
+          </p>
+        )}
+      </Section>
       <Section title={t('Your yes')}>
         <div className="grid grid-cols-1 gap-5">
           <Switch
@@ -287,6 +289,27 @@ function Automation() {
                 : t('Agents propose, you accept. Nothing is built before.')
             }
           />
+          <Switch
+            checked={project.starts}
+            onChange={(starts) => set({ starts })}
+            label={t('Agents begin what is accepted by themselves')}
+            description={
+              project.starts
+                ? t('An agent that looks for work takes the first in line, one after the other.')
+                : t('Off: they only take what you hand over with “Build it”, and what you ask them for.')
+            }
+          />
+          <label className="grid gap-1.5 text-body">
+            <span className="font-medium text-default">{t('How many changes agents build at the same time')}</span>
+            <Select value={project.atOnce} onChange={(e) => set({ atOnce: Number(e.target.value) })}>
+              <option value={0}>{t('As many as they like')}</option>
+              {[1, 2, 3, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </Select>
+          </label>
           <label className="grid gap-1.5 text-body">
             <span className="font-medium text-default">{t('When the pull request of a change is merged')}</span>
             <Select
@@ -419,7 +442,7 @@ function How({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Connect() {
-  const { status } = useHere()
+  const { status, project } = useHere()
   const { data } = useData<Token[]>('/tokens')
   const [name, setName] = useState('')
   const [readOnly, setReadOnly] = useState(false)
@@ -455,6 +478,17 @@ function Connect() {
             <p>{t('Make a token below. For a Mac: otf-darwin-arm64.')}</p>
           </How>
         </div>
+      </Section>
+      <Section title={t('Put it to work')}>
+        <p className="mb-3 text-body text-muted">
+          {t(
+            'Say this to an agent that is connected, or give it to a scheduled task. It finds in Factory what waits, in order, and the rules for it. Nothing else has to be set up.',
+          )}
+        </p>
+        <Code>{theLine(project.slug)}</Code>
+        <p className="mt-2 text-meta text-muted">
+          <LastCheck />
+        </p>
       </Section>
       <Section title={t('Tokens and connected apps')}>
         <form

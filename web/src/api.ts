@@ -24,6 +24,10 @@ export interface Project {
   issues: 'off' | 'trusted' | 'all'
   trusted: string
   auto: 'off' | 'discuss' | 'propose'
+  /** Agents that look for work begin what is accepted. */
+  starts: boolean
+  /** How many changes they build at the same time, 0 for no limit. */
+  atOnce: number
   synced: number
   role: 'admin' | 'editor' | 'viewer'
 }
@@ -119,7 +123,36 @@ export interface Input {
   source: string
   known: boolean
   held: boolean
-  notes: { by: string; byKind: string; at: number; text: string }[]
+  notes: Note[]
+}
+/** A message under an idea, feedback or a change. */
+export interface Note {
+  id: number
+  by: string
+  byKind: string
+  at: number
+  text: string
+  wish: '' | 'go' | 'look' | 'note'
+  /** A person wrote it, and no agent answered yet. */
+  waits: boolean
+  read: number
+  readBy: string
+}
+/** Something that waits for an agent. */
+export interface Queued {
+  ref: string
+  title: string
+  input: boolean
+  stage: string
+  why: 'answer' | 'finish' | 'write' | 'shape' | 'build'
+  since: number
+  waits: string[]
+}
+export interface Queue {
+  items: Queued[]
+  /** When an agent last asked what waits, 0 for never. */
+  checked: number
+  checkedBy: string
 }
 export interface FullFeature extends Feature {
   doc: string
@@ -193,6 +226,8 @@ export interface Change {
   gist: string
   /** While someone is on it, the tasks around where they are. */
   steps?: { text: string; done: boolean }[]
+  /** Since when a person’s message waits for an agent. */
+  waiting?: number
   /** Its pictures, 0 for none. */
   before: number
   after: number
@@ -244,6 +279,7 @@ export interface FullChange extends Change {
   images: Image[]
   requirements: FeatureDelta[]
   said: Input[]
+  talk: Note[]
 }
 export interface Ready {
   ready: (Change & { beside: string[] })[]

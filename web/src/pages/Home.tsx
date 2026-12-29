@@ -1,17 +1,16 @@
 // Where a person begins: what waits for them, what is being built, what comes next.
 import { useState } from 'react'
-import { useData, type Change, type Counts, type Event, type Input, type Ready } from '../api'
+import { ask, useData, type Change, type Counts, type Event, type Input } from '../api'
 import { useTurns } from '../Decide'
-import { HandOff } from '../HandOff'
+import { LastCheck } from '../Hand'
 import { ago, t } from '../i18n'
-import { Box, Row } from '../List'
-import { Ago, Empty, Page, useHere, Waiting } from '../parts'
+import { Box, InputRow, Row } from '../List'
+import { Ago, Empty, Page, run, useHere, Waiting } from '../parts'
 import { inline } from '../md'
-import { need } from '../need'
 import { plain } from '../plain'
+import { isAlert, useQueue } from '../queue'
 import { Link } from '../router'
 import { eventHref, verb } from '../Trace'
-import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
 const DAY = 86400
@@ -55,30 +54,112 @@ function Now() {
   )
 }
 
-export default function HomePage() {
+/** What waits for the agents, in the order they take it. What is accepted can be moved up and down. */
+function InLineBox({ changes, inputs }: { changes: Change[]; inputs: Input[] }) {
   const { project, edit } = useHere()
+  const { queue } = useQueue()
+  const [all, setAll] = useState(false)
+  if (!queue) return null
+  const built = queue.items.filter((i) => i.why === 'build')
+  const move = (ref: string, before: string) =>
+    run(() => ask('POST', `/projects/${project.slug}/move`, { refs: [ref], stage: 'next', before }))
+  const button = 'ui-btn ui-btn--ghost ui-btn--icon ui-btn--sm'
+  return (
+    <Box
+      icon="hourglass"
+      hue="violet"
+      title={t('Queued for the agents')}
+      count={queue.items.length}
+      action={
+        <span className="text-meta text-muted">
+          <LastCheck wait={queue.items.length > 0} />
+        </span>
+      }
+      none={
+        queue.items.length ? undefined : t('Nothing waits for an agent. “Hand to an agent” on anything puts it here.')
+      }
+    >
+      {!project.starts && built.length > 0 && (
+        <li className="border-b border-soft px-4 py-2 text-meta text-muted">
+          {t('In this project agents begin what is accepted only when you hand it over.')}
+        </li>
+      )}
+      {queue.items.slice(0, all ? undefined : FEW).map((q, n) => {
+        const at = built.indexOf(q)
+        const c = changes.find((x) => x.ref === q.ref)
+        const i = inputs.find((x) => x.ref === q.ref)
+        const lead = <span className="mt-px w-4 shrink-0 text-end text-body text-muted tabular-nums">{n + 1}</span>
+        return (
+          <li key={q.ref} className="border-t border-soft first:border-0">
+            {c ? (
+              <Row change={c} lead={lead}>
+                {edit && (
+                  <span className="z-raised -my-1 flex max-md:hidden">
+                    <button
+                      type="button"
+                      className={button}
+                      disabled={at < 1}
+                      aria-label={t('Earlier')}
+                      onClick={() => move(q.ref, built[at - 1].ref)}
+                    >
+                      <Icon name="arrow-up" />
+                    </button>
+                    <button
+                      type="button"
+                      className={button}
+                      disabled={at < 0 || at === built.length - 1}
+                      aria-label={t('Later')}
+                      onClick={() => move(q.ref, built[at + 2]?.ref ?? 'end')}
+                    >
+                      <Icon name="arrow-down" />
+                    </button>
+                  </span>
+                )}
+              </Row>
+            ) : (
+              i && <InputRow input={i} lead={lead} queued />
+            )}
+          </li>
+        )
+      })}
+      {queue.items.length > FEW && !all && (
+        <li className="border-t border-soft">
+          <button
+            type="button"
+            className="min-h-9 w-full px-4 text-start text-meta text-accent hover:underline"
+            onClick={() => setAll(true)}
+          >
+            {t('Show all {n}', { n: queue.items.length })}
+          </button>
+        </li>
+      )}
+    </Box>
+  )
+}
+
+export default function HomePage() {
+  const { project } = useHere()
   const base = `/projects/${project.slug}`
   const at = (to: string) => `/${project.slug}${to}`
   const turns = useTurns()
   const open = useData<Change[]>(base + '/changes')
-  const ready = useData<Ready>(base + '/ready')
   const { data: out } = useData<Change[]>(base + '/changes?stage=shipped')
   const { data: inputs } = useData<Input[]>(base + '/inputs?state=new')
   const { data: whole } = useData<{ counts: Counts }>(base)
-  const [handing, setHanding] = useState<string[]>()
   const [all, setAll] = useState(false)
-  if (!turns || !open.data || !ready.data || !inputs || !whole)
+  if (!turns || !open.data || !inputs || !whole)
     return (
       <Page title={t('Home')} head={<></>}>
-        <Waiting error={open.error ?? ready.error} />
+        <Waiting error={open.error} />
       </Page>
     )
-  const live = open.data.filter((c) => c.work || (c.stage === 'review' && ['agents', 'unclear'].includes(need(c))))
-  const next = ready.data.ready
+  const live = open.data.filter((c) => c.work)
   const now = Date.now() / 1000
   const week = (out ?? []).filter((c) => now - c.shipped < 7 * DAY).toSorted((a, b) => b.shipped - a.shipped)
   const day = week.filter((c) => now - c.shipped < DAY)
-  const said = inputs.filter((i) => i.kind === 'feedback' && !i.held).toSorted((a, b) => b.created - a.created)
+  const said = inputs
+    .filter((i) => i.kind === 'feedback' && !i.held && !isAlert(i))
+    .toSorted((a, b) => b.created - a.created)
   if (!open.data.length && !turns.length && !whole.counts.features && !inputs.length)
     return (
       <Page title={t('Home')} head={<></>}>
@@ -157,27 +238,7 @@ export default function HomePage() {
               </li>
             ))}
           </Box>
-          <Box
-            icon="circle-dot"
-            hue="violet"
-            title={t('Next in line')}
-            count={next.length}
-            action={
-              edit && next.length > 0 ? (
-                <Button size="sm" onClick={() => setHanding([next[0].ref])}>
-                  <Icon name="play" size="xs" />
-                  {t('Start the first')}
-                </Button>
-              ) : undefined
-            }
-            none={next.length ? undefined : t('Nothing is ready to build.')}
-          >
-            {next.slice(0, 5).map((c) => (
-              <li key={c.ref} className="border-t border-soft first:border-0">
-                <Row change={c} />
-              </li>
-            ))}
-          </Box>
+          <InLineBox changes={open.data} inputs={inputs} />
         </div>
         <div className="grid min-w-0 grid-cols-1 gap-6">
           <Now />
@@ -220,7 +281,6 @@ export default function HomePage() {
           )}
         </div>
       </div>
-      {handing && <HandOff refs={handing} onClose={() => setHanding(undefined)} />}
     </Page>
   )
 }

@@ -3,13 +3,15 @@ import { useState } from 'react'
 import { AddInput } from '../AddInput'
 import { useData, type Decision, type Input } from '../api'
 import { TurnCard, useMake } from '../Decide'
+import { InputList } from '../Hand'
+import { HandOff } from '../HandOff'
 import { many, t } from '../i18n'
 import { Box, InputRow } from '../List'
 import { Empty, Page, Tabs, useHere, Waiting } from '../parts'
+import { isAlert } from '../queue'
 import { Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
-import { JobPanel, NoKey, useJob } from './Inbox'
 
 export default function FeedbackPage() {
   const { project, edit } = useHere()
@@ -20,7 +22,7 @@ export default function FeedbackPage() {
   const { data: waiting } = useData<Decision[]>(base + '/decisions?state=waiting')
   const [adding, setAdding] = useState(false)
   const make = useMake()
-  const job = useJob()
+  const [handing, setHanding] = useState<string[]>()
   const here = `/${project.slug}/feedback`
   if (!inputs || !waiting)
     return (
@@ -32,7 +34,9 @@ export default function FeedbackPage() {
   const fresh = said.filter((i) => i.state === 'new' && !i.held).toSorted((a, b) => b.created - a.created)
   const over = said.filter((i) => i.state !== 'new')
   const groups = waiting.map((d) => ({ d, of: fresh.filter((i) => d.refs.includes(i.ref)) })).filter((g) => g.of.length)
-  const loose = fresh.filter((i) => !groups.some((g) => g.of.includes(i)))
+  const rest = fresh.filter((i) => !groups.some((g) => g.of.includes(i)))
+  const loose = rest.filter((i) => !isAlert(i))
+  const alerts = rest.filter(isAlert)
   const list = (of: Input[]) =>
     of.map((i) => (
       <li key={i.ref} className="border-t border-soft first:border-0">
@@ -58,7 +62,6 @@ export default function FeedbackPage() {
           { id: 'done', name: t('What became of it'), href: here + '?state=done', count: over.length },
         ]}
       />
-      <JobPanel job={job} />
       {done ? (
         over.length ? (
           <Box title={t('What became of it')} count={over.length}>
@@ -89,44 +92,15 @@ export default function FeedbackPage() {
             </TurnCard>
           ))}
           {loose.length > 0 && (
-            <Box
-              title={t('Not looked at yet')}
-              count={loose.length}
-              action={
-                edit && (
-                  <Button
-                    size="sm"
-                    disabled={job.running}
-                    onClick={() =>
-                      job.start(
-                        'discuss',
-                        loose.slice(0, 40).map((i) => i.ref),
-                        t(
-                          'In the OpenTodo Factory project “{project}”, look at the feedback {refs}. Put together what means the same. Where the answer is plain, propose the change that answers it; where a person has to choose, use ask, naming all the feedback it is about in refs.',
-                          {
-                            project: project.slug,
-                            refs: loose
-                              .slice(0, 40)
-                              .map((i) => i.ref)
-                              .join(', '),
-                          },
-                        ),
-                      )
-                    }
-                  >
-                    <Icon name="sparkles" />
-                    {t('Group it and propose')}
-                  </Button>
-                )
-              }
-            >
-              {list(loose)}
-            </Box>
+            <InputList title={t('Not looked at yet')} inputs={loose} hand={edit ? setHanding : undefined} />
+          )}
+          {alerts.length > 0 && (
+            <InputList title={t('Automatic alerts')} inputs={alerts} hand={edit ? setHanding : undefined} />
           )}
         </div>
       )}
       {adding && <AddInput kind="feedback" onClose={() => setAdding(false)} />}
-      {job.told && <NoKey prompt={job.told} onClose={job.close} />}
+      {handing && <HandOff refs={handing} inputs onClose={() => setHanding(undefined)} />}
     </Page>
   )
 }

@@ -5,6 +5,7 @@ import { t } from './i18n'
 import { inline } from './md'
 import { Label, Verdict } from './List'
 import { need } from './need'
+import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { Link } from './router'
 import { Button } from './ui/Button'
@@ -76,8 +77,13 @@ export function useTurns(): Turn[] | undefined {
       .filter((c) => need(c) === 'try' || (c.stage === 'review' && ['look', 'release'].includes(need(c))))
       .map(make.review),
     ...trials.map(make.trial),
-    ...changes.filter((c) => c.stage === 'proposed' && !asked.has(c.ref) && !back.has(c.ref)).map(make.proposed),
+    ...changes
+      .filter((c) => c.stage === 'proposed' && !c.waiting && !asked.has(c.ref) && !back.has(c.ref))
+      .map(make.proposed),
     ...inputs.filter((i) => i.held).map(make.held),
+    ...inputs
+      .filter((i) => !i.held && i.notes.at(-1)?.byKind === 'agent' && !decisions.some((d) => d.refs.includes(i.ref)))
+      .map(make.answered),
     ...findings.filter((f) => f.kind === 'question').map(make.question),
   ]
 }
@@ -179,12 +185,7 @@ export function useMake() {
         ask: t('Ask for something else'),
         do: (text) =>
           run(
-            () =>
-              ask('POST', base + '/inputs', {
-                kind: 'idea',
-                feature: c.features[0] ?? '',
-                text: `${text}\n\n(${c.ref})`,
-              }),
+            () => ask('POST', base + '/talk', { refs: [c.ref], text, wish: '' }),
             t('An agent takes it up, and brings it back changed.'),
           ),
       },
@@ -255,6 +256,17 @@ export function useMake() {
       ],
       more: { name: t('Read all of it'), href: at('/inbox/' + i.ref) },
       by: { name: i.by, kind: i.byKind, at: i.created },
+    }),
+    answered: (i: Input): Turn => ({
+      key: i.ref,
+      kind: t('An answer for you'),
+      icon: 'message-square',
+      hue: 'cyan',
+      href: at('/inbox/' + i.ref),
+      question: plain(i.text).title,
+      context: i.notes.at(-1)!.text,
+      choices: [],
+      by: { name: i.notes.at(-1)!.by, kind: 'agent', at: i.notes.at(-1)!.at },
     }),
     question: (f: Finding): Turn => ({
       key: f.ref,

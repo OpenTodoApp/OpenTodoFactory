@@ -1,7 +1,7 @@
 // The frame of every page: which project, a search, a new idea, and its parts, in a sidebar as in OpenTodo.
 import { useEffect, useState, type ReactNode } from 'react'
 import { AddInput } from './AddInput'
-import { ask, forget, useData, type Change, type Counts } from './api'
+import { ask, forget, useData, type Change, type Input, type Counts } from './api'
 import { useTurns } from './Decide'
 import { t } from './i18n'
 import { Palette } from './Palette'
@@ -42,7 +42,9 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', key)
   }, [])
   const page = parts[1] ?? ''
-  const at = UNDER[page] ?? page
+  const one = page === 'inbox' && parts[2]
+  const { data: said } = useData<Input[]>(one ? `/projects/${project.slug}/inputs` : null)
+  const at = said?.some((i) => i.ref === one && i.kind === 'feedback') ? 'feedback' : (UNDER[page] ?? page)
   const c = data?.counts
   const { data: changes } = useData<Change[]>(`/projects/${project.slug}/changes`)
   useEffect(() => setOpen(false), [parts[1], parts[2]]) // eslint-disable-line

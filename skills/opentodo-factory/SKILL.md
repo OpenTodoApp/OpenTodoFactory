@@ -28,6 +28,10 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 
+## Asked to check Factory, or running on a schedule
+
+`next` says what waits for an agent, in order, with the rules for each: messages from people, work that was left, what is accepted. Take the first, finish it, call it again. When it is empty, stop.
+
 ## Asked to build
 
 1. Named changes or features: `start_work` with all of them, in one call. Not named: `ready`, and take the first. Pass `as`, a name people will recognise, such as the title of your thread.

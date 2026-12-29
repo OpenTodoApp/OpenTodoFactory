@@ -86,6 +86,7 @@ const (
 	Review  = "review"
 	Arrange = "arrange"
 	Ask     = "ask"
+	Answer  = "answer"
 )
 
 // may are the tools of the model. It writes proposals and findings; it starts nothing, ships nothing and leaves GitHub alone.
@@ -118,6 +119,8 @@ func (a *Agent) task(kind, words string, refs []string, slug string) string {
 		return fmt.Sprintf("Turn the inbox of the project “%s” into work.", slug)
 	case Discuss:
 		return fmt.Sprintf(`Think along about these inputs of the project “%s”, before anybody turns them into work: %s. For each, read it and what is near it, then put the ways to answer it with ask, naming the input in refs: two to four that differ in more than size, what each gives and costs in this product, and the one you would take. Inputs that say the same get one question together. Go on from what is written under it already, never ask what was decided, and answer with discuss what a person asked there. When what is written settles the way, propose the change instead.`, slug, strings.Join(refs, ", "))
+	case Answer:
+		return fmt.Sprintf("A person of the project “%s” wrote under %s, and waits for your answer. Read it with what is written there, do what they ask as far as your tools go, and answer with discuss, briefly: what you found or did, and what you would do next. Where they have to choose, use ask.", slug, strings.Join(refs, ", "))
 	case Arrange:
 		return fmt.Sprintf("Arrange the features of the project “%s” by area, with arrange: 6 to 12 areas a user of the product would name, in the language of the features. Leave those that have a good area where they are, and none without one. Change nothing else.", slug)
 	case Review:

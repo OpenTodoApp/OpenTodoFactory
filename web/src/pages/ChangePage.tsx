@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Image, type Priority, type Stage } from '../api'
 import { Noticed, Requirements } from '../Behaviour'
 import { Decided, Pictures, TurnCard, useMake } from '../Decide'
+import { Conversation } from '../Hand'
 import { HandOff } from '../HandOff'
 import { Peeking } from '../Peek'
 import { t, when } from '../i18n'
@@ -29,6 +30,7 @@ import {
   Who,
 } from '../parts'
 import { plain } from '../plain'
+import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Clamp, Reader, Tasks } from '../Reading'
 import { Latest, TraceView } from '../Trace'
@@ -225,6 +227,7 @@ export default function ChangePage({ name }: { name: string }) {
                 </section>
               )}
             </Comment>
+            <Conversation of={c.ref} talk={c.talk} closed={done} />
             <Noticed c={c} all={here + '?tab=requirements'} />
             <Shots c={c} />
             <Known
@@ -242,13 +245,6 @@ export default function ChangePage({ name }: { name: string }) {
                 <header className="panel-head font-semibold text-strong">{t('What was chosen')}</header>
                 <Decided all={decided} />
               </section>
-            )}
-            {edit && c.stage === 'proposed' && (
-              <Talk
-                label={t('Ask for something else')}
-                hint={t('An agent takes it up, and brings it back changed.')}
-                send={make.proposed(c).words!.do}
-              />
             )}
             {edit && c.stage === 'shipped' && !c.trial && (
               <Talk
@@ -338,13 +334,14 @@ function Bar({
   const { project, edit } = useHere()
   const base = `/projects/${project.slug}`
   const over = c.stage === 'shipped' || c.stage === 'dropped'
+  const line = useQueue().find(c.ref)
   const button = 'ui-btn ui-btn--secondary ui-btn--sm'
   const move = (stage: Stage) => run(() => ask('POST', base + '/move', { refs: [c.ref], stage }))
   return (
     <div role="toolbar" aria-label={t('What you can do')} className="mt-4 mb-2 flex flex-wrap items-center gap-2">
       {edit && !over && (
         <>
-          {!c.work && c.stage !== 'proposed' && (
+          {!c.work && !line && c.stage !== 'proposed' && (
             <button type="button" className={button} onClick={hand}>
               <Icon name="play" className="text-accent" />
               {t('Hand to an agent')}
