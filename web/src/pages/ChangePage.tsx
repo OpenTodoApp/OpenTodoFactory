@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ask, useData, type Change, type FullChange, type Priority, type Stage } from '../api'
+import { ask, useData, type Change, type FullChange, type Input, type Priority, type Stage } from '../api'
 import { Noticed, Opens, Requirements } from '../Behaviour'
 import { Chat, useChat } from '../Chat'
+import { Compare } from '../Compare'
 import { Pictures } from '../Decide'
 import { DropPictures } from '../Drop'
 import { HandOff } from '../HandOff'
@@ -32,6 +33,7 @@ import {
 } from '../parts'
 import { Peeking } from '../Peek'
 import { plain } from '../plain'
+import { place, useQueue } from '../queue'
 import { Reader, Tasks } from '../Reading'
 import { go, Link, usePlace } from '../router'
 import { TraceView } from '../Trace'
@@ -155,7 +157,9 @@ function One({ c }: { c: FullChange }) {
             <Todo c={c} at={at} choose={setPicked} />
             {c.wordsOnly && <Words c={c} />}
             <Doing change={c} />
+            {c.stage === 'shipped' && <Began c={c} />}
             <Shots c={c} />
+            {c.stage === 'shipped' && <Missing c={c} />}
             {!c.wordsOnly && <Noticed c={c} open={tab === 'effects'} toggle={() => toggle('effects')} />}
             {rest}
           </div>
@@ -420,55 +424,91 @@ function Details({ c }: { c: FullChange }) {
   )
 }
 
-/** Its pictures: one large, now or after; the others under it. */
+/** Its pictures: how it was and how it is at one place, or the one there is; the others under it. */
 function Shots({ c }: { c: FullChange }) {
   const { project } = useHere()
-  const [old, setOld] = useState(false)
   const before = c.images.findLast((i) => i.kind === 'before')
   const after = c.images.findLast((i) => i.kind === 'after')
   const others = c.images.filter((i) => i !== before && i !== after)
-  const both = [
-    ...(after ? [{ i: after, name: t('After') }] : []),
-    ...(before ? [{ i: before, name: t('Before') }] : []),
-  ]
-  const at = old && both.length > 1 ? 1 : 0
-  const now = both[at]
+  const one = after ?? before
+  const name = after ? t('After') : t('Before')
   if (!c.images.length) return null
   return (
     <section aria-label={t('Pictures')} className="grid grid-cols-1 gap-4">
-      {now && (
-        <figure className="panel overflow-hidden">
-          <Enlarge
-            all={both.map((x) => ({ id: x.i.id, name: x.name }))}
-            at={at}
-            className="grid w-full place-items-center bg-sunken"
-          >
-            <img
-              src={`/api/v1/projects/${project.slug}/images/${now.i.id}`}
-              alt={now.i.label || now.name}
-              className="max-h-128 max-w-full object-contain"
-            />
-          </Enlarge>
-          <figcaption className="flex min-h-11 items-center gap-1 border-t border-default px-1.5 text-body">
-            {both.length > 1 ? (
-              both.map((x, n) => (
-                <button
-                  key={x.name}
-                  type="button"
-                  aria-pressed={n === at}
-                  onClick={() => setOld(n === 1)}
-                  className={`ui-btn ui-btn--ghost ui-btn--sm ${n === at ? 'bg-selected text-strong' : ''}`}
-                >
-                  {x.name}
-                </button>
-              ))
-            ) : (
-              <span className="px-2.5 text-muted">{now.name}</span>
-            )}
-          </figcaption>
-        </figure>
+      {before && after ? (
+        <Compare before={before} after={after} />
+      ) : (
+        one && (
+          <figure className="card overflow-hidden">
+            <Enlarge all={[{ id: one.id, name }]} at={0} className="grid w-full place-items-center">
+              <img
+                src={`/api/v1/projects/${project.slug}/images/${one.id}`}
+                alt={one.label || name}
+                className="max-h-144 max-w-full object-contain"
+              />
+            </Enlarge>
+            <figcaption className="border-t border-default px-4 py-2.5 text-body text-muted">{name}</figcaption>
+          </figure>
+        )
       )}
       {others.length > 0 && <Pictures of={c.ref} images={others} only />}
+    </section>
+  )
+}
+
+/** What the person who began it said, to hold beside what came of it. */
+function Began({ c }: { c: FullChange }) {
+  const { status, project } = useHere()
+  const first = c.said.find((i) => i.byKind === 'human')
+  if (!first) return null
+  return (
+    <figure className="grid gap-0.5 border-s-2 border-default ps-4">
+      <figcaption className="text-meta text-muted">
+        {first.by === status.me?.name ? t('You said') : t('{name} said', { name: first.by })}
+      </figcaption>
+      <blockquote className="text-prose text-strong">
+        <Link href={`/${project.slug}/inbox/${first.ref}`} className="line-clamp-3 wrap-anywhere hover:underline">
+          “{plain(first.text).title}”
+        </Link>
+      </blockquote>
+    </figure>
+  )
+}
+
+/** What was said to be missing, now that it is out, and is not done yet. */
+function Missing({ c }: { c: FullChange }) {
+  const { project } = useHere()
+  const { data } = useData<Input[]>(`/projects/${project.slug}/inputs?state=new`)
+  const { find } = useQueue()
+  const all = data?.filter((i) => i.refs.includes(c.ref)) ?? []
+  if (!all.length) return null
+  return (
+    <section aria-label={t('Still missing')}>
+      <h2 className="mb-1 text-body font-semibold text-strong">{t('Still missing')}</h2>
+      <ul>
+        {all.map((i) => {
+          const at = find(i.ref)?.place
+          return (
+            <li key={i.ref} className="relative -mx-3 flex items-start gap-3 rounded-card px-3 py-2.5 hover:bg-hover">
+              <span data-hue="blue" className="mt-0.5 text-hue-solid">
+                <Icon name="hourglass" />
+              </span>
+              <span className="min-w-0 flex-1 text-body">
+                <Link
+                  href={`/${project.slug}/inbox/${i.ref}`}
+                  className="line-clamp-2 text-strong wrap-anywhere after:absolute after:inset-0"
+                >
+                  {plain(i.text).title}
+                </Link>
+                <span className="text-meta text-muted">
+                  {i.ref}
+                  {at && <>, {place(at)}</>}
+                </span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
     </section>
   )
 }
