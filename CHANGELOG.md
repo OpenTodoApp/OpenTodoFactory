@@ -21,6 +21,9 @@ project can turn on.
 - When more than six things wait for you, Home groups them by what they take: a minute, the phone in your hand, a computer or
   some calm. Begin a group and answer one after the other: the next comes by itself, the bar shows how far you are, the last
   answer can be taken back, and you can leave at any moment.
+- When things are in line and the agents did not look at the time they usually do, Home says so, since when, and gives the
+  sentence to copy that starts one. Work that gives no sign any more has a button that puts it back in line; what is done of
+  it is kept.
 - Once you answered something that waited for you, the bar offers the next by its name and says how many are left: press it, or
   N. It never opens by itself, so you can still see your answer or take it back.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,

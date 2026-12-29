@@ -12,12 +12,13 @@ import { StageIcon, Standing } from '../List'
 import { BranchClosed } from '../MainBranch'
 import { inline } from '../md'
 import { held, need } from '../need'
-import { Empty, Num, Page, run, useHere, Waiting } from '../parts'
+import { Empty, Num, Page, run, useHere, useMinute, Waiting } from '../parts'
 import { plain } from '../plain'
-import { useQueue } from '../queue'
+import { Late } from '../Missed'
+import { missed, useQueue } from '../queue'
 import { Link } from '../router'
 import { Steps } from '../Timeline'
-import { isQuiet, LetMerge, Working } from '../Yours'
+import { GoOn, isQuiet, LetMerge, Working } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
@@ -178,6 +179,8 @@ export default function HomePage() {
   const { data: inputs } = useData<Input[]>(base + '/inputs?state=new')
   const thoughts = useThoughts()
   useEffect(() => void leave(), []) // who comes back here ended the round
+  const { queue } = useQueue()
+  useMinute()
   const { data: whole } = useData<{ counts: Counts }>(base)
   if (!turns || !open.data || !inputs || !whole)
     return (
@@ -195,10 +198,13 @@ export default function HomePage() {
     .filter(([, all]) => all.length)
   const lots = edit && turns.length > FEW
   const working = live.filter((c) => !isQuiet(c.work!)).length
+  // Whoever is at work takes what waits when done.
+  const late = working ? 0 : missed(queue)
   // Nothing to look at: the page asks what comes next, in the middle.
   const calm = edit && !turns.length && !live.length
   return (
     <Page title={t('Home')} head={<h1 className="sr-only">{t('Home')}</h1>}>
+      {!!late && <Late due={late} />}
       {calm && (
         <section className={`mx-auto grid max-w-xl grid-cols-1 gap-4 ${empty ? 'pt-[12vh]' : 'pt-6 pb-12'}`}>
           <h2 className="text-center text-title text-strong">{t('What would you like to change?')}</h2>
@@ -255,6 +261,7 @@ export default function HomePage() {
                     <Working c={c} />
                   </span>
                   <Steps done={c.done} all={c.tasks} live={!isQuiet(c.work!)} />
+                  <GoOn c={c} size="sm" />
                 </span>
               </One>
             ))}
@@ -289,6 +296,10 @@ export default function HomePage() {
           turns.length ? (
             <Stands icon="bell" hue="orange">
               {many('One thing waits for you|{n} things wait for you', turns.length)}
+            </Stands>
+          ) : late ? (
+            <Stands icon="triangle-alert" hue="orange">
+              {t('The agents are late')}
             </Stands>
           ) : (
             <Stands icon="circle-check" hue="green">
