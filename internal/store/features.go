@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -113,7 +114,7 @@ func listFeatures(ctx context.Context, q querier, project int64, slug string) ([
 	  (SELECT count(*) FROM requirements WHERE feature_id = f.id),
 	  (SELECT count(*) FROM deltas d JOIN changes c ON c.id = d.change_id WHERE d.feature_id = f.id AND c.stage IN `+open+`),
 	  coalesce((SELECT group_concat(DISTINCT p.key || '-' || c.num) FROM deltas d JOIN changes c ON c.id = d.change_id WHERE d.feature_id = f.id AND c.stage IN `+open+`), ''),
-	  coalesce((SELECT group_concat(state) FROM tests WHERE feature_id = f.id), ''),
+	  coalesce((SELECT group_concat(state) FROM (SELECT DISTINCT CASE ref WHEN '' THEN id ELSE ref END, state FROM tests WHERE feature_id = f.id)), ''),
 	  (SELECT count(*) FROM inputs WHERE feature_id = f.id AND state = 'new')
 	  FROM features f JOIN projects p ON p.id = f.project_id
 	  WHERE f.project_id = ? AND (? = '' OR f.slug = ?) ORDER BY f.area = '', f.area COLLATE NOCASE, f.title COLLATE NOCASE`, project, slug, slug)
@@ -491,9 +492,18 @@ type TestReport struct {
 	State       string `json:"state"`
 }
 
-// report keeps tests: one is the same when it has the same ref in the feature or, before it is written, the same title.
+// report keeps tests, once for each case they check. One is the same when it has the same ref and case or, before it
+// is written, the same title. A test has one state, so what is said of it counts for all its cases in the feature.
 func (t *tx) report(all []TestReport) error {
 	var bad Problems
+	// Said twice in one report, such as passing for one case and failing for another, the worse counts.
+	said := map[[2]string]string{}
+	for _, r := range all {
+		k := [2]string{r.Feature, r.Ref}
+		if had, ok := said[k]; !ok || slices.Index(worst, cmp.Or(r.State, "planned")) < slices.Index(worst, had) {
+			said[k] = cmp.Or(r.State, "planned")
+		}
+	}
 	for _, r := range all {
 		id, err := t.feature(r.Feature)
 		if err == ErrNotFound {
@@ -521,15 +531,24 @@ func (t *tx) report(all []TestReport) error {
 			bad = append(bad, "The state of a test is planned, written, passing or failing, not "+quote(r.State)+".")
 			continue
 		}
+		if r.Ref != "" {
+			r.State = said[[2]string{r.Feature, r.Ref}]
+		}
 		if r.Title == "" {
 			if r.Title = r.Scenario; r.Title == "" {
 				r.Title = r.Requirement
 			}
 		}
 		var have int64
-		// A test that was planned becomes the written one that covers the same case.
-		err = t.QueryRowContext(t.ctx, `SELECT id FROM tests WHERE feature_id = ?1 AND requirement = ?2 AND ((?4 <> '' AND ref = ?4) OR (ref = '' AND scenario = ?3 AND (?4 <> '' OR title = ?5)))
-		  ORDER BY ref = ?4 DESC, id LIMIT 1`, id, r.Requirement, r.Scenario, r.Ref, r.Title).Scan(&have)
+		// Its row for this case, or the planned test of the case, which becomes this one, or its row for the whole
+		// requirement or for a case that no text has any more.
+		err = t.QueryRowContext(t.ctx, `SELECT id FROM tests x WHERE feature_id = ?1 AND requirement = ?2 AND (
+		    (ref = ?4 AND scenario = ?3 AND (?4 <> '' OR title = ?5))
+		    OR (ref = '' AND ?4 <> '' AND scenario = ?3)
+		    OR (ref = ?4 AND ?4 <> '' AND ?3 <> '' AND (scenario = '' OR (?6
+		      AND NOT EXISTS (SELECT 1 FROM requirements WHERE feature_id = ?1 AND name = ?2 AND instr(text, x.scenario))
+		      AND NOT EXISTS (SELECT 1 FROM deltas d JOIN changes c ON c.id = d.change_id WHERE d.feature_id = ?1 AND (d.name = ?2 OR d.new_name = ?2) AND c.stage IN `+open+` AND instr(d.text, x.scenario))))))
+		  ORDER BY ref = ?4 AND scenario = ?3 DESC, ref = '' DESC, id LIMIT 1`, id, r.Requirement, r.Scenario, r.Ref, r.Title, body != "").Scan(&have)
 		switch {
 		case noRows(err):
 			err = t.exec("INSERT INTO tests (feature_id, requirement, scenario, title, kind, ref, state, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -537,6 +556,9 @@ func (t *tx) report(all []TestReport) error {
 		case err == nil:
 			err = t.exec("UPDATE tests SET scenario = ?, title = ?, kind = CASE WHEN ? = '' THEN kind ELSE ? END, ref = ?, state = ?, updated_at = ? WHERE id = ?",
 				r.Scenario, r.Title, r.Kind, r.Kind, r.Ref, r.State, t.now, have)
+		}
+		if err == nil && r.Ref != "" {
+			err = t.exec("UPDATE tests SET state = ?, updated_at = ? WHERE feature_id = ? AND ref = ? AND state <> ?", r.State, t.now, id, r.Ref, r.State)
 		}
 		if err != nil {
 			return err

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1079,5 +1080,70 @@ func TestWordsAreCorrectedWithAYes(t *testing.T) {
 	f, err = s.Feature(ctx, p.ID, "badge")
 	if err != nil || f.Requirements[0].Text != rem || strings.Count(f.Requirements[0].Evidence, "corrected") != 1 {
 		t.Fatalf("%+v %v", f.Requirements, err)
+	}
+}
+
+func TestOneTestChecksSeveralCases(t *testing.T) {
+	ctx := context.Background()
+	s, p, ada, _ := opened(t)
+	three := "It SHALL work.\n\n#### Scenario: A\n- **WHEN** a\n- **THEN** a\n\n#### Scenario: B\n- **WHEN** b\n- **THEN** b\n\n#### Scenario: C\n- **WHEN** c\n- **THEN** c"
+	if _, err := s.Propose(ctx, ada, p, Proposal{Features: []ProposedFeature{{Slug: "r", FeatureEdit: FeatureEdit{Title: ptr("R"), Purpose: ptr("P")},
+		Built: []spec.Requirement{{Name: "One", Text: three}, {Name: "Two", Text: three}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	// says reports, and gives how the cases of the first requirement stand, the rows and how many tests there are.
+	says := func(all ...TestReport) string {
+		t.Helper()
+		for i := range all {
+			all[i].Feature, all[i].Requirement = "r", cmp.Or(all[i].Requirement, "One")
+		}
+		if err := s.ReportTests(ctx, ada, p, all); err != nil {
+			t.Fatal(err)
+		}
+		f, err := s.Feature(ctx, p.ID, "r")
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Counts(ctx, p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, m := 0, 0
+		for _, v := range f.Tests {
+			n += v
+		}
+		for _, v := range c.Tests {
+			m += v
+		}
+		q := f.Requirements[0].Scenarios
+		return fmt.Sprintf("%s,%s,%s rows %d tests %d %d", q[0].State, q[1].State, q[2].State, len(f.TestList), n, m)
+	}
+	for _, step := range []struct {
+		what, want string
+		say        []TestReport
+	}{
+		{"planned", "planned,planned, rows 2 tests 2 2", []TestReport{{Scenario: "A"}, {Scenario: "B"}}},
+		{"one test for three, and planned ones become it", "passing,passing,passing rows 3 tests 1 1", []TestReport{{Scenario: "A", Ref: "x", State: "passing"}, {Scenario: "B", Ref: "x", State: "passing"}, {Scenario: "C", Ref: "x", State: "passing"}}},
+		{"again", "passing,passing,passing rows 3 tests 1 1", []TestReport{{Scenario: "B", Ref: "x", State: "passing"}}},
+		{"fails for one", "failing,failing,failing rows 3 tests 1 1", []TestReport{{Scenario: "B", Ref: "x", State: "failing"}}},
+		{"passes, also in another requirement", "passing,passing,passing rows 4 tests 1 1", []TestReport{{Requirement: "Two", Scenario: "A", Ref: "x", State: "passing"}}},
+		{"both at once, the worse counts", "failing,failing,failing rows 4 tests 1 1", []TestReport{{Scenario: "A", Ref: "x", State: "failing"}, {Scenario: "B", Ref: "x", State: "passing"}}},
+		{"a second test", "failing,failing,failing rows 5 tests 2 2", []TestReport{{Requirement: "Two", Ref: "y", State: "passing"}}},
+		{"which had the whole requirement and now has one case", "failing,failing,failing rows 5 tests 2 2", []TestReport{{Requirement: "Two", Scenario: "C", Ref: "y", State: "passing"}}},
+	} {
+		if got := says(step.say...); got != step.want {
+			t.Fatalf("%s: %s, not %s", step.what, got, step.want)
+		}
+	}
+	// A case with a new name takes its test along when it is reported again.
+	if _, err := s.Propose(ctx, ada, p, Proposal{Changes: []ProposedChange{{Slug: "names", ChangeEdit: ChangeEdit{Title: ptr("Names"), Requirements: &[]FeatureDelta{
+		{Feature: "r", Delta: spec.Delta{Op: spec.Modify, Name: "One", Text: strings.Replace(three, "Scenario: C", "Scenario: D", 1)}}}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Move(ctx, ada, p, []string{"names"}, Shipped, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := says(TestReport{Scenario: "D", Ref: "x", State: "passing"}); got != "passing,passing,passing rows 5 tests 2 2" {
+		t.Fatal(got)
 	}
 }

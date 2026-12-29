@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useData, type Test, type TestState } from '../api'
 import { t } from '../i18n'
 import { Empty, Fold, Num, Page, ProductTabs, TEST, useHere, Waiting } from '../parts'
-import { TestList } from './FeaturePage'
+import { once, TestList } from './FeaturePage'
 
 const STATES: TestState[] = ['failing', 'planned', 'written', 'passing']
 
@@ -35,7 +35,7 @@ export default function TestsPage() {
             >
               <span aria-hidden="true" className={`size-2.5 rounded-full ${TEST[s].dot}`} />
               {t(TEST[s].name)}
-              <Num n={data.filter((x) => x.state === s).length} />
+              <Num n={once(data.filter((x) => x.state === s)).length} />
             </button>
           ))}
         </div>

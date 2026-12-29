@@ -375,6 +375,7 @@ export const it: Record<string, string> = {
   'wrote under it': 'ha scritto sotto',
   '{done} of {all} tasks done': '{done} attività fatte su {all}',
   '{n} change|{n} changes': '{n} modifica|{n} modifiche',
+  'One test for one case|One test for {n} cases': 'Un test per un caso|Un test per {n} casi',
   '{n} chosen': '{n} scelte',
   '{passing} of {all} scenarios pass, {failing} fail, {planned} have a test that did not run':
     'Scenari superati {passing} su {all}, falliti {failing}, con un test non eseguito {planned}',

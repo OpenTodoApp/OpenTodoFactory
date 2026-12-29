@@ -18,6 +18,8 @@ project can turn on.
   against it, and what to do now; requirements, tasks and its whole way in tabs.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
+- A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its
+  cases under it.
 - What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
