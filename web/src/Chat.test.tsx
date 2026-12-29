@@ -9,6 +9,7 @@ const note = (n: Partial<Note>): Note => ({
   id: 1,
   by: 'Ada',
   byKind: 'human',
+  marks: null,
   at: 1,
   text: '',
   wish: '',
