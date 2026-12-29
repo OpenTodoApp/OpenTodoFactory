@@ -4,7 +4,7 @@ import { ask, useData, type Change, type Counts, type Input, type Takes } from '
 import { Bar, Stands } from '../Bar'
 import { useTurns, type Turn } from '../Decide'
 import { LastCheck } from '../Hand'
-import { many, t } from '../i18n'
+import { ago, many, t } from '../i18n'
 import { HomeLine } from '../Line'
 import { Beside, Thoughts, useThoughts, Write } from '../Thoughts'
 import { begin, leave, TAKES } from '../Round'
@@ -137,6 +137,45 @@ function Turns({ all }: { all: Turn[] }) {
           {t('Show all {n}', { n: all.length })}
         </button>
       )}
+    </section>
+  )
+}
+
+/** What came out last, with its pictures: something to look at when nothing waits. */
+function JustOut() {
+  const { project } = useHere()
+  const { data } = useData<Change[]>(`/projects/${project.slug}/changes?stage=shipped`)
+  const all = (data ?? []).filter((c) => c.after).slice(0, 3)
+  if (!all.length) return null
+  return (
+    <section>
+      <header className="mb-3 flex items-baseline justify-between gap-3">
+        <h2 className="text-title text-strong">{t('Just released')}</h2>
+        <Link href={`/${project.slug}/pipeline?stage=shipped`} className="text-body text-accent hover:underline">
+          {t('See all')}
+        </Link>
+      </header>
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {all.map((c) => (
+          <li key={c.ref} className="card relative flex overflow-hidden sm:flex-col">
+            <img
+              src={`/api/v1/projects/${project.slug}/images/${c.after}`}
+              alt=""
+              loading="lazy"
+              className="aspect-[16/10] w-full bg-sunken object-cover object-top max-sm:w-32 max-sm:shrink-0 sm:border-b sm:border-soft"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-1 p-3 sm:p-4">
+              <Link
+                href={`/${project.slug}/changes/${c.ref}`}
+                className="line-clamp-2 text-body font-medium text-strong wrap-anywhere after:absolute after:inset-0"
+              >
+                {c.title}
+              </Link>
+              <span className="mt-auto text-meta text-muted">{ago(c.shipped)}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
@@ -279,8 +318,8 @@ export default function HomePage() {
   return (
     <Page title={t('Home')} head={empty ? <h1 className="sr-only">{t('Home')}</h1> : <></>}>
       {!!late && <Late due={late} />}
-      {calm && (
-        <section className={`mx-auto grid max-w-xl grid-cols-1 gap-4 ${empty ? 'pt-[12vh]' : 'pt-6 pb-12'}`}>
+      {calm && empty && (
+        <section className="mx-auto grid max-w-xl grid-cols-1 gap-4 pt-[12vh]">
           <h2 className="text-center text-h1 text-strong">{t('What would you like to change?')}</h2>
           <Write of={thoughts} />
           <Thoughts of={thoughts} />
@@ -309,15 +348,28 @@ export default function HomePage() {
                 ? many('One thing waits for you|{n} things wait for you', turns.length)
                 : t('Nothing waits for you')}
             </h1>
-            <p className="mt-1 text-prose text-muted xl:hidden">
-              {working ? many('Agents work on one thing|Agents work on {n} things', working) : t('No agent is at work')}
-            </p>
+            {calm ? (
+              <h2 className="mt-1 text-prose text-muted">{t('What would you like to change?')}</h2>
+            ) : (
+              <p className="mt-1 text-prose text-muted xl:hidden">
+                {working
+                  ? many('Agents work on one thing|Agents work on {n} things', working)
+                  : t('No agent is at work')}
+              </p>
+            )}
           </header>
+          {calm && (
+            <div className="-mt-3 grid grid-cols-1 gap-4">
+              <Write of={thoughts} />
+              <Thoughts of={thoughts} />
+            </div>
+          )}
           {lots ? <ByTime groups={groups} /> : <Turns all={turns} />}
           {!project.agentsMerge && open.data.some((c) => c.stage === 'review' && need(c, project) === 'look') && (
             <LetMerge />
           )}
           <HomeLine open={open.data} />
+          {!turns.length && <JustOut />}
           <List
             name={t('At work now')}
             all={live.map((c) => (

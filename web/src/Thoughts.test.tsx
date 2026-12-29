@@ -169,6 +169,18 @@ test('nothing waits and nobody works: the field stands in the middle of the page
   expect(screen.queryByRole('complementary')).toBeNull()
 })
 
+test('nothing waits and nobody works: what is finished is not told again, what is open takes a line', async () => {
+  working = false
+  inputs = [
+    idea({ ref: 'FAC-2', text: 'Finished long ago', state: 'done', changes: ['FAC-9'] }),
+    idea({ text: 'Louder' }),
+  ]
+  await show()
+  const mine = await screen.findByRole('list', { name: 'Your thoughts' })
+  expect(within(mine).getByRole('link', { name: 'Louder' }).getAttribute('href')).toBe('/factory/inbox/FAC-1')
+  expect(screen.queryByText('Finished long ago')).toBeNull()
+})
+
 test('somebody who may only read has no field', async () => {
   await show(false)
   expect(screen.queryByRole('textbox')).toBeNull()
