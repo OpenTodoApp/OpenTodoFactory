@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// Point is one thing an agent understood of what a person wrote.
-type Point struct {
+// Understood is one thing an agent understood of what a person wrote.
+type Understood struct {
 	Text string `json:"text"`
 	// Answers are what a person can press where it is unclear; none where the agent is sure.
 	Answers []string `json:"answers,omitempty"`
@@ -19,9 +19,9 @@ type Point struct {
 	Said  int64  `json:"said,omitempty"`
 }
 
-func (p Point) unclear() bool { return len(p.Answers) > 0 && p.Answer == "" && p.Wrong == "" }
+func (p Understood) unclear() bool { return len(p.Answers) > 0 && p.Answer == "" && p.Wrong == "" }
 
-func pointProblems(points []Point) (bad Problems) {
+func pointProblems(points []Understood) (bad Problems) {
 	if len(points) > 8 {
 		bad = append(bad, "At most 8 points: say only what could be read in another way.")
 	}
@@ -44,9 +44,9 @@ func pointProblems(points []Point) (bad Problems) {
 
 // SayBack answers an entry with what the agent understood of it. A person sets it right before they say yes, so there is
 // nothing to say back once they did.
-func (s *Store) SayBack(ctx context.Context, who Actor, p *Project, ref, words string, points []Point) error {
+func (s *Store) SayBack(ctx context.Context, who Actor, p *Project, ref, words string, points []Understood) error {
 	for i := range points {
-		points[i] = Point{Text: strings.TrimSpace(points[i].Text), Answers: points[i].Answers}
+		points[i] = Understood{Text: strings.TrimSpace(points[i].Text), Answers: points[i].Answers}
 		for j, a := range points[i].Answers {
 			points[i].Answers[j] = strings.TrimSpace(a)
 		}
@@ -69,6 +69,9 @@ func (s *Store) SayBack(ctx context.Context, who Actor, p *Project, ref, words s
 		} else if yes {
 			return problem("A person pressed “Build it” for %s. That is their yes: build it, and say nothing back.", ref)
 		}
+		if err := t.unanswered(num); err != nil {
+			return err
+		}
 		_, before, err := t.points(num)
 		if err != nil {
 			return err
@@ -80,7 +83,7 @@ func (s *Store) SayBack(ctx context.Context, who Actor, p *Project, ref, words s
 				}
 			}
 		}
-		id, err := t.tell(num, words, "", "")
+		id, err := t.sayAt(num, words, "", "", nil)
 		if err != nil {
 			return err
 		}
@@ -120,7 +123,7 @@ func (s *Store) SetRight(ctx context.Context, who Actor, p *Project, message int
 		words = strings.TrimSpace(words)
 		switch {
 		case words != "" && len(words) <= 50_000:
-			if x.Said, err = t.tell(num, "> "+x.Text+"\n\n"+words, "", ""); err != nil {
+			if x.Said, err = t.sayAt(num, "> "+x.Text+"\n\n"+words, "", "", nil); err != nil {
 				return err
 			}
 			x.Answer, x.Wrong = "", words
@@ -185,7 +188,7 @@ func (t *tx) understood(num int64) error {
 }
 
 // points are those of the last message that has some.
-func (t *tx) points(num int64) (message int64, all []Point, err error) {
+func (t *tx) points(num int64) (message int64, all []Understood, err error) {
 	var raw string
 	err = t.QueryRowContext(t.ctx, "SELECT id, points FROM messages WHERE project_id = ? AND num = ? AND points <> '' ORDER BY id DESC LIMIT 1", t.project.ID, num).Scan(&message, &raw)
 	if noRows(err) {
@@ -196,7 +199,7 @@ func (t *tx) points(num int64) (message int64, all []Point, err error) {
 	return message, all, json.Unmarshal([]byte(raw), &all)
 }
 
-func (t *tx) setPoints(message int64, all []Point) error {
+func (t *tx) setPoints(message int64, all []Understood) error {
 	raw, err := json.Marshal(all)
 	if err != nil {
 		return err

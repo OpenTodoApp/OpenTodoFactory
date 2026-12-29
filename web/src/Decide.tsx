@@ -7,6 +7,7 @@ import { Enlarge } from './Large'
 import { inline } from './md'
 import { Label, Verdict } from './List'
 import { need } from './need'
+import { open, reads } from './Pieces'
 import { plain } from './plain'
 import { Ago, run, TextArea, useHere, Who } from './parts'
 import { go, Link } from './router'
@@ -89,8 +90,15 @@ export function useTurns(): Turn[] | undefined {
       .filter((c) => c.stage === 'proposed' && !c.waiting && !asked.has(c.ref) && !back.has(c.ref))
       .map((c) => make.proposed(c)),
     ...inputs.filter((i) => i.held).map(make.held),
+    ...inputs.filter((i) => !i.held && open(i.split).length > 0).map(make.split),
     ...inputs
-      .filter((i) => !i.held && i.notes.at(-1)?.byKind === 'agent' && !decisions.some((d) => d.refs.includes(i.ref)))
+      .filter(
+        (i) =>
+          !i.held &&
+          !open(i.split).length &&
+          i.notes.at(-1)?.byKind === 'agent' &&
+          !decisions.some((d) => d.refs.includes(i.ref)),
+      )
       .map(make.answered),
     ...findings.filter((f) => f.kind === 'question').map(make.question),
   ]
@@ -306,6 +314,18 @@ export function useMake() {
       ],
       more: { name: t('Read all of it'), href: at('/inbox/' + i.ref) },
       by: { name: i.by, kind: i.byKind, at: i.created },
+    }),
+    split: (i: Input): Turn => ({
+      key: i.ref,
+      takes: 'calm',
+      kind: t('Divided, for your yes'),
+      icon: 'list-checks',
+      hue: 'orange',
+      href: at('/inbox/' + i.ref),
+      question: plain(i.text).title,
+      context: reads(i.split!),
+      choices: [],
+      by: { name: i.split!.by, kind: 'agent', at: i.split!.at },
     }),
     answered: (i: Input): Turn => ({
       key: i.ref,

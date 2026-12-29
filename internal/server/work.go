@@ -235,6 +235,39 @@ func (s *Server) workRoutes() {
 	s.byHand("DELETE /answer/{ref}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.TakeBack(r.Context(), v.actor(), p, r.PathValue("ref")))
 	})
+	s.byHand("POST /images/{id}/marks", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Points  []store.Point `json:"points"`
+			Strokes [][]float64   `json:"strokes"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		ref, err := s.Store.Mark(r.Context(), v.actor(), p, store.Marks{Image: id, Points: in.Points, Strokes: in.Strokes})
+		if err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.letAnswer(v, p, []string{ref}))
+	})
+	s.byHand("POST /inputs/{ref}/pieces", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Version int    `json:"version"`
+			Do      string `json:"do"`
+			Piece   int    `json:"piece"`
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		made, err := s.Store.SplitStep(r.Context(), v.actor(), p, r.PathValue("ref"), in.Version, in.Do, in.Piece)
+		if err != nil {
+			return err
+		}
+		if in.Do == "yes" {
+			err = s.letAnswer(v, p, made)
+		}
+		return s.ok(w, made, err)
+	})
 	s.byHand("POST /inputs/{ref}/in", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.LetIn(r.Context(), v.actor(), p, r.PathValue("ref")))
 	})

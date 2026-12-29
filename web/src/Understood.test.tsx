@@ -23,6 +23,7 @@ const note = (id: number, more: Partial<Note>): Note => ({
   by: 'Claude (Ada)',
   byKind: 'agent',
   at: id,
+  marks: null,
   text: '',
   wish: '',
   waits: false,

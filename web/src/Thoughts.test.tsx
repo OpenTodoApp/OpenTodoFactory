@@ -30,6 +30,7 @@ const idea = (more: Partial<Input>): Input => ({
   refs: [],
   links: [],
   images: [],
+  split: null,
   ...more,
 })
 const said = (more: Partial<Note>): Note => ({
@@ -42,6 +43,7 @@ const said = (more: Partial<Note>): Note => ({
   waits: false,
   read: 0,
   readBy: '',
+  marks: null,
   ...more,
 })
 beforeEach(() => {
@@ -175,4 +177,18 @@ test('somebody who may only read has no field', async () => {
   forget()
   await show(false)
   expect(screen.queryByRole('textbox')).toBeNull()
+})
+
+test('a divided message is told once, with what was read in it and what it became', async () => {
+  const piece = (id: number, became = '') => ({ id, title: 'P' + id, state: '' as const, ask: '', became })
+  const split = { by: 'Claude (Ada)', at: 9, version: 1, text: [], pieces: [piece(1), piece(2)] }
+  inputs = [
+    idea({ ref: 'FAC-3', text: 'The first piece' }),
+    idea({ ref: 'FAC-2', text: 'Done', state: 'done', split: { ...split, pieces: [piece(1, 'FAC-3')] } }),
+    idea({ ref: 'FAC-1', split }),
+  ]
+  show()
+  expect(await screen.findByText('I read in it: 2 things to do')).toBeTruthy()
+  expect(screen.getByText('Became one entry')).toBeTruthy()
+  expect(screen.queryByText('The first piece')).toBeNull()
 })

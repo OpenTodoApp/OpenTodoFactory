@@ -20,13 +20,15 @@ type Note struct {
 	Waits  bool   `json:"waits"`
 	Read   int64  `json:"read"`
 	ReadBy string `json:"readBy"`
+	// Marks are the places on a picture it is about, or the answers to them; nil for most.
+	Marks *Marks `json:"marks"`
 	// Points are what an agent understood, one by one.
-	Points []Point `json:"points"`
+	Points []Understood `json:"points"`
 }
 
 // talkOf is the talk under the number of a table's row, as JSON.
 func talkOf(row string) string {
-	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'points', json(iif(n.points = '', '[]', n.points))) ORDER BY n.id)
+	return `(SELECT json_group_array(json_object('id', n.id, 'by', n.by, 'byKind', n.by_kind, 'at', n.at, 'text', n.text, 'wish', n.wish, 'waits', json(iif(n.waits, 'true', 'false')), 'read', n.read_at, 'readBy', n.read_by, 'marks', json(n.marks), 'points', json(iif(n.points = '', '[]', n.points))) ORDER BY n.id)
 	  FROM messages n WHERE n.project_id = ` + row + `.project_id AND n.num = ` + row + `.num)`
 }
 
@@ -34,96 +36,110 @@ func talkOf(row string) string {
 // what waited. A person may also hand them over: go is their yes to building it, and puts it first in line; look asks for
 // a look before that. Those need no words.
 func (s *Store) Discuss(ctx context.Context, who Actor, p *Project, refs []string, words, wish string) error {
-	return s.write(ctx, who, p, func(t *tx) error {
-		if !slices.Contains([]string{"", "go", "look", "note"}, wish) || wish != "" && who.Kind != Human {
-			return problem("Say go, look, note or nothing.")
+	return s.write(ctx, who, p, func(t *tx) error { return t.discuss(refs, words, wish, nil) })
+}
+
+func (t *tx) discuss(refs []string, words, wish string, marks *Marks) error {
+	ctx, who, p := t.ctx, t.who, t.project
+	if !slices.Contains([]string{"", "go", "look", "note"}, wish) || wish != "" && who.Kind != Human {
+		return problem("Say go, look, note or nothing.")
+	}
+	handed := wish == "go" || wish == "look"
+	if words = strings.TrimSpace(words); words == "" && !handed || len(words) > 50_000 {
+		return problem("Write something, up to 50,000 characters.")
+	}
+	var going []row
+	for _, ref := range refs {
+		num, err := ParseRef(p, ref)
+		if err != nil {
+			return err
 		}
-		handed := wish == "go" || wish == "look"
-		if words = strings.TrimSpace(words); words == "" && !handed || len(words) > 50_000 {
-			return problem("Write something, up to 50,000 characters.")
+		if wish == "go" {
+			if err := t.understood(num); err != nil {
+				return err
+			}
 		}
-		var going []row
-		for _, ref := range refs {
-			num, err := ParseRef(p, ref)
+		if handed { // once is enough
+			if err := t.exec("DELETE FROM messages WHERE project_id = ? AND num = ? AND by_kind = 'human' AND by = ? AND waits = 1 AND wish IN ('go','look') AND text = ''", p.ID, num, who.Name); err != nil {
+				return err
+			}
+		}
+		title, was := "", ""
+		c, err := t.change(ref)
+		if err == nil {
+			title = c.title
+			if handed && (c.stage == Shipped || c.stage == Dropped) {
+				return problem("%s is %s: there is nothing to build.", ref, c.stage)
+			}
+			if wish == "go" && (c.stage == Proposed || c.stage == Backlog) {
+				was = c.stage
+				if err := t.moveTo(&c, Next, ""); err != nil {
+					return err
+				}
+			}
+			if wish == "go" && c.stage == Next {
+				going = append(going, c)
+			}
+		} else if err != ErrNotFound {
+			return err
+		} else {
+			id, said, err := t.input(ref)
 			if err != nil {
 				return err
 			}
-			if wish == "go" {
-				if err := t.understood(num); err != nil {
+			title = short(said)
+			if who.Kind == Human {
+				var state string
+				if err := t.QueryRowContext(ctx, "SELECT state FROM inputs WHERE id = ?", id).Scan(&state); err != nil {
+					return err
+				}
+				if handed && state != "new" {
+					return problem("%s is closed. Open it again first.", ref)
+				}
+				// The model may go on from here, and what a person of the project hands over is let in.
+				if err := t.exec("UPDATE inputs SET tended = 0, trust = CASE WHEN ? THEN 1 ELSE trust END WHERE id = ?", handed, id); err != nil {
 					return err
 				}
 			}
-			if handed { // once is enough
-				if err := t.exec("DELETE FROM messages WHERE project_id = ? AND num = ? AND by_kind = 'human' AND by = ? AND waits = 1 AND wish IN ('go','look') AND text = ''", p.ID, num, who.Name); err != nil {
-					return err
-				}
-			}
-			title, was := "", ""
-			c, err := t.change(ref)
-			if err == nil {
-				title = c.title
-				if handed && (c.stage == Shipped || c.stage == Dropped) {
-					return problem("%s is %s: there is nothing to build.", ref, c.stage)
-				}
-				if wish == "go" && (c.stage == Proposed || c.stage == Backlog) {
-					was = c.stage
-					if err := t.moveTo(&c, Next, ""); err != nil {
-						return err
-					}
-				}
-				if wish == "go" && c.stage == Next {
-					going = append(going, c)
-				}
-			} else if err != ErrNotFound {
-				return err
-			} else {
-				id, said, err := t.input(ref)
-				if err != nil {
-					return err
-				}
-				title = short(said)
-				if who.Kind == Human {
-					var state string
-					if err := t.QueryRowContext(ctx, "SELECT state FROM inputs WHERE id = ?", id).Scan(&state); err != nil {
-						return err
-					}
-					if handed && state != "new" {
-						return problem("%s is closed. Open it again first.", ref)
-					}
-					// The model may go on from here, and what a person of the project hands over is let in.
-					if err := t.exec("UPDATE inputs SET tended = 0, trust = CASE WHEN ? THEN 1 ELSE trust END WHERE id = ?", handed, id); err != nil {
-						return err
-					}
-				}
-			}
-			if err := t.say(num, words, wish, was); err != nil {
-				return err
-			}
-			if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
-				if err := t.answered(num); err != nil {
-					return err
-				}
-			}
-			verb := "discussed"
-			if handed {
-				verb = "handed over"
-			}
-			if err := t.note(verb, p.ref(num), title, short(words)); err != nil {
+		}
+		if who.Kind == Agent && marks == nil {
+			if err := t.unanswered(num); err != nil {
 				return err
 			}
 		}
-		return t.order(going, "start")
-	})
+		if _, err := t.sayAt(num, words, wish, was, marks); err != nil {
+			return err
+		}
+		if c.words && c.stage == Shipped && was != "" && words == "" { // done with the yes
+			if err := t.answered(num); err != nil {
+				return err
+			}
+		}
+		verb := "discussed"
+		if handed {
+			verb = "handed over"
+		}
+		if err := t.note(verb, p.ref(num), title, short(words)); err != nil {
+			return err
+		}
+	}
+	return t.order(going, "start")
 }
 
 func (t *tx) say(num int64, words, wish, was string) error {
-	_, err := t.tell(num, words, wish, was)
+	_, err := t.sayAt(num, words, wish, was, nil)
 	return err
 }
 
-func (t *tx) tell(num int64, words, wish, was string) (int64, error) {
+// sayAt says something about places on a picture.
+func (t *tx) sayAt(num int64, words, wish, was string, marks *Marks) (int64, error) {
 	if t.who.Kind == Agent {
-		if err := t.answered(num); err != nil {
+		to := int64(0)
+		if marks != nil {
+			to = marks.To
+		}
+		// Points wait for their own answer.
+		if err := t.exec("UPDATE messages SET waits = 0 WHERE project_id = ? AND num = ? AND waits = 1 AND (marks = 'null' OR id = ?)", t.project.ID, num, to); err != nil {
 			return 0, err
 		}
 	}
@@ -132,7 +148,11 @@ func (t *tx) tell(num int64, words, wish, was string) (int64, error) {
 			return 0, err
 		}
 	}
-	return t.insert("INSERT INTO messages (project_id, num, by, by_kind, at, text, wish, was, waits) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", t.project.ID, num, t.who.Name, t.who.Kind, t.now, words, wish, was, t.who.Kind == Human && wish != "note")
+	raw, err := json.Marshal(marks)
+	if err != nil {
+		return 0, err
+	}
+	return t.insert("INSERT INTO messages (project_id, num, by, by_kind, at, text, wish, was, waits, marks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", t.project.ID, num, t.who.Name, t.who.Kind, t.now, words, wish, was, t.who.Kind == Human && wish != "note", string(raw))
 }
 
 func (t *tx) answered(num int64) error {
@@ -154,7 +174,7 @@ func (s *Store) Unsay(ctx context.Context, who Actor, p *Project, id int64) erro
 		if err != nil {
 			return err
 		}
-		if at := slices.IndexFunc(points, func(x Point) bool { return x.Said == id }); at >= 0 { // it is as the agent said, then
+		if at := slices.IndexFunc(points, func(x Understood) bool { return x.Said == id }); at >= 0 { // it is as the agent said, then
 			points[at].Wrong, points[at].Said = "", 0
 			if err := t.setPoints(last, points); err != nil {
 				return err

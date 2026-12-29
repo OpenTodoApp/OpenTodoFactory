@@ -22,7 +22,8 @@ func Keep(ctx context.Context) context.Context { return context.WithValue(ctx, k
 // answerable are the tables that answers change, with what tells the rows of a project.
 var answerable = map[string]string{
 	"changes": "project_id = ?", "inputs": "project_id = ?", "decisions": "project_id = ?", "findings": "project_id = ?",
-	"runs": "change_id IN (SELECT id FROM changes WHERE project_id = ?)",
+	"messages": "project_id = ?",
+	"runs":     "change_id IN (SELECT id FROM changes WHERE project_id = ?)",
 }
 
 type cells = map[string]any

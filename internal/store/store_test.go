@@ -1216,7 +1216,7 @@ func TestAChangeIsAcceptedOnceItIsUnderstood(t *testing.T) {
 	if _, err := s.Propose(ctx, claude, p, reminders()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SayBack(ctx, claude, p, "OT-1", "So?", []Point{{Text: "It rings."}, {Text: "Where?", Answers: []string{"Phone", "Everywhere"}}}); err != nil {
+	if err := s.SayBack(ctx, claude, p, "OT-1", "So?", []Understood{{Text: "It rings."}, {Text: "Where?", Answers: []string{"Phone", "Everywhere"}}}); err != nil {
 		t.Fatal(err)
 	}
 	last := func() Note { c, _ := s.Change(ctx, p, "OT-1"); return c.Talk[len(c.Talk)-1] }
@@ -1243,7 +1243,7 @@ func TestAChangeIsAcceptedOnceItIsUnderstood(t *testing.T) {
 	if err := accept(); err != nil {
 		t.Error(err)
 	}
-	if s.SayBack(ctx, claude, p, "OT-1", "So?", []Point{{Text: "It rings."}}) == nil {
+	if s.SayBack(ctx, claude, p, "OT-1", "So?", []Understood{{Text: "It rings."}}) == nil {
 		t.Error("asked after the yes")
 	}
 }

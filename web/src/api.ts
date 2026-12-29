@@ -136,6 +136,27 @@ export interface Input {
   /** Addresses of pages elsewhere. */
   links: string[]
   images: number[]
+  split: Split | null
+}
+/** A message divided into the things it holds. */
+export interface Split {
+  by: string
+  at: number
+  version: number
+  pieces: Piece[]
+  /** The whole message in order; the id is that of its piece, 0 for words that belong to none. */
+  text: { id: number; text: string }[]
+}
+export interface Piece {
+  id: number
+  title: string
+  /** Empty when it is to be built. */
+  state: '' | 'talk' | 'off'
+  ask: string
+  /** The entry it is since a person said yes. */
+  became: string
+  /** It has more than one part. */
+  divides?: boolean
 }
 /** A message under an idea, feedback or a change. */
 export interface Note {
@@ -149,6 +170,8 @@ export interface Note {
   waits: boolean
   read: number
   readBy: string
+  /** The places on a picture it is about, or the answers to them. */
+  marks: Marks | null
   /** What an agent understood, one by one. */
   points?: Point[]
 }
@@ -161,6 +184,15 @@ export interface Point {
   wrong?: string
   /** The message that told the agents so. */
   said?: number
+}
+/** Points with words and lines on a picture, in parts of its size; or the answers to those of a message. */
+export interface Marks {
+  /** The picture that was marked; of an answer the new one. */
+  image?: number
+  points?: { x: number; y: number; text: string }[]
+  strokes?: number[][]
+  to?: number
+  answers?: string[]
 }
 /** Something that waits for an agent. */
 export interface Queued {

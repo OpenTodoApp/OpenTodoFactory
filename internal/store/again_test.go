@@ -96,4 +96,29 @@ func TestTheLastAnswerIsTakenBack(t *testing.T) {
 	if err := s.TakeBack(ctx, ada, p, change); err == nil {
 		t.Fatal("took back what was not answered in a group")
 	}
+
+	// A point set right is unclear again, and the yes that takes it is no longer there.
+	if err := s.SayBack(ctx, claude, p, change, "So?", []Understood{{Text: "Where?", Answers: []string{"Phone", "Everywhere"}}}); err != nil {
+		t.Fatal(err)
+	}
+	point := func() (n Note) {
+		t.Helper()
+		c, err := s.Change(ctx, p, change)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Talk[len(c.Talk)-1]
+	}
+	if _, err := s.SetRight(keep, ada, p, point().ID, 0, "Phone", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := point().Points; len(got) != 1 || got[0].Answer != "Phone" {
+		t.Fatal(got)
+	}
+	if err := s.TakeBack(ctx, ada, p, change); err != nil {
+		t.Fatal(err)
+	}
+	if got := point().Points; len(got) != 1 || got[0].Answer != "" {
+		t.Fatal(got)
+	}
 }

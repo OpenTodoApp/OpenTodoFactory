@@ -20,7 +20,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |
 | Turn inputs into work | `inbox`, `discuss`, `propose` | `otf inbox`, `otf discuss`, `otf propose FILE` |
-| Say back what you understood, before the yes | `discuss` with `points` | `otf call discuss` |
+| Say back what you understood, before the yes | `discuss` with `understood` | `otf call discuss` |
+| Divide a message that holds several wishes | `split`, each piece with their exact words | `otf call split` |
 | Have a person choose, with buttons | `ask` | `otf ask FILE` |
 | Know what was chosen, by whom | `decisions` | `otf decisions` |
 | Keep a choice made elsewhere | `record_decision` | `otf call record_decision` |
@@ -28,6 +29,8 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Show how it was, how it is, or variants | `add_image` | `otf image OT-12 FILE -kind before` |
 | See the pictures of an entry | come with `read`, `brief` and `start_work` | `otf call see_image` |
 | See one that did not fit | `see_image` | `otf call see_image` |
+| See what a person pointed at on a picture | comes with `read`; `see_image` with `marks` | `otf call see_image` |
+| Answer each point, with a new picture | `add_image`, then `discuss` with `answers` and `image` | `otf call discuss` |
 | Put features under areas, so that people find their way | `arrange` | `otf call arrange` |
 | Have all of it as files to grep | | `otf pull` |
 
@@ -54,12 +57,13 @@ A tool that reads several refs answers for those it finds and names the others a
 ## Asked to turn ideas, feedback or issues into work
 
 1. `inbox`. Every input comes with what is near it in the product.
-2. `search` and `read` what is near, before you write. Most ideas change a feature that exists.
-3. When there is more than one good answer, `ask` first, and wait for the answer. Say in `takes` what answering takes of the person: a minute, the phone, a computer, or calm. When the question is one of these, give `ask` its `kind`, and each option what it `is`: `solved` (a report is solved already: `close` or `open` the issue with the reply), `look` (something people see changes: show `designs` or `build`). A rule a person switched on may then answer at once; do that and no more. You never make or switch a rule. A person can take such an answer back: you find it under the entry, undo what can be undone and wait.
-4. `propose` everything at once: features, changes, findings, and what each input became. One change is one thing a person can say yes to, and one pull request can build. Its `title` and `summary` are all most people read before they say yes: say what someone gets, in plain words, never a slug, a file or a number. Add a before and an after picture with `add_image` when something looks different.
-5. Write each requirement as one behaviour with SHALL or MUST and at least one scenario (**WHEN** … **THEN** …) that a test could check. To change part of one, use `edit_requirement`; it touches nothing else. When the product is right and only its description is wrong, propose the new text with `wordsOnly`: nobody builds it, and a person's yes puts it in place. Check in the code first that the product does what the new text says.
-6. Say what you noticed: duplicates, contradictions, gaps, opportunities. These are findings.
-7. Several people who say the same are one thing. Name all of them in one change, or in one `ask`.
+2. One message, several wishes: `split` it, each piece with a plain title and the exact words it comes from. What is too unclear to build gets an `ask` and is kept for talking. The person joins, divides or drops pieces and says yes once; then each is an entry of its own that comes with `next`. Build nothing of it before.
+3. `search` and `read` what is near, before you write. Most ideas change a feature that exists.
+4. When there is more than one good answer, `ask` first, and wait for the answer. Say in `takes` what answering takes of the person: a minute, the phone, a computer, or calm. When the question is one of these, give `ask` its `kind`, and each option what it `is`: `solved` (a report is solved already: `close` or `open` the issue with the reply), `look` (something people see changes: show `designs` or `build`). A rule a person switched on may then answer at once; do that and no more. You never make or switch a rule. A person can take such an answer back: you find it under the entry, undo what can be undone and wait.
+5. `propose` everything at once: features, changes, findings, and what each input became. One change is one thing a person can say yes to, and one pull request can build. Its `title` and `summary` are all most people read before they say yes: say what someone gets, in plain words, never a slug, a file or a number. Add a before and an after picture with `add_image` when something looks different.
+6. Write each requirement as one behaviour with SHALL or MUST and at least one scenario (**WHEN** … **THEN** …) that a test could check. To change part of one, use `edit_requirement`; it touches nothing else. When the product is right and only its description is wrong, propose the new text with `wordsOnly`: nobody builds it, and a person's yes puts it in place. Check in the code first that the product does what the new text says.
+7. Say what you noticed: duplicates, contradictions, gaps, opportunities. These are findings.
+8. Several people who say the same are one thing. Name all of them in one change, or in one `ask`.
 
 What you propose waits for a person's yes, unless the project says otherwise. Do not work around that.
 
