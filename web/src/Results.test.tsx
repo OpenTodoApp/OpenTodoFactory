@@ -137,7 +137,8 @@ test('Only one picture: it is shown without a line', async () => {
 
 test('Something is missing: it is an idea in line, linked to the change, which stays released', async () => {
   const bar = await show()
-  fireEvent.click(within(bar).getByRole('button', { name: 'Something is missing' }))
+  fireEvent.click(within(bar).getByRole('button', { name: 'More' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: /Something is missing/, hidden: true }))
   fireEvent.change(screen.getByRole('textbox', { name: 'What is still missing?' }), { target: { value: 'Zoom too' } })
   inputs = [said('FAC-9', 'Ada', 'human', 'Zoom too', ['FAC-3'])]
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
@@ -156,10 +157,11 @@ test('Something is missing: it is an idea in line, linked to the change, which s
 })
 
 test('From one result to the one before it that can be looked at', async () => {
+  history.replaceState(null, '', '/factory/changes/FAC-3?look')
   const bar = await show(undefined, false)
   const next = await within(bar).findByRole('link', { name: /^Next/ })
   expect(next.getAttribute('href')).toBe('/factory/changes/FAC-2?look')
-  expect(within(bar).queryByRole('button', { name: 'Something is missing' })).toBeNull()
+  expect(screen.queryByRole('menuitem', { name: /Something is missing/, hidden: true })).toBeNull()
 })
 
 test('What came out is listed with its pictures, the newest first', async () => {
@@ -195,8 +197,12 @@ test('Nobody tried it: one press says that it works, and the way on is what wait
 test('Tried before: it says so, and asks for no words', async () => {
   more = { tried: { by: 'Grace', at: 1, works: true } }
   const bar = await show()
+  const home = await within(bar).findByRole('link', { name: /To Home/ })
+  expect(home.getAttribute('href')).toBe('/factory')
+  expect(home.className).toContain('ui-btn--primary')
   expect(bar.textContent).toContain('Grace tried it, and it works')
-  expect(bar.textContent).toContain('Nothing is left for you here.')
+  expect(bar.textContent).toContain('nothing else waits for you')
+  expect(within(bar).queryByRole('button', { name: /works|missing|wrong/ })).toBeNull()
   expect(within(bar).queryByRole('textbox')).toBeNull()
 })
 

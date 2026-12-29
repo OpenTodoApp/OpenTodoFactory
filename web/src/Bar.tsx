@@ -75,14 +75,12 @@ function Words({ of: f }: { of: Field }) {
 }
 
 /** Once what waited for the person here has their answer: the next that waits for them, or none. On what is over, also when
- * they come back to it later, while something waits. */
+ * they come back to it later. */
 function useNext(here?: string, turns?: Turn[], over?: boolean) {
   const [waited, setWaited] = useState<string>()
   const waits = !!here && !!turns?.some((d) => d.key.replace(/\?$/, '') === here)
   if (waits && waited !== here) setWaited(here)
-  return turns && here && !waits && (waited === here || (over && turns.length))
-    ? { turn: turns[0], left: turns.length }
-    : undefined
+  return turns && here && !waits && (waited === here || over) ? { turn: turns[0], left: turns.length } : undefined
 }
 
 /** While it waits and others do too: the one after it, in the order they wait in, the first again after the last. */
@@ -117,12 +115,12 @@ export function Next({
       href={href}
       aria-keyshortcuts="n"
       data-tip={brief ? name : undefined}
-      className={`ui-btn ui-btn--lg min-w-0 ${name ? 'ui-btn--primary' : 'ui-btn--secondary'}`}
+      className="ui-btn ui-btn--primary ui-btn--lg min-w-0"
     >
       <span className="max-w-72 truncate">
         {!name ? t('To Home') : brief ? t('Next') : t('Next: {title}', { title: name })}
       </span>
-      {name && <Icon name="arrow-right" />}
+      <Icon name={name ? 'arrow-right' : 'house'} />
       <span className="pointer-coarse:hidden">
         <Kbd>N</Kbd>
       </span>
@@ -144,7 +142,7 @@ export function Bar({
   state?: ReactNode
   /** The entry this is the page of: once it is answered, the bar leads to the next that waits. */
   here?: string
-  /** It is finished, so the bar leads on whenever something waits. */
+  /** It is finished, so the bar always leads on: to the next that waits, or to Home. */
   over?: boolean
   /** What takes the answer back; it stays beside the way to the next. */
   undo?: ReactNode

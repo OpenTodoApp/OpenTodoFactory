@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import { ask, useData, type Ask, type Change, type FullChange, type Work } from './api'
 import { Bar, Next, Stands, type Field } from './Bar'
-import { useMake } from './Decide'
+import { useMake, useTurns } from './Decide'
 import { useInLine, useTell } from './Hand'
 import { ago, many, t, when } from './i18n'
 import { TONE, whyHeld, type Check } from './List'
@@ -105,6 +105,7 @@ export function ChangeBar({
   const { status, project, edit } = useHere()
   const base = `/projects/${project.slug}`
   const make = useMake()
+  const turns = useTurns()
   // Somebody looks through what came out, one by one.
   const look = usePlace().query.has('look')
   const [saying, setSaying] = useState<'wrong' | 'cant' | 'missing'>()
@@ -161,13 +162,13 @@ export function ChangeBar({
   )
   const change = second(t('Change something'), chat.open)
 
-  // Of what is released: what is missing, and that it works, once.
-  const said = edit && over && !c.wordsOnly && (
-    <>
-      {second(t('Something is missing'), () => setSaying('missing'))}
-      {!c.tried?.works && second(t('It works'), () => press(() => answer({ works: true }, t('Good. It is finished.'))))}
-    </>
-  )
+  // Of what is released: that it works, once. What is missing or wrong is said seldom.
+  const said =
+    edit &&
+    over &&
+    !c.wordsOnly &&
+    !c.tried?.works &&
+    second(t('It works'), () => press(() => answer({ works: true }, t('Good. It is finished.'))))
 
   type Say = { state: ReactNode; acts?: ReactNode; undo?: ReactNode }
   const says: Record<Need, () => Say> = {
@@ -347,7 +348,7 @@ export function ChangeBar({
                       {t('Something was wrong, and the agents know')}
                     </Stands>
                   )}
-                  <span>{t('Nothing is left for you here.')}</span>
+                  {!!turns?.length && <span>{t('Nothing is left for you here.')}</span>}
                 </>
               ) : (
                 <Stands icon="circle-check" hue="green">
@@ -433,7 +434,7 @@ export function ChangeBar({
   return (
     <Bar
       here={c.ref}
-      over={now === 'nothing' && !look}
+      over={now === 'nothing' && !(look && older)}
       undo={undo}
       state={state}
       chat={chat}
@@ -458,6 +459,14 @@ export function ChangeBar({
                 do: () => void o.do(),
               }))
           : []),
+        edit &&
+          over &&
+          !c.wordsOnly && {
+            name: t('Something is missing'),
+            hint: t('It becomes an idea, in line for the agents'),
+            icon: 'plus',
+            do: () => setSaying('missing'),
+          },
         edit &&
           over &&
           now === 'nothing' &&

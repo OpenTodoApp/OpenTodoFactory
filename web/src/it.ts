@@ -937,6 +937,7 @@ export const it: Record<string, string> = {
   '{name} said': '{name} ha detto',
   'Still missing': 'Manca ancora',
   'Something is missing': 'Manca qualcosa',
+  'It becomes an idea, in line for the agents': 'Diventa un’idea, in fila per gli agenti',
   'What is still missing?': 'Che cosa manca ancora?',
   'It is an idea now, in line for the agents.': 'Adesso è un’idea, in fila per gli agenti.',
   'It goes to the feedback': 'Va nei feedback',
