@@ -19,11 +19,11 @@ test('Several effects: all of them are read without pressing anything', () => {
   render(<Effects c={c} />)
   for (const n of ['One', 'Two', 'Three']) expect(screen.getByText(new RegExp(n + ' is answered', 'i'))).toBeTruthy()
   cleanup()
-  render(<Noticed c={c} all="/x?tab=effects" />)
-  expect(screen.getByRole('link').textContent).toContain('3')
+  render(<Noticed c={c} open={false} toggle={() => {}} />)
+  expect(screen.getByRole('button').textContent).toContain('3')
 })
 
 test('Nothing to notice: the overview has no line for it', () => {
-  const { container } = render(<Noticed c={change('It SHALL work.')} all="/x" />)
+  const { container } = render(<Noticed c={change('It SHALL work.')} open={false} toggle={() => {}} />)
   expect(container.innerHTML).toBe('')
 })

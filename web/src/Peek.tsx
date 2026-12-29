@@ -60,6 +60,7 @@ function OneChange({ name }: { name: string }) {
   const { project } = useHere()
   const { data: c, error } = useData<FullChange>(`/projects/${project.slug}/changes/${name}`)
   const areas = useAreas()
+  const [noticed, setNoticed] = useState(false)
   if (!c) return <Waiting error={error} />
   const s = signOf(c)
   return (
@@ -73,7 +74,7 @@ function OneChange({ name }: { name: string }) {
         ))}
       </Head>
       {(c.summary || c.gist) && <p className="text-prose text-strong">{inline(c.summary || c.gist, true)}</p>}
-      <Noticed c={c} all={`/${project.slug}/changes/${c.ref}?tab=effects`} />
+      <Noticed c={c} open={noticed} toggle={() => setNoticed(!noticed)} />
       {c.summary && c.why.trim() && (
         <section>
           <h3 className="mb-2 text-h3 text-strong">{t('Why it came up')}</h3>

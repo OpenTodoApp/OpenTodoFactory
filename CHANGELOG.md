@@ -53,8 +53,8 @@ project can turn on.
 - What is ticked stays ticked, also when two reports arrive at once or an agent sends its whole list again. A tick goes
   away only when someone takes it away. Where the list in the repository says something else, the tasks of the change show
   both.
-- What people will notice of a change has a page of its own, with every effect in the open: when it happens, what happens
-  then, and what was before.
+- Everything about a change opens on its page: what people will notice, with when it happens, what happens then and what was
+  before; and its requirements, tasks, pictures and the rest, one at a time under their names.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
   left, you on the right, with their questions, your answers and what they report, in order. Writing takes one line. On a
   phone a button in the bar says how many messages there are, and opens it.
