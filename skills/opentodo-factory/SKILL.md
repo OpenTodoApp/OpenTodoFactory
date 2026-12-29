@@ -20,6 +20,7 @@ Use the MCP tools when you have them. In a terminal the command `otf` does the s
 | Find what exists | `search` | `otf search streak` |
 | Know where something came from and what became of it | `trace` | `otf trace OT-12` |
 | Turn inputs into work | `inbox`, `discuss`, `propose` | `otf inbox`, `otf discuss`, `otf propose FILE` |
+| Close an idea or feedback with your answer, or say that nothing is needed | `discuss` with `then` | `otf call discuss` |
 | Say back what you understood, before the yes | `discuss` with `understood` | `otf call discuss` |
 | Divide a message that holds several wishes | `split`, each piece with their exact words | `otf call split` |
 | Have a person choose, with buttons | `ask` | `otf ask FILE` |

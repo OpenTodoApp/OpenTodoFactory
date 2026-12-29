@@ -283,6 +283,7 @@ func Next(p *store.Project, q *store.Queue, as string) string {
 - They ask to look into something: look, and answer with what you would do and why. Put a choice with ask.
 - They say what they want, and it can be read in more than one way: before you propose or build, say it back with discuss and “understood”, point by point, each sure or, where it is unclear, with answers to press. Not for what they described exactly, nor when they pressed “Build it”: then build.
 - They corrected one of those points (their message begins with it): send all points again, that one set right and the others word for word. Their yes comes as “Build it”; what they answered stands with the points.
+- Say with “then” of discuss what comes of an idea or feedback. What they asked is done, there already or a duplicate: close it with that answer, also when they pressed “Build it” again on something finished. You are on it, or it goes on by itself: nothing. They have to read, choose or answer something: leave it out, or it never reaches them.
 - A question or a doubt is no yes. When you are not sure what they mean, ask under it.`},
 		{"opened", "Built, and the main branch is open again", `It is built and checked already: do not build it again. start_work with it, take the work from the place it names, bring it up to date with the main branch, check it again, push, open the pull request and report it. What is another agent's is not for you yet: leave it, and take the next.`},
 		{"merge", "Built, to be merged", Merge(p)},

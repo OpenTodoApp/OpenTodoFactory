@@ -121,6 +121,7 @@ var All = []Tool{
 		Schema{"project": project, "ref": str("The idea, feedback or change, such as OT-3."), "text": str("Markdown. Short: what you found out. Put the choice itself with ask. Not needed with answers."),
 			"answers": array(object([]string{"point", "text"}, Schema{"point": Schema{"type": "integer", "description": "Its number."}, "text": str("What you did about it, or what you need to know, in a sentence.")}), "One for each point a person put on a picture."),
 			"image":   Schema{"type": "integer", "description": "The new picture that answers the points: its number from add_image."},
+			"then":    Schema{"type": "string", "enum": []string{"close", "nothing"}, "description": "What comes of an idea or feedback with this answer. close: what they asked is done, there already or a duplicate; the text says what became of it, and they can open it again. nothing: you are on it or it goes on by itself, and they have nothing to do. Leave it out when they have to read, choose or answer something: then it waits for them."},
 			"to":      Schema{"type": "integer", "description": "The message with the points, when more than one waits."},
 			"understood": array(object([]string{"text"}, Schema{"text": str("What you understood, in one line of plain words that they can say yes or no to; or, where it is unclear, the question."),
 				"answers": array(text, "Only where it is unclear: two to four short answers to press, such as “Only where I saw it”.")}), "What you understood of what they wrote, one thing each, at most 8 and mostly 2 to 4. They set a single one right, answer what is unclear with one press, and then say yes. When they correct one, send all of them again, the others word for word. Not for what they described exactly, and not once they pressed “Build it”.")},
@@ -128,22 +129,35 @@ var All = []Tool{
 			Project string              `json:"project"`
 			Ref     string              `json:"ref"`
 			Text    string              `json:"text"`
+			Then    string              `json:"then"`
 			To      int64               `json:"to"`
 			Image   int64               `json:"image"`
 			Answers []store.PointAnswer `json:"answers"`
 			Points  []store.Understood  `json:"understood"`
 		}) (string, error) {
+			if !slices.Contains([]string{"", "close", "nothing"}, in.Then) {
+				return "", store.Problems{"“then” is close, nothing or left out."}
+			}
 			if len(in.Points) > 0 {
+				if in.Then != "" {
+					return "", store.Problems{"What you understood waits for their yes: leave out “then”."}
+				}
 				if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
 					return "", store.Problems{"Answer the picture first, then say back what you understood: one thing each time."}
 				}
 				return "It is under " + in.Ref + ": " + c.at(in.Ref) + "\nThey set right what is wrong, answer what is unclear, and say yes. Build nothing of it until next has their yes.", c.Store.SayBack(ctx, c.Actor, c.project, in.Ref, in.Text, in.Points)
 			}
 			out := "It is under " + in.Ref + ", for people to read: " + c.at(in.Ref)
-			if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
-				return out, c.Store.AnswerMarks(ctx, c.Actor, c.project, in.Ref, in.Text, in.To, in.Image, in.Answers)
+			switch in.Then {
+			case "close":
+				out = in.Ref + " is closed with your answer: " + c.at(in.Ref) + "\nWhen a person writes there again, it is open again and comes with next."
+			case "nothing":
+				out = "It is under " + in.Ref + ", and does not wait for them: " + c.at(in.Ref)
 			}
-			return out, c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, "")
+			if in.To != 0 || in.Image != 0 || len(in.Answers) > 0 {
+				return out, c.Store.AnswerMarks(ctx, c.Actor, c.project, in.Ref, in.Text, in.Then, in.To, in.Image, in.Answers)
+			}
+			return out, c.Store.Discuss(ctx, c.Actor, c.project, []string{in.Ref}, in.Text, in.Then)
 		}),
 	tool("split", "Split a message into pieces", "Divides an idea or feedback that holds several things into pieces, each with the exact words of the person it comes from. The person sees their text with these words marked beside the pieces, joins, divides or drops some, and accepts the rest with one yes: each is then an entry of its own, handed to agents. Words that belong to no piece are shown as not taken up. For a message with one wish it is not needed.", true, []string{"ref", "pieces"},
 		Schema{"project": project, "ref": str("The idea or feedback, such as OT-3."),
