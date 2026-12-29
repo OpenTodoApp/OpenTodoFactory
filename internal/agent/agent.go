@@ -90,7 +90,7 @@ const (
 )
 
 // may are the tools of the model. It writes proposals and findings; it starts nothing, ships nothing and leaves GitHub alone.
-var may = []string{"project_map", "read", "search", "inbox", "discuss", "pipeline", "findings", "propose", "edit_requirement", "ask", "decisions", "status", "settle_finding", "arrange", "write_doc"}
+var may = []string{"project_map", "read", "search", "inbox", "discuss", "split", "pipeline", "findings", "propose", "edit_requirement", "ask", "decisions", "status", "settle_finding", "arrange", "write_doc"}
 
 const system = `You are the analyst inside OpenTodo Factory, where a product's features, requirements, tests and open changes are kept. People throw rough ideas and feedback in; you turn them into precise work that a coding agent can build without asking, and you keep the whole consistent.
 

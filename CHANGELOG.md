@@ -65,6 +65,9 @@ project can turn on.
 - Point at a picture instead of describing it: open a picture of a change, an idea or feedback, tap where something is wrong
   or draw on it, add a few words, and send it. The agent gets the picture with your marks and answers each point; you see
   the answers under the picture and change between the old one and the new one.
+- Write many thoughts in one message: an agent divides it into pieces, and you see your text with the words of each piece marked
+  beside them, and the words nobody took up. Join, divide or drop pieces, keep one to talk about, and accept the rest with one
+  press: each becomes an entry of its own, in line, linked to your message.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
   left, you on the right, with their questions, your answers and what they report, in order. Writing takes one line. On a
   phone a button in the bar says how many messages there are, and opens it.

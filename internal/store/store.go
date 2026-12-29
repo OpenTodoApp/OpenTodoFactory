@@ -247,6 +247,8 @@ ALTER TABLE decisions ADD COLUMN ruled INTEGER NOT NULL DEFAULT 0; -- a rule ans
 ALTER TABLE decisions ADD COLUMN undone_at INTEGER NOT NULL DEFAULT 0; -- when a person took back what the rule decided
 `, `
 ALTER TABLE messages ADD COLUMN marks TEXT NOT NULL DEFAULT 'null'; -- places on a picture it is about, or the answers to them, as JSON
+`, `
+ALTER TABLE inputs ADD COLUMN pieces TEXT NOT NULL DEFAULT 'null'; -- what its message is divided into, as JSON
 `}
 
 // Open opens the database of a data folder, making both when they are not there.
