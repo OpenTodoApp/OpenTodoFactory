@@ -24,8 +24,13 @@ export function usePlace(): { parts: string[]; query: URLSearchParams } {
   return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), query: new URLSearchParams(search ?? '') }
 }
 
-/** A link inside the app: the browser follows it itself in a new tab. */
-export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+/** A link inside the app: the browser follows it itself in a new tab. With "stay" the page keeps its place. */
+export function Link({
+  href,
+  onClick,
+  stay,
+  ...rest
+}: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; stay?: boolean }) {
   return (
     <a
       href={href}
@@ -33,7 +38,7 @@ export function Link({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchor
         onClick?.(e)
         if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
         e.preventDefault()
-        go(href)
+        go(href, stay)
       }}
       {...rest}
     />

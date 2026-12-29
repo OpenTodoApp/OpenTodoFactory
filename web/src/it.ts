@@ -546,7 +546,6 @@ export const it: Record<string, string> = {
   'What a person has to try': 'Cosa deve provare una persona',
   'What people get': 'Cosa ci guadagnano le persone',
   'What people notice': 'Cosa notano le persone',
-  'What changes': 'Che cosa cambia',
   'Nobody will notice anything': 'Nessuno noterà niente',
   'What people will notice': 'Cosa noteranno le persone',
   'What users say comes in here. Agents put together what means the same and propose what to do.':

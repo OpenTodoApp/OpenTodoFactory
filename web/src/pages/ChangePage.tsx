@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ask, useData, type Change, type FullChange, type Priority, type Stage } from '../api'
-import { Effects, effects, Noticed, Requirements } from '../Behaviour'
+import { Noticed, Opens, Requirements } from '../Behaviour'
 import { Chat, useChat } from '../Chat'
 import { Pictures } from '../Decide'
 import { DropPictures } from '../Drop'
@@ -39,7 +39,7 @@ import { ChangeBar, Known, Todo, tries } from '../Yours'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
 
-/** One change: what it is, how far it is and its pictures; what to do is in the bar, and the rest a press away. */
+/** One change: what it is, how far it is and its pictures; what to do is in the bar, and the rest opens in place. */
 export default function ChangePage({ name }: { name: string }) {
   const { project } = useHere()
   const { data: c, error } = useData<FullChange>(`/projects/${project.slug}/changes/${encodeURIComponent(name)}`)
@@ -70,9 +70,7 @@ function One({ c }: { c: FullChange }) {
   const put = (body: object) => run(() => ask('PUT', `${base}/changes/${c.ref}`, body))
   const asks = tries(c)
   const at = asks.find((a) => a.line === picked) ?? asks[0]
-  const notice = c.wordsOnly ? 0 : effects(c)
   const pages: { id: string; name: string; count?: number | string }[] = [
-    ...(notice ? [{ id: 'effects', name: t('What changes'), count: notice }] : []),
     { id: 'requirements', name: t('Requirements'), count: c.requirements.length },
     ...(c.wordsOnly ? [] : [{ id: 'tasks', name: t('Tasks'), count: c.tasks ? `${c.done}/${c.tasks}` : undefined }]),
     ...(c.design.trim() ? [{ id: 'design', name: t('How it is built') }] : []),
@@ -81,92 +79,80 @@ function One({ c }: { c: FullChange }) {
     { id: 'details', name: t('Details') },
   ]
   const page = pages.find((x) => x.id === tab)
-  const links = (
-    <nav aria-label={t('More about it')} className="flex flex-wrap gap-x-6 gap-y-1 text-body text-muted">
-      {pages
-        .filter((x) => x !== page && (page || x.id !== 'effects')) // the overview names those itself
-        .map((x) => (
-          <Link
+  const toggle = (id: string) => go(id === tab ? here : `${here}?tab=${id}`, true)
+  const rest = (
+    <Opens on={page?.id}>
+      <nav aria-label={t('More about it')} className="flex flex-wrap gap-x-6 gap-y-1 text-body">
+        {pages.map((x) => (
+          <button
             key={x.id}
-            href={`${here}?tab=${x.id}`}
-            className="inline-flex min-h-8 items-center gap-1.5 hover:text-strong pointer-coarse:min-h-11"
+            type="button"
+            aria-expanded={x === page}
+            onClick={() => toggle(x.id)}
+            className={`inline-flex min-h-8 items-center gap-1.5 hover:text-strong pointer-coarse:min-h-11 ${x === page ? 'font-medium text-strong' : 'text-muted'}`}
           >
             {x.name}
-            {!!x.count && <span className="text-meta tabular-nums">{x.count}</span>}
-            <Icon name="chevron-right" size="xs" />
-          </Link>
+            {!!x.count && <span className="text-meta font-normal tabular-nums">{x.count}</span>}
+            <Icon name="chevron-right" size="xs" className={`transition-transform ${x === page ? 'rotate-90' : ''}`} />
+          </button>
         ))}
-    </nav>
+      </nav>
+      {page && (
+        <section aria-label={page.name} className="mt-4 border-t border-soft pt-5">
+          {tab === 'requirements' ? (
+            <Requirements all={c.requirements} at={here + '?tab=requirements'} />
+          ) : tab === 'tasks' ? (
+            c.taskList.trim() ? (
+              <Tasks
+                repo={c.repo}
+                md={c.taskList}
+                yours={(c.asks ?? []).map((a) => a.line)}
+                onTick={
+                  edit && !done
+                    ? (line) =>
+                        void put({
+                          [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
+                            line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
+                          ],
+                        })
+                    : undefined
+                }
+              />
+            ) : (
+              <Empty icon="list-checks" title={t('No task is written down')} />
+            )
+          ) : tab === 'design' ? (
+            <Reader>{c.design}</Reader>
+          ) : tab === 'pictures' ? (
+            <Pictures of={c.ref} images={c.images} />
+          ) : tab === 'way' ? (
+            <TraceView of={c.ref} one />
+          ) : (
+            <Details c={c} />
+          )}
+        </section>
+      )}
+    </Opens>
   )
   return (
     <Page title={c.title} head={<></>}>
       <DropPictures of={c.ref} />
       <Peeking here={c.ref}>
-        {page ? (
-          <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6">
-            <header>
-              <Link
-                href={here}
-                className="mb-1 inline-flex min-h-8 max-w-full items-center gap-1.5 text-body text-muted hover:text-strong"
-              >
-                <Icon name="arrow-left" />
-                <span className="truncate">{c.title}</span>
-                <span className="shrink-0">{c.ref}</span>
-              </Link>
-              <h1 className="text-h2 text-strong">{page.name}</h1>
-            </header>
-            {tab === 'effects' ? (
-              <Effects c={c} />
-            ) : tab === 'requirements' ? (
-              <Requirements all={c.requirements} at={here + '?tab=requirements'} />
-            ) : tab === 'tasks' ? (
-              c.taskList.trim() ? (
-                <Tasks
-                  repo={c.repo}
-                  md={c.taskList}
-                  yours={(c.asks ?? []).map((a) => a.line)}
-                  onTick={
-                    edit && !done
-                      ? (line) =>
-                          void put({
-                            [/\[ \]/.test(line) ? 'ticked' : 'unticked']: [
-                              line.replace(/^\s*[-*]\s+\[[ xX]\]\s+/, '').trim(),
-                            ],
-                          })
-                      : undefined
-                  }
-                />
-              ) : (
-                <Empty icon="list-checks" title={t('No task is written down')} />
-              )
-            ) : tab === 'design' ? (
-              <Reader>{c.design}</Reader>
-            ) : tab === 'pictures' ? (
-              <Pictures of={c.ref} images={c.images} />
-            ) : tab === 'way' ? (
-              <TraceView of={c.ref} one />
-            ) : (
-              <Details c={c} />
-            )}
-            <div className="border-t border-soft pt-4">{links}</div>
+        <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+          <Title name={c.title} number={c.ref}>
+            {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
+          </Title>
+          <div className="grid gap-3">
+            <ChangeLine c={c} />
+            <Amiss c={c} tasks={here + '?tab=tasks'} />
           </div>
-        ) : (
-          <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
-            <Title name={c.title} number={c.ref}>
-              {(c.summary || c.gist) && inline(c.summary || c.gist, true)}
-            </Title>
-            <div className="grid gap-3">
-              <ChangeLine c={c} />
-              <Amiss c={c} tasks={here + '?tab=tasks'} />
-            </div>
-            <Todo c={c} at={at} choose={setPicked} />
-            {c.wordsOnly && <Words c={c} />}
-            <Doing change={c} />
-            <Shots c={c} />
-            {!c.wordsOnly && <Noticed c={c} all={here + '?tab=effects'} />}
-            {links}
-          </div>
-        )}
+          <Todo c={c} at={at} choose={setPicked} />
+          {c.wordsOnly && <Words c={c} />}
+          <Doing change={c} />
+          <Shots c={c} />
+          {!c.wordsOnly && <Noticed c={c} open={tab === 'effects'} toggle={() => toggle('effects')} />}
+          {rest}
+        </div>
         <Chat chat={chat} />
         <ChangeBar
           c={c}
@@ -311,6 +297,7 @@ const AMISS = {
 export function Amiss({ c, tasks }: { c: Pick<FullChange, 'amiss'>; tasks: string }) {
   return c.amiss?.map((a) => (
     <Link
+      stay
       key={a.kind}
       href={tasks}
       data-tip={t('The agent was told, and nothing is needed from you.')}

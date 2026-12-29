@@ -46,6 +46,7 @@ let c: FullChange
 const calls: string[] = []
 beforeEach(() => {
   calls.length = 0
+  Element.prototype.scrollBy = () => {} // jsdom has none
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (init?.method && init.method !== 'GET') calls.push(`${init.method} ${url} ${init.body ?? ''}`)
     const data = url.endsWith('/changes/FAC-3') ? c : url.includes('/trace/') ? { inputs: [], changes: [] } : []
@@ -146,12 +147,45 @@ test('An open question comes before everything else', async () => {
   expect(bar.querySelector('a')!.getAttribute('href')).toBe('/factory/decisions/FAC-9')
 })
 
-test('What people will notice is a page of its own, with the same bar and a way back', async () => {
-  history.replaceState(null, '', '/factory/changes/FAC-3?tab=effects')
-  const text = '#### Scenario: One\n- **WHEN** asked\n- **THEN** answered'
-  await show({ requirements: [{ feature: 'f', op: 'add', name: 'Rule', text, scenarios: [] }] as never })
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('What changes')
-  expect(screen.getByRole('link', { name: /Pictures open large/ }).getAttribute('href')).toBe('/factory/changes/FAC-3')
+const rule = (n: number) => ({
+  feature: 'f',
+  op: 'add',
+  name: `Rule ${n}`,
+  text: `#### Scenario: One\n- **WHEN** asked\n- **THEN** answered ${n}`,
+  scenarios: [],
+})
+const pressed = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded')
+
+test('Several effects: they open under their row, the change stays, and pressing again closes them', async () => {
+  await show({ requirements: [rule(1), rule(2)] as never })
+  const row = screen.getByRole('button', { name: /What people will notice/ })
+  expect(screen.queryByText('Answered 1')).toBeNull()
+  fireEvent.click(row)
+  expect(screen.getByText('Answered 1')).toBeTruthy()
+  expect(screen.getByText('Answered 2')).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Pictures open large')
+  fireEvent.click(row)
+  expect(screen.queryByText('Answered 1')).toBeNull()
+  expect(location.search).toBe('')
+})
+
+test('From one to the other: the tasks take the place of the requirements, and leave nothing for the back button', async () => {
+  const before = history.length
+  await show({ requirements: [rule(1)] as never, taskList: '- [ ] 1.1 Draw it' })
+  fireEvent.click(screen.getByRole('button', { name: /^Requirements/ }))
+  expect(screen.getByRole('region', { name: 'Requirements' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: /^Tasks/ }))
+  expect(screen.queryByRole('region', { name: 'Requirements' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'Tasks' }).textContent).toContain('Draw it')
+  expect([pressed(/^Requirements/), pressed(/^Tasks/)]).toEqual(['false', 'true'])
+  expect(history.length).toBe(before)
+})
+
+test('A link to one of them: the change is there with its requirements open', async () => {
+  history.replaceState(null, '', '/factory/changes/FAC-3?tab=requirements&r=2')
+  await show({ requirements: [rule(1), rule(2)] as never })
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Pictures open large')
+  expect(screen.getByRole('region', { name: 'Requirements' }).textContent).toContain('Answered 2')
 })
 
 const pull = [{ kind: 'pr', state: 'open', url: 'https://github.com/a/b/pull/1', title: '' }]

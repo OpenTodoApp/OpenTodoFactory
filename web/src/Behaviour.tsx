@@ -1,6 +1,6 @@
 // What a requirement means for whoever uses the product: one row for each thing that happens, which opens on when it
 // happens and what is different from now.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { FeatureDelta, FullChange, Scenario, TestState } from './api'
 import { diff } from './diff'
 import { many, t } from './i18n'
@@ -281,18 +281,48 @@ export const effects = (c: FullChange) => c.requirements.reduce((n, d) => n + no
 
 const title = (c: FullChange) => (c.stage === 'shipped' ? t('What people notice') : t('What people will notice'))
 
-/** That people will notice something, and the way to all of it. */
-export function Noticed({ c, all }: { c: FullChange; all: string }) {
+/** That people will notice something, which opens on all of it where it stands. */
+export function Noticed({ c, open, toggle }: { c: FullChange; open: boolean; toggle: () => void }) {
   const n = effects(c)
   if (!n) return null
   return (
-    <Link href={all} className="group panel flex min-h-12 items-center gap-x-2.5 px-4 text-body hover:bg-hover">
-      <Icon name="eye" className="text-accent" />
-      <span className="font-semibold text-strong">{title(c)}</span>
-      <Num n={n} />
-      <Icon name="chevron-right" className="ms-auto text-muted group-hover:text-accent" />
-    </Link>
+    <Opens on={open}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggle}
+        className="group panel flex min-h-12 w-full items-center gap-x-2.5 px-4 text-start text-body hover:bg-hover"
+      >
+        <Icon name="eye" className="text-accent" />
+        <span className="font-semibold text-strong">{title(c)}</span>
+        <Num n={n} />
+        <Icon
+          name="chevron-right"
+          className={`ms-auto text-muted transition-transform group-hover:text-accent ${open ? 'rotate-90' : ''}`}
+        />
+      </button>
+      {open && (
+        <div className="pt-5">
+          <Effects c={c} />
+        </div>
+      )}
+    </Opens>
   )
+}
+
+/** What opens where it stands. The page moves only as far as it takes to read it, with its name in sight. */
+export function Opens({ on, children }: { on: unknown; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const port = box.current?.closest('[data-scroll]')
+    if (!on || !port) return
+    const [me, view] = [box.current!.getBoundingClientRect(), port.getBoundingClientRect()]
+    const top = me.top - 24 - view.top
+    // Above the window when something longer over it closed.
+    const by = top < 0 ? top : Math.max(0, Math.min(me.bottom + 24 - view.bottom, top))
+    if (by) port.scrollBy({ top: by, behavior: 'smooth' })
+  }, [on])
+  return <div ref={box}>{children}</div>
 }
 
 /** All that people will notice of a change, in the open. */
@@ -384,7 +414,7 @@ export function Requirements({ all, at }: { all: FeatureDelta[]; at: string }) {
   const features = [...new Set(all.map((d) => d.feature))]
   const step = (i: number, icon: IconName, name: string) =>
     all[i] ? (
-      <Link href={to(i)} className="flex min-w-0 items-center gap-2 text-body text-accent hover:underline">
+      <Link stay href={to(i)} className="flex min-w-0 items-center gap-2 text-body text-accent hover:underline">
         {icon === 'arrow-left' && <Icon name={icon} />}
         <span className="truncate" data-tip={name}>
           {all[i].name}
@@ -395,43 +425,46 @@ export function Requirements({ all, at }: { all: FeatureDelta[]; at: string }) {
       <span />
     )
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
-      <nav
-        aria-label={t('Requirements')}
-        className="panel max-h-[calc(100dvh-3rem)] overflow-y-auto max-lg:max-h-64 lg:sticky lg:top-6"
-      >
-        {features.map((f) => (
-          <section key={f}>
-            <h3 className="border-b border-soft bg-raised px-4 py-2 text-meta font-semibold text-muted">
-              <Link href={`/${project.slug}/features/${f}`} className="hover:underline">
-                {f}
-              </Link>
-            </h3>
-            <ul>
-              {all.map((d, i) => {
-                const count = noticed(d).length
-                return (
-                  d.feature === f && (
-                    <li key={i} className="border-b border-soft">
-                      <Link
-                        href={to(i)}
-                        aria-current={i === n ? 'true' : undefined}
-                        className={`flex items-start gap-2.5 border-s-2 px-3.5 py-2.5 text-body ${i === n ? 'border-(--ot-accent) bg-selected text-strong' : 'border-transparent text-default hover:bg-hover'}`}
-                      >
-                        <span data-hue={OP[d.op].hue} data-tip={t(OP[d.op].name)} className="mt-[3px] text-hue-solid">
-                          <Icon name={SIGN[d.op]} label={t(OP[d.op].name)} />
-                        </span>
-                        <span className="min-w-0 flex-1 wrap-anywhere">{d.name}</span>
-                        <Num n={count} />
-                      </Link>
-                    </li>
+    <div className={`grid grid-cols-1 items-start gap-6 ${all.length > 1 ? 'lg:grid-cols-[14rem_minmax(0,1fr)]' : ''}`}>
+      {all.length > 1 && (
+        <nav
+          aria-label={t('Requirements')}
+          className="panel max-h-[calc(100dvh-3rem)] overflow-y-auto max-lg:max-h-64 lg:sticky lg:top-6"
+        >
+          {features.map((f) => (
+            <section key={f}>
+              <h3 className="border-b border-soft bg-raised px-4 py-2 text-meta font-semibold text-muted">
+                <Link href={`/${project.slug}/features/${f}`} className="hover:underline">
+                  {f}
+                </Link>
+              </h3>
+              <ul>
+                {all.map((d, i) => {
+                  const count = noticed(d).length
+                  return (
+                    d.feature === f && (
+                      <li key={i} className="border-b border-soft">
+                        <Link
+                          stay
+                          href={to(i)}
+                          aria-current={i === n ? 'true' : undefined}
+                          className={`flex items-start gap-2.5 border-s-2 px-3.5 py-2.5 text-body ${i === n ? 'border-(--ot-accent) bg-selected text-strong' : 'border-transparent text-default hover:bg-hover'}`}
+                        >
+                          <span data-hue={OP[d.op].hue} data-tip={t(OP[d.op].name)} className="mt-[3px] text-hue-solid">
+                            <Icon name={SIGN[d.op]} label={t(OP[d.op].name)} />
+                          </span>
+                          <span className="min-w-0 flex-1 wrap-anywhere">{d.name}</span>
+                          <Num n={count} />
+                        </Link>
+                      </li>
+                    )
                   )
-                )
-              })}
-            </ul>
-          </section>
-        ))}
-      </nav>
+                })}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      )}
       <div className="grid min-w-0 grid-cols-1 gap-5">
         <OneDelta key={n} d={all[n]} />
         {all.length > 1 && (
