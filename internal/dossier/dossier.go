@@ -706,3 +706,42 @@ func Doc(d store.Doc) string {
 	b.line("%s", d.Body)
 	return b.String()
 }
+
+// Standing is how many tasks of a change are done, which are open and whose, and what does not fit in what was reported.
+func Standing(c *store.FullChange) string {
+	if c.Tasks == 0 {
+		return ""
+	}
+	out := fmt.Sprintf("\n\n%d of %d tasks are done.", c.Done, c.Tasks)
+	var agents, people []string
+	for _, o := range spec.Open(c.TaskList) {
+		agents = append(agents, o.Name())
+	}
+	for _, a := range append(slices.Clone(c.Asks), c.Unclear...) {
+		people = append(people, cmp.Or(a.Number, "“"+a.Text+"”"))
+	}
+	if len(agents) > 0 {
+		out += " Open, for an agent: " + strings.Join(agents, ", ") + "."
+	}
+	if len(people) > 0 {
+		out += " Open, for a person: " + strings.Join(people, ", ") + "."
+	}
+	if len(c.Amiss) > 0 {
+		out += "\n\nThis does not fit, so put it right with report_work:"
+	}
+	for _, a := range c.Amiss {
+		tasks, is := strings.Join(a.Tasks, ", "), "is"
+		if len(a.Tasks) > 1 {
+			is = "are"
+		}
+		switch a.Kind {
+		case store.SaysFinished:
+			out += fmt.Sprintf("\n- The note says finished, while %s %s open. Tick what was checked, or say in the note what is left.", tasks, is)
+		case store.NothingLeft:
+			out += "\n- Every task is done, and it is still being built, with no pull request linked. Link it, move the change on, or say what it waits for."
+		case store.PullLinked:
+			out += fmt.Sprintf("\n- A pull request is linked, while %s, which asks to open it, %s open. Tick what is done.", tasks, is)
+		}
+	}
+	return out
+}

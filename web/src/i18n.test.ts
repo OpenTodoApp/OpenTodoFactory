@@ -34,6 +34,7 @@ export function words(): string[] {
   const tables = {
     'src/Trace.tsx': 'VERB',
     'src/parts.tsx': 'STAGE_SAYS',
+    'src/pages/ChangePage.tsx': 'AMISS',
     'src/pages/Inbox.tsx': 'TOOL',
     'src/pages/Findings.tsx': 'SEVERITIES',
   }

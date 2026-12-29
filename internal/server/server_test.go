@@ -595,3 +595,60 @@ func TestTicksAreKept(t *testing.T) {
 		report(ref, "15 of 15", map[string]any{})
 	}
 }
+
+func TestAReportIsCheckedAgainstTheTasks(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	if out, ok := s.tool(token, "propose", map[string]any{"features": []any{map[string]any{"slug": "export", "title": "Export", "purpose": "Take it."}},
+		"changes": []any{map[string]any{"slug": "csv", "title": "Export CSV", "summary": "Take your tasks with you.",
+			"tasks":        "- [ ] 1.1 Write\n- [ ] 1.2 Run the checks and open the pull request\n- [ ] 2.1 @person Open the file. Expect: your tasks.\n  1. Open it.",
+			"requirements": []any{map[string]any{"feature": "export", "op": "add", "name": "CSV", "text": req}}}}}); !ok {
+		t.Fatal(out)
+	}
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1"}, "stage": "next"}, nil)
+	if out, ok := s.tool(token, "start_work", map[string]any{"refs": []string{"DM-1"}, "as": "Claude"}); !ok {
+		t.Fatal(out)
+	}
+	report := func(args map[string]any) string {
+		args["ref"] = "DM-1"
+		out, ok := s.tool(token, "report_work", args)
+		if !ok {
+			t.Fatal(out)
+		}
+		return out
+	}
+	const amiss = "does not fit"
+	has := func(out string, all ...string) {
+		t.Helper()
+		for _, want := range all {
+			if !strings.Contains(out, want) {
+				t.Errorf("no “%s” in: %s", want, out)
+			}
+		}
+	}
+	// All fits: the count, and no warning.
+	out := report(map[string]any{"ticked": []string{"1.1"}, "note": "1.1 is done, the checks come next."})
+	has(out, "1 of 3 tasks are done. Open, for an agent: 1.2. Open, for a person: 2.1.")
+	if strings.Contains(out, amiss) {
+		t.Error(out)
+	}
+	// Finished, but a task is open. Nothing is ticked or refused, and a person sees it on the change.
+	has(report(map[string]any{"note": "Nothing needed from you. All checks passed, and it is done."}), amiss, "1 of 3", "The note says finished, while 1.2 is open")
+	var c struct {
+		Done  int
+		Amiss []struct {
+			Kind  string
+			Tasks []string
+		}
+	}
+	s.must("", "GET", "/api/v1/projects/demo/changes/DM-1", nil, &c)
+	if c.Done != 1 || len(c.Amiss) != 1 || c.Amiss[0].Kind != "finished" || !slices.Equal(c.Amiss[0].Tasks, []string{"1.2"}) {
+		t.Errorf("%+v", c)
+	}
+	has(report(map[string]any{"ticked": []string{"1.2", "2.1"}, "note": "All done."}), "3 of 3", "with no pull request linked")
+	has(report(map[string]any{"unticked": []string{"1.2"}, "note": "Waits for the checks.", "links": []any{map[string]any{"url": "https://github.com/a/b/pull/7"}}}), "while 1.2, which asks to open it, is open")
+	if out := report(map[string]any{"ticked": []string{"1.2"}, "note": "It is done."}); strings.Contains(out, amiss) {
+		t.Error(out)
+	}
+}

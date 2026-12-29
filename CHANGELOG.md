@@ -25,6 +25,9 @@ project can turn on.
 - The page of a decision is wider on a computer, so the pictures of its answers are larger; lines of text stay short.
 - An agent that asks about several entries gets those that are there, and reads which numbers are none and what they are
   instead. What begins or moves work still does all or nothing, and names every wrong number.
+- After each report an agent reads how many tasks are done and which are open, and what does not fit: a note that says
+  finished while a task is open, work that is all done and goes nowhere, a pull request whose task is not ticked. What still
+  does not fit is a small sign on the change.
 - Any picture opens large with one press, over the page. With several, such as those of the answers of a question, you go
   from one to the next, each with its name, by key, press or swipe. Pressed again it shows at its real size.
 - A test that checks several cases counts for each of them, and when it fails all of them show it. It is listed once, with its
