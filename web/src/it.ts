@@ -947,7 +947,7 @@ export const it: Record<string, string> = {
   'number {n} in line': 'numero {n} della fila',
   '{name} answered. Is it done?': '{name} ha risposto. È fatto?',
   'Nothing is needed from you': 'Da te non serve nulla',
-  'Not done yet': 'Non ancora',
+  'Not done yet': 'Non ancora fatto',
   'What is not done yet?': 'Che cosa non è ancora fatto?',
   'Close it': 'Chiudi',
   'It is kept with its answer, and no longer waits for you.': 'Resta qui con la sua risposta e non ti aspetta più.',

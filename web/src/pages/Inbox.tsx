@@ -273,7 +273,7 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const calm = i.state === 'new' && !!i.notes.at(-1)?.calm
   const settled = calm || (!!answer && i.notes.some((n) => n.wish === 'go' && n.id < answer.id))
   const notYet = (
-    <Button size="lg" disabled={busy} onClick={() => setMissing(true)}>
+    <Button size="lg" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={() => setMissing(true)}>
       {t('Not done yet')}
     </Button>
   )
