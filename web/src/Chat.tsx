@@ -1,5 +1,6 @@
 // What people and agents say to each other about one entry, as one chat beside its page.
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { In } from './Bar'
 import { useData, type Decision, type Event, type Note } from './api'
 import { useTell } from './Hand'
 import { ago, t } from './i18n'
@@ -55,7 +56,8 @@ export function exchange(talk: Note[], decisions: Decision[], events: Event[]): 
       text: answers.get(n.id) ?? n.text,
       note: n,
     })
-  for (const e of events) {
+  // The newest comes first; what happened in the same second keeps its order.
+  for (const e of events.toReversed()) {
     if (e.verb === 'progress' && e.note) {
       const word = NEEDED.exec(e.note)
       const rest = word ? e.note.slice(word[0].length) : e.note
@@ -84,11 +86,8 @@ const short = (name: string) => name.replace(/( \(|, ).*$/, '')
 
 const PRESSED: Record<string, string> = { go: 'Build it', look: 'Look into it first' }
 
-/**
- * The chat of an entry. It stands beside the page and stays there; where there is no room for that, it is a bar at the
- * bottom with the last message, and opens over the page.
- */
-export function Chat({
+/** The chat of an entry: what was said, and whether it is open where there is no room for it beside the page. */
+export function useChat({
   of,
   talk,
   decisions,
@@ -104,79 +103,67 @@ export function Chat({
 }) {
   const { project, edit } = useHere()
   const { data: events } = useData<Event[]>(reports ? `/projects/${project.slug}/events?ref=${of}` : null)
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const id = useId()
+  const [opened, setOpened] = useState(false)
   const all = exchange(talk, decisions, events ?? [])
-  const said = all.filter((s) => s.kind !== 'line')
-  const last = said.at(-1)
+  const count = all.filter((s) => s.kind !== 'line').length
   const write = edit && !closed
+  const open = () => {
+    setOpened(true)
+    // After it is drawn.
+    setTimeout(() => (document.getElementById('write') ?? document.getElementById('chat'))?.focus())
+  }
+  return { of, all, count, write, closed, can: count > 0 || write, opened, open, close: () => setOpened(false) }
+}
+
+/** The chat beside the page, as high as the window; where there is no room for that, it opens over the page. */
+export function Chat({
+  chat: { of, all, count, write, closed, can, opened, close },
+}: {
+  chat: ReturnType<typeof useChat>
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const last = all.findLast((s) => s.kind !== 'line')
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight
-  }, [all.length, open])
-  if (!said.length && !write) return null
+  }, [all.length, opened])
+  if (!can) return null
   return (
-    <aside
-      aria-label={t('Chat with the agents')}
-      onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
-      className="sticky bottom-3 z-raised flex min-w-0 flex-col overflow-hidden rounded-surface border border-default bg-sunken max-xl:mt-6 max-xl:shadow-3 xl:top-6 xl:bottom-auto xl:-mb-8 xl:h-[calc(100dvh-5rem)]"
-    >
-      <header className="hidden min-h-11 shrink-0 items-center gap-2 border-b border-default bg-raised px-4 xl:flex">
-        <Icon name="message-square" className="text-accent" />
-        <h2 className="text-body font-semibold text-strong">{t('Chat')}</h2>
-        <Num n={said.length || undefined} />
-      </header>
-      {last && (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-          className="flex min-h-11 shrink-0 items-center gap-2.5 border-b border-default bg-raised px-3.5 text-start text-body hover:bg-hover xl:hidden"
-        >
-          {open ? (
-            <>
-              <Icon name="message-square" className="text-accent" />
-              <span className="font-semibold text-strong">{t('Chat')}</span>
-              <Num n={said.length} />
-            </>
-          ) : (
-            <>
-              <Face name={last.by} kind={last.kind} />
-              <span className="min-w-0 flex-1 truncate text-muted">
-                <span className="font-medium text-strong">{short(last.by)}</span>{' '}
-                {last.text.replace(/[*_`>#]/g, '') || (last.note && t(PRESSED[last.note.wish] ?? ''))}
-              </span>
-              <span className="shrink-0 text-meta text-muted">
-                <Ago at={last.at} />
-              </span>
-            </>
-          )}
-          <Icon name="chevron-down" className={`text-muted ${open ? 'ms-auto' : 'rotate-180'}`} />
-        </button>
-      )}
-      <div
-        ref={box}
-        id={id}
-        tabIndex={0}
-        role="log"
-        aria-label={t('Chat')}
-        className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 max-xl:max-h-[60dvh] ${open ? '' : 'max-xl:hidden'}`}
+    <In place="side">
+      <aside
+        aria-label={t('Chat with the agents')}
+        onKeyDown={(e) => e.key === 'Escape' && close()}
+        className={`w-full min-w-0 flex-col border-default bg-sunken max-xl:absolute max-xl:inset-y-0 max-xl:end-0 max-xl:z-raised max-xl:shadow-3 sm:w-96 sm:border-s xl:flex ${opened ? 'flex' : 'hidden'}`}
       >
-        {all.length ? (
-          <ol className="grid grid-cols-1 gap-4">
-            {all.map((s) => (
-              <One key={s.id} s={s} of={of} now={!closed && s === last} />
-            ))}
-          </ol>
-        ) : (
-          <p className="text-body text-muted">
-            {t('Nobody has said anything yet. What you write here goes to the agents.')}
-          </p>
-        )}
-      </div>
-      {write && <Write of={of} />}
-    </aside>
+        <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-soft ps-5 pe-2 xl:hidden">
+          <h2 className="text-body font-semibold text-strong">{t('Chat')}</h2>
+          <Num n={count || undefined} />
+          <Button variant="ghost" className="ui-btn--icon ms-auto" aria-label={t('Close')} onClick={close}>
+            <Icon name="x" />
+          </Button>
+        </header>
+        <div
+          ref={box}
+          id="chat"
+          tabIndex={0}
+          role="log"
+          aria-label={t('Chat')}
+          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-5"
+        >
+          {all.length ? (
+            <ol className="mt-auto grid grid-cols-1 gap-4">
+              {all.map((s) => (
+                <One key={s.id} s={s} of={of} now={!closed && s === last} />
+              ))}
+            </ol>
+          ) : (
+            <p className="mt-auto text-body text-muted">
+              {t('Nobody has said anything yet. What you write here goes to the agents.')}
+            </p>
+          )}
+        </div>
+        {write && <Write of={of} />}
+      </aside>
+    </In>
   )
 }
 
@@ -273,7 +260,7 @@ function Write({ of }: { of: string }) {
   }
   return (
     <form
-      className="shrink-0 bg-raised p-2.5 xl:border-t xl:border-default"
+      className="flex min-h-16 shrink-0 flex-col justify-center border-t border-default bg-raised p-2.5 pb-[max(--spacing(2.5),env(safe-area-inset-bottom))]"
       onSubmit={(e) => {
         e.preventDefault()
         void send()
@@ -281,6 +268,7 @@ function Write({ of }: { of: string }) {
     >
       <div className="flex items-end gap-1 rounded-surface border border-input bg-surface p-1 focus-within:border-(--ot-accent)">
         <textarea
+          id="write"
           rows={1}
           value={text}
           aria-label={t('Write to the agents')}
@@ -325,15 +313,5 @@ function Write({ of }: { of: string }) {
         </div>
       )}
     </form>
-  )
-}
-
-/** A page with its chat beside it, or under it where there is no room. */
-export function Beside({ chat, children }: { chat: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid grid-cols-1 items-start gap-x-7 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div className="min-w-0">{children}</div>
-      {chat}
-    </div>
   )
 }

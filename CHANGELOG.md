@@ -13,10 +13,11 @@ project can turn on.
   how much stands at each and the newest of it. Under it are what is being built and what comes next.
 - A change shows on one row how far it got; point at a place to see who took it through and when. Activity lists each idea,
   feedback and change once, with how far it is; the record of every step is one press away.
-- What waits for an agent shows its place in line as a small drawing, on one row with the buttons to do it sooner or not now.
+- Changes, ideas and feedback end with one bar that stays in sight: at its left how it stands, or who is at work and for how
+  long; at its right your buttons, the advised one last, with what is done seldom behind the dots. What waits for an agent
+  shows its place in line there. The page itself keeps what it is, how far it is and its pictures.
 - Changes are a list to filter, order and act on, or a board by where they stand.
-- A change reads like a pull request: what people get and will notice, its pictures, what happened, what speaks for and
-  against it, and what to do now; requirements, tasks and its whole way in tabs.
+- The requirements, tasks, pictures, details and whole way of a change are pages of their own, a press away at its end.
 - Agents is a live timeline: a track for each agent, moving towards now, with what it does, for how long and how far, and
   what it finished before. What waits is one line each that opens.
 - When Factory was updated while you had it open, the next page takes the new version by itself instead of staying blank. A
@@ -27,11 +28,11 @@ project can turn on.
   cases under it.
 - An agent that opens an idea, feedback or a change sees its pictures at once, together with the words. Whoever builds a
   change also sees those of the ideas and feedback it came from.
-- What people will notice of a change has a tab of its own, with every effect in the open: when it happens, what happens
+- What people will notice of a change has a page of its own, with every effect in the open: when it happens, what happens
   then, and what was before.
 - What you and the agents say to each other is one chat beside a change, an idea or feedback, always in sight: agents on the
   left, you on the right, with their questions, your answers and what they report, in order. Writing takes one line. On a
-  phone it is a bar at the bottom that opens.
+  phone a button in the bar says how many messages there are, and opens it.
 - “Hand to an agent” works on every idea, feedback and change, one or several at once: “Build it” is your yes, “Look into it
   first” brings back ways to go. What you write under an entry goes to the agents too. No API key is needed: agents that are
   connected ask with `next` what waits, in order and with the rules. Each entry shows its place in the line, who is on it and
@@ -50,8 +51,8 @@ project can turn on.
 - When a repository has nothing to read in, a window says what that means and how to go on: an agent writes down what the
   product does, you begin with an idea, or you bring your own files, with an example.
 - What you have to do stands first on every change and on Home. A task only a person can do is written `@person`, with its
-  steps and what to expect; one answers with “It works”, what is wrong, or “I can’t try this”. What the agents still have to
-  do is apart from it, and the way to the end stands under it: whose each step is, and what comes after.
+  steps and what to expect; one answers with “It works”, what is wrong, or “I can’t try this”. With several, the bar asks
+  for one after the other, and the page shows its steps.
 - Nobody is asked for something they cannot act on: a request without steps, or with code in it, stays with the agents, and
   keeps the change from review.
 - When the last task is done and the pull request is merged already, the change moves on by itself.

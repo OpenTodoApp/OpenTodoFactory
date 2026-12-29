@@ -66,7 +66,7 @@ export function Messages() {
       ref={box}
       popover="manual"
       role={now.bad ? 'alert' : 'status'}
-      className="fixed inset-auto bottom-4 left-1/2 z-tooltip m-0 flex w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-popover border border-strong bg-pop px-3 py-2 text-body whitespace-pre-line text-default shadow-3"
+      className="fixed inset-auto bottom-28 sm:bottom-20 left-1/2 z-tooltip m-0 flex w-max max-w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 items-start gap-2 rounded-popover border border-strong bg-pop px-3 py-2 text-body whitespace-pre-line text-default shadow-3"
     >
       <Icon
         name={now.bad ? 'triangle-alert' : 'check'}

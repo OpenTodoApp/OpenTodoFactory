@@ -1,6 +1,7 @@
 // The frame of every page: which project, a search, a new idea, and its parts, in a sidebar as in OpenTodo.
 import { useEffect, useState, type ReactNode } from 'react'
 import { ask, forget, useData, type Change, type Input, type Counts } from './api'
+import { Frame } from './Bar'
 import { useTurns } from './Decide'
 import { t } from './i18n'
 import { Palette } from './Palette'
@@ -169,9 +170,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </button>
           )}
         </div>
-        <div data-scroll className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
-          {children}
-        </div>
+        <Frame>{children}</Frame>
       </main>
       {searching && <Palette onClose={() => setSearching(false)} />}
     </div>

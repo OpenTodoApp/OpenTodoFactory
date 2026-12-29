@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Decision, type Event, type Note, type Project, type Status } from './api'
-import { Chat, exchange } from './Chat'
+import { Bar, Frame } from './Bar'
+import { Chat, exchange, useChat } from './Chat'
 import { HereContext } from './parts'
 
 const note = (n: Partial<Note>): Note => ({
@@ -55,6 +56,17 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function Entry({ talk, closed }: { talk: Note[]; closed: boolean }) {
+  const chat = useChat({ of: 'FAC-3', talk, decisions: [], closed })
+  return (
+    <>
+      <Chat chat={chat} />
+      <Bar state="" chat={chat}>
+        <button onClick={chat.open}>Change something</button>
+      </Bar>
+    </>
+  )
+}
 function show(talk: Note[], closed = false) {
   const here = {
     project: { slug: 'factory', key: 'FAC' } as Project,
@@ -63,7 +75,9 @@ function show(talk: Note[], closed = false) {
   }
   return render(
     <HereContext value={here as never}>
-      <Chat of="FAC-3" talk={talk} decisions={[]} closed={closed} />
+      <Frame>
+        <Entry talk={talk} closed={closed} />
+      </Frame>
     </HereContext>,
   )
 }
@@ -99,12 +113,24 @@ test('Reports and what happened stand between the messages in order, and say whe
   ])
 })
 
-test('On a phone the last message is a bar that opens the whole chat', () => {
-  show([note({ text: 'First' }), note({ id: 2, at: 2, text: 'Is it **done**?' })])
-  const bar = screen.getByRole('button', { expanded: false })
-  expect(bar.textContent).toContain('Is it done?')
-  fireEvent.click(bar)
-  expect(bar.getAttribute('aria-expanded')).toBe('true')
+test('On a phone a button in the bar says how many messages there are, and opens the whole chat', () => {
+  show([note({ text: 'First' }), note({ id: 2, at: 2, text: 'Is it done?' })])
+  const chat = screen.getByRole('complementary', { hidden: true })
+  expect(chat.classList).toContain('hidden')
+  const button = screen.getByRole('button', { name: 'Chat, 2 messages' })
+  expect(button.textContent).toBe('2')
+  fireEvent.click(button)
+  expect(chat.classList).not.toContain('hidden')
+  expect(screen.getByLabelText('Write to the agents')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+  expect(chat.classList).toContain('hidden')
+})
+
+test('Ask for something else: the chat is open and one can write at once', async () => {
+  show([])
+  fireEvent.click(screen.getByText('Change something'))
+  await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Write to the agents')))
+  expect(screen.getByRole('complementary').classList).not.toContain('hidden')
 })
 
 test('What is written is sent, and says first what becomes of it', async () => {

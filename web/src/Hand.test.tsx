@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forget, type Project, type Queue, type Queued, type Status } from './api'
-import { InLine } from './Hand'
+import { useInLine } from './Hand'
 import { HereContext } from './parts'
 
 const item = (n: number, q: Partial<Queued> = {}): Queued => ({
@@ -27,14 +27,21 @@ afterEach(() => {
   forget()
   vi.unstubAllGlobals()
 })
-const show = (q: Queued, at: number, children?: React.ReactNode) =>
+function Line({ q }: { q: Queued & { place: number } }) {
+  const { state, acts } = useInLine(q, [])!
+  return (
+    <>
+      {state}
+      {acts}
+    </>
+  )
+}
+const show = (q: Queued, at: number) =>
   render(
     <HereContext
       value={{ status: { me: { name: 'Ada' } } as Status, project: { slug: 'factory' } as Project, edit: true }}
     >
-      <InLine item={{ ...q, place: at }} talk={[]}>
-        {children}
-      </InLine>
+      <Line q={{ ...q, place: at }} />
     </HereContext>,
   )
 
@@ -45,7 +52,7 @@ test('what is accepted shows its number among the others, and when an agent last
   expect(line.querySelectorAll('span')).toHaveLength(4)
   expect(line.dataset.tip).toMatch(/^Claude looked .*5/)
   expect(screen.getByText('number 3 in line')).toBeTruthy()
-  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Do it sooner', 'Not now'])
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Not now', 'Do it sooner'])
 })
 
 test('a long line shows the places around this one', async () => {
@@ -61,8 +68,7 @@ test('it names what has to be out first', () => {
   expect(screen.queryByText('Do it sooner')).toBeNull()
 })
 
-test('something for the person besides stays', () => {
-  show(item(1, { why: 'finish' }), 1, <button>It works</button>)
-  expect(screen.getByRole('button', { name: 'It works' })).toBeTruthy()
+test('it says for what it waits', () => {
+  show(item(1, { why: 'finish' }), 1)
   expect(screen.getByText(/to be finished/)).toBeTruthy()
 })

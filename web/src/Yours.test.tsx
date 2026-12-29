@@ -1,0 +1,155 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { forget, type FullChange, type Project, type Status } from './api'
+import ChangePage from './pages/ChangePage'
+import { Frame } from './Bar'
+import { HereContext } from './parts'
+
+const now = () => Date.now() / 1000
+const change = (more: Partial<FullChange>) =>
+  ({
+    ref: 'FAC-3',
+    title: 'Pictures open large',
+    summary: 'One press, and it is large.',
+    stage: 'review',
+    by: 'Claude',
+    byKind: 'agent',
+    created: 1,
+    updated: 1,
+    priority: 'none',
+    tasks: 4,
+    done: 2,
+    taskList: '',
+    why: '',
+    design: '',
+    trial: '',
+    links: [],
+    waits: [],
+    images: [],
+    talk: [],
+    said: [],
+    decisions: [],
+    features: [],
+    requirements: [],
+    quality: {},
+    ...more,
+  }) as unknown as FullChange
+const something = (n: number) => ({
+  number: String(n),
+  text: `Thing ${n}`,
+  expect: `Seen ${n}`,
+  steps: [`Press ${n}`],
+  line: `- [ ] ${n} @person Thing ${n}`,
+})
+
+let c: FullChange
+const calls: string[] = []
+beforeEach(() => {
+  calls.length = 0
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (init?.method && init.method !== 'GET') calls.push(`${init.method} ${url} ${init.body ?? ''}`)
+    const data = url.endsWith('/changes/FAC-3') ? c : url.includes('/trace/') ? { inputs: [], changes: [] } : []
+    return new Response(JSON.stringify(url.endsWith('/queue') ? { items: [], checked: 0, checkedBy: '' } : data), {
+      headers: { 'Content-Type': 'application/json' },
+    })
+  })
+})
+afterEach(() => {
+  cleanup()
+  forget()
+  history.replaceState(null, '', '/')
+  vi.unstubAllGlobals()
+})
+async function show(more: Partial<FullChange>, edit = true) {
+  c = change(more)
+  render(
+    <HereContext
+      value={{
+        status: { me: { name: 'Ada' } } as Status,
+        project: { slug: 'factory', key: 'FAC' } as Project,
+        edit,
+      }}
+    >
+      <Frame>
+        <ChangePage name="FAC-3" />
+      </Frame>
+    </HereContext>,
+  )
+  return screen.findByRole('region', { name: 'What to do now' })
+}
+/** The buttons in sight, without those that stand behind the dots. */
+const acts = (bar: HTMLElement) =>
+  [...bar.querySelectorAll<HTMLElement>('button, a')]
+    .filter((b) => !b.closest('[popover]') && !b.ariaLabel)
+    .map((b) => b.textContent)
+const behind = (bar: HTMLElement) => [...bar.querySelectorAll('[role=menuitem]')].map((b) => b.textContent ?? '')
+
+test('It waits for a yes: the bar says so, with the advised button last, and nothing repeats it', async () => {
+  const bar = await show({ stage: 'proposed' })
+  expect(bar.textContent).toContain('Waits for your yes')
+  expect(acts(bar)).toEqual(['Change something', 'Build it'])
+  expect(screen.getAllByRole('button', { name: 'Build it' })).toHaveLength(1)
+  for (const x of ['Later', 'No', 'Edit', 'Move', 'Priority', 'Delete'])
+    expect(behind(bar).some((b) => b.startsWith(x))).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Build it' }))
+  await waitFor(() => expect(calls[0]).toContain('"stage":"next"'))
+})
+
+test('Nothing to do: the bar says who is at work and how far, with the time, and asks for nothing', async () => {
+  const work = { who: 'Claude, thread Chat', note: '', started: now() - 125, beat: now() - 5, quiet: false }
+  const bar = await show({ stage: 'building', work })
+  expect(bar.textContent).toContain('Claude, thread Chat, step 3 of 4')
+  expect(screen.getByRole('timer').textContent).toMatch(/^02:0\d$/)
+  expect(acts(bar)).toEqual([])
+})
+
+test('An agent stopped reporting: the bar says when its last sign was, and no time runs', async () => {
+  const work = { who: 'Claude', note: '', started: now() - 9000, beat: now() - 7200, quiet: true }
+  const bar = await show({ stage: 'building', work })
+  expect(bar.textContent).toMatch(/last sign 2/)
+  expect(screen.queryByRole('timer')).toBeNull()
+  expect(bar.querySelector('.pulse-dot')).toBeNull()
+})
+
+test('Several things to try: the bar asks for one, and the page shows its steps', async () => {
+  const bar = await show({ asks: [something(1), something(2)] })
+  expect(bar.textContent).toContain('2 things to try')
+  expect(acts(bar)).toEqual(['Something is wrong', 'It works'])
+  expect(screen.getByText('Press 1')).toBeTruthy()
+  expect(screen.queryByText('Press 2')).toBeNull()
+  fireEvent.click(screen.getByText('Thing 2'))
+  expect(screen.getByText('Press 2')).toBeTruthy()
+  fireEvent.click(screen.getByText('Something is wrong'))
+  fireEvent.change(screen.getByLabelText('What did you see?'), { target: { value: 'Nothing' } })
+  fireEvent.click(bar.querySelector('[type=submit]')!)
+  await waitFor(() =>
+    expect(calls).toContain(
+      'POST /api/v1/projects/factory/changes/FAC-3/answer ' +
+        JSON.stringify({ line: something(2).line, text: 'Nothing' }),
+    ),
+  )
+})
+
+test('Somebody who may only read: how it stands, without buttons that would be refused', async () => {
+  const bar = await show({ stage: 'proposed' }, false)
+  expect(bar.textContent).toContain('Waits for your yes')
+  expect(acts(bar)).toEqual([])
+  expect(behind(bar)).toHaveLength(1)
+  expect(behind(bar)[0]).toMatch(/^Copy the brief/)
+})
+
+test('An open question comes before everything else', async () => {
+  const bar = await show({
+    decisions: [{ ref: 'FAC-9', state: 'open', question: 'Which?', by: 'Claude', created: 2 }] as never,
+  })
+  expect(acts(bar)).toEqual(['Answer it'])
+  expect(bar.querySelector('a')!.getAttribute('href')).toBe('/factory/decisions/FAC-9')
+})
+
+test('What people will notice is a page of its own, with the same bar and a way back', async () => {
+  history.replaceState(null, '', '/factory/changes/FAC-3?tab=effects')
+  const text = '#### Scenario: One\n- **WHEN** asked\n- **THEN** answered'
+  await show({ requirements: [{ feature: 'f', op: 'add', name: 'Rule', text, scenarios: [] }] as never })
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('What changes')
+  expect(screen.getByRole('link', { name: /Pictures open large/ }).getAttribute('href')).toBe('/factory/changes/FAC-3')
+})

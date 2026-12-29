@@ -80,6 +80,9 @@ export function Words({ c }: { c: FullChange }) {
       <header className="panel-head">
         <h2 className="font-semibold text-strong">{t('The words')}</h2>
         <Num n={c.requirements.length} />
+        {c.stage === 'proposed' && (
+          <span className="text-muted">{t('The product stays as it is: only its description is corrected.')}</span>
+        )}
       </header>
       <ul>
         {c.requirements.map((d) => (

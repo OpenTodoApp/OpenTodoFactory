@@ -1,17 +1,19 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ask, useData, type Decision, type Image, type Input, type Job, type Trace } from '../api'
-import { Pictures, TurnCard, useMake } from '../Decide'
-import { Beside, Chat } from '../Chat'
+import { Bar, Stands } from '../Bar'
+import { Pictures, useMake } from '../Decide'
+import { Chat, useChat } from '../Chat'
 import { DropPictures } from '../Drop'
 import { useFacts, type About } from '../Facts'
-import { HandOver, InLine, InputList } from '../Hand'
+import { InputList, useInLine, useTell } from '../Hand'
 import { HandOff } from '../HandOff'
 import { t } from '../i18n'
-import { Box, Comment, Head, isPull, Label, OnlyTag, Row, Sheet, State, Verdict } from '../List'
+import { Box, isPull, Label, OnlyTag, Row, Sheet, Title } from '../List'
+import { InputLine } from '../Line'
 import { Markdown } from '../md'
-import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Menu, Page, run, TextArea, useHere, Waiting } from '../parts'
+import { Ago, Card, copy, Dialog, Empty, IdeasTabs, Page, run, TextArea, useHere, Waiting } from '../parts'
 import { plain, tidy } from '../plain'
-import { isAlert, useQueue } from '../queue'
+import { useQueue } from '../queue'
 import { go, Link, usePlace } from '../router'
 import { Button } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -217,12 +219,9 @@ export function NoKey({ prompt, onClose }: { prompt: string; onClose: () => void
   )
 }
 
-const STEPS = ['The idea', 'The direction', 'The shape', 'In development', 'Out']
-
-/** One idea on its way to being built: where it is, and the one thing to do next. */
+/** One idea or feedback: what was said, how far it is, and in the bar the one thing to do next. */
 function One({ input: i, job }: { input: Input; job: Doing }) {
   const { project, edit } = useHere()
-  const { find } = useQueue()
   const root = `/projects/${project.slug}`
   const base = `${root}/inputs/${i.ref}`
   const { data: waiting } = useData<Decision[]>(`${root}/decisions?ref=${i.ref}`)
@@ -232,12 +231,9 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   const [dismissing, setDismissing] = useState(false)
   const [why, setWhy] = useState('')
   const settle = (state: string, outcome = '') => run(() => ask('PUT', base, { state, outcome }))
-  const asked = waiting?.filter((d) => d.state === 'open' || d.state === 'heard') ?? []
-  const chosen = waiting?.filter((d) => d.state === 'decided') ?? []
+  const asked = waiting?.find((d) => d.state === 'open' || d.state === 'heard')
   const made = trace?.changes ?? []
-  const proposed = made.filter((c) => c.stage === 'proposed')
-  const out = made.length > 0 && made.every((c) => c.stage === 'shipped' || c.stage === 'dropped')
-  const at = made.length ? (proposed.length ? 2 : out ? 4 : 3) : chosen.length && !asked.length ? 2 : 1
+  const proposed = made.find((c) => c.stage === 'proposed')
   const { title, rest } = plain(i.text)
   const { facts, dialog } = useFacts(
     i,
@@ -252,151 +248,166 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
   )
   // Those the text shows are not shown again under it.
   const loose = images?.filter((x) => !i.text.includes(`](image:${x.id})`))
-  const alert = isAlert(i)
-  const line = find(i.ref)
+  const inLine = useInLine(useQueue().find(i.ref), i.notes)
+  const { tell } = useTell()
+  const [busy, setBusy] = useState(false)
+  const chat = useChat({ of: i.ref, talk: i.notes, decisions: waiting ?? [], closed: i.state !== 'new' })
   const answer = i.notes.findLast((n) => n.byKind === 'agent')
-  const state =
-    i.state === 'dismissed'
-      ? ({ name: t('Dismissed'), icon: 'circle-slash', hue: 'slate' } as const)
-      : i.state === 'done'
-        ? ({ name: t('Became work'), icon: 'circle-check', hue: 'green' } as const)
-        : alert
-          ? ({ name: t('Automatic alert'), icon: 'bell', hue: 'slate' } as const)
-          : ({ name: t(i.kind === 'idea' ? 'Idea' : 'Feedback'), icon: 'circle-dot', hue: 'violet' } as const)
   const number = /\/(?:pull|issues)\/(\d+)/.exec(i.source)?.[1]
-  return (
-    <Beside chat={<Chat of={i.ref} talk={i.notes} decisions={waiting ?? []} closed={i.state !== 'new'} />}>
-      <DropPictures of={i.ref} />
-      <Head
-        title={title}
-        number={i.ref}
-        state={<State {...state} />}
-        actions={
-          edit && (
-            <Menu
-              label={t('More')}
-              className="ui-btn ui-btn--secondary ui-btn--icon ui-btn--md"
-              items={[
-                i.state === 'new'
-                  ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }
-                  : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') },
-              ]}
-            >
-              <Icon name="ellipsis" />
-            </Menu>
-          )
+  const press = async (what: () => Promise<unknown>) => {
+    setBusy(true)
+    await what()
+    setBusy(false)
+  }
+  const hand = (wish: 'go' | 'look') => press(() => tell([i.ref], '', wish))
+  const [letIn] = make.held(i).choices
+  const lead = (href: string, name: string) => (
+    <Link href={`/${project.slug}/${href}`} className="ui-btn ui-btn--primary ui-btn--lg">
+      {name}
+    </Link>
+  )
+  const { state, acts }: { state: ReactNode; acts?: ReactNode } = i.held
+    ? {
+        state: (
+          <Stands icon="inbox" hue="yellow">
+            {t('From outside. Shall agents take it up?')}
+          </Stands>
+        ),
+        acts: (
+          <>
+            <Button size="lg" onClick={() => setDismissing(true)}>
+              {t('Dismiss')}
+            </Button>
+            <Button size="lg" variant="primary" disabled={busy} onClick={() => press(letIn.do)}>
+              {letIn.label}
+            </Button>
+          </>
+        ),
+      }
+    : asked
+      ? {
+          state: (
+            <Stands icon="circle-help" hue="orange">
+              {t('A choice waits for you')}
+            </Stands>
+          ),
+          acts: lead('decisions/' + asked.ref, t('Answer it')),
         }
-      >
-        <span>
-          {t('by {who}', { who: i.by })}, <Ago at={i.created} />
-        </span>
-      </Head>
-      <div className="mb-5 border-b border-default" />
-      <Sheet
-        facts={[
-          i.state !== 'dismissed' && [
-            t('Where it is'),
-            <ol key="steps" className="grid w-full gap-1">
-              {STEPS.map((name, n) => (
-                <li
-                  key={name}
-                  aria-current={n === at ? 'step' : undefined}
-                  className={`flex items-center gap-2 ${n === at ? 'font-medium text-strong' : 'text-muted'}`}
-                >
-                  <Icon
-                    name={n < at || out ? 'circle-check' : n === at ? 'circle-dot' : 'circle-dashed'}
-                    className={n < at || out ? 'text-success' : n === at ? 'text-accent' : ''}
-                  />
-                  {t(name)}
-                </li>
-              ))}
-            </ol>,
-          ],
-          !!i.source && [
-            t('Came from'),
-            <a
-              key="source"
-              href={i.source}
-              target="_blank"
-              rel="noreferrer noopener"
-              className="text-accent hover:underline"
-            >
-              {t(isPull(i.source) ? 'Pull request' : 'GitHub issue')} {number && '#' + number}
-            </a>,
-          ],
-          made.length > 0 && [
-            t('Became'),
-            made.map((c) => (
-              <Link key={c.ref} href={`/${project.slug}/changes/${c.ref}`} className="text-accent hover:underline">
-                {c.ref}
-              </Link>
-            )),
-          ],
-        ]}
-        wide={facts}
-      >
-        <JobPanel job={job} />
-        {i.state === 'dismissed' && (
-          <Notice>{i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}</Notice>
-        )}
-        {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
-        {proposed.map((c) => (
-          <TurnCard key={c.ref} turn={make.proposed(c)} />
-        ))}
-        {made.length > proposed.length && (
-          <Box title={t('What came of it')} count={made.length - proposed.length}>
-            {made
-              .filter((c) => c.stage !== 'proposed')
-              .map((c) => (
+      : proposed
+        ? {
+            state: (
+              <Stands icon="bell" hue="orange">
+                {t('Waits for your yes')}
+              </Stands>
+            ),
+            acts: lead('changes/' + proposed.ref, t('Look at the proposal')),
+          }
+        : i.state === 'dismissed'
+          ? {
+              state: (
+                <Stands icon="circle-slash" hue="slate">
+                  {i.outcome ? t('Dismissed: {why}', { why: i.outcome }) : t('Dismissed')}
+                </Stands>
+              ),
+            }
+          : i.state === 'done'
+            ? {
+                state: (
+                  <Stands icon="circle-check" hue="green">
+                    {t('Became work')}
+                  </Stands>
+                ),
+              }
+            : (inLine ?? {
+                state: answer ? (
+                  <Stands icon="message-square" hue="cyan">
+                    {t('{name} answered. What shall happen?', { name: answer.by.replace(/( \(|, ).*$/, '') })}
+                  </Stands>
+                ) : (
+                  <Stands icon="circle-dot" hue="violet">
+                    {t('What shall happen with it?')}
+                  </Stands>
+                ),
+                acts: (
+                  <>
+                    <Button
+                      size="lg"
+                      disabled={busy}
+                      data-tip={t(
+                        'An agent finds out what is behind it and comes back with ways to go. Nothing is built.',
+                      )}
+                      onClick={() => hand('look')}
+                    >
+                      {t('Look into it first')}
+                    </Button>
+                    <Button
+                      size="lg"
+                      variant="primary"
+                      disabled={busy}
+                      data-tip={t('This is your yes: an agent makes it, and you are asked to check it.')}
+                      onClick={() => hand('go')}
+                    >
+                      <Icon name="play" />
+                      {t('Build it')}
+                    </Button>
+                  </>
+                ),
+              })
+  return (
+    <>
+      <DropPictures of={i.ref} />
+      <div className="mx-auto grid max-w-3xl grid-cols-1 gap-7 sm:pt-4">
+        <Title name={title} number={i.ref}>
+          <p className="text-body">
+            {t('by {who}', { who: i.by })}, <Ago at={i.created} />
+          </p>
+        </Title>
+        {i.state !== 'dismissed' && <InputLine i={i} made={made} />}
+        <Sheet
+          facts={[
+            !!i.source && [
+              t('Came from'),
+              <a
+                key="source"
+                href={i.source}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="text-accent hover:underline"
+              >
+                {t(isPull(i.source) ? 'Pull request' : 'GitHub issue')} {number && '#' + number}
+              </a>,
+            ],
+          ]}
+          wide={facts}
+        >
+          <JobPanel job={job} />
+          {i.state === 'done' && !made.length && i.outcome && <Notice>{i.outcome}</Notice>}
+          <Markdown>{rest || tidy(i.text)}</Markdown>
+          {(edit || !!loose?.length) && <Pictures of={i.ref} images={loose ?? []} />}
+          {made.length > 0 && (
+            <Box title={t('What came of it')} count={made.length}>
+              {made.map((c) => (
                 <li key={c.ref} className="border-t border-soft first:border-0">
                   <Row change={c} />
                 </li>
               ))}
-          </Box>
-        )}
-        {i.held && <TurnCard turn={{ ...make.held(i), context: '', more: undefined, by: undefined }} />}
-        {asked.map((d) => (
-          <TurnCard key={d.ref} turn={{ ...make.decision(d), more: undefined }} />
-        ))}
-        {line && !i.held ? (
-          <InLine item={line} talk={i.notes} />
-        ) : (
-          i.state === 'new' &&
-          !i.held &&
-          !asked.length &&
-          edit && (
-            <Verdict
-              hue="violet"
-              title={
-                answer ? t('{name} answered. What shall happen?', { name: answer.by }) : t('What shall happen with it?')
-              }
-              said={
-                alert
-                  ? t('A program of the repository reports it. An agent can find out what is wrong, and repair it.')
-                  : t(
-                      'Have it built, or have an agent look into it and come back with ways to go. You can also just write in the chat.',
-                    )
-              }
-              foot={
-                <HandOver
-                  brief
-                  refs={[i.ref]}
-                  more={
-                    <Button variant="ghost" onClick={() => setDismissing(true)}>
-                      {t('Dismiss')}
-                    </Button>
-                  }
-                />
-              }
-            />
-          )
-        )}
-        <Comment by={i.by} kind={i.byKind} at={i.created}>
-          <Markdown small>{rest || tidy(i.text)}</Markdown>
-          {loose && loose.length > 0 && <Pictures of={i.ref} images={loose} />}
-        </Comment>
-        {edit && !loose?.length && <Pictures of={i.ref} images={[]} />}
-      </Sheet>
+            </Box>
+          )}
+        </Sheet>
+      </div>
+      <Chat chat={chat} />
+      <Bar
+        state={state}
+        chat={chat}
+        menu={[
+          edit &&
+            (i.state === 'new'
+              ? { name: t('Dismiss'), icon: 'x', do: () => setDismissing(true) }
+              : { name: t('Open it again'), icon: 'rotate-cw', do: () => void settle('new') }),
+        ]}
+      >
+        {edit && acts}
+      </Bar>
       {dialog}
       {dismissing && (
         <Dialog
@@ -422,6 +433,6 @@ function One({ input: i, job }: { input: Input; job: Doing }) {
           />
         </Dialog>
       )}
-    </Beside>
+    </>
   )
 }

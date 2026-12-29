@@ -1,119 +1,408 @@
-// The first thing on a change: what the person has to do about it, step by step, with the buttons to answer; and, apart
-// from that, what the agents still have to do.
+// What a change needs of the person: the bar with the buttons to answer, and on the page the steps of what to try.
 import { useState, type ReactNode } from 'react'
 import { ask, type Ask, type Change, type FullChange } from './api'
-import { Answers, useMake } from './Decide'
-import { InLine } from './Hand'
+import { Bar, Stands, type Field } from './Bar'
+import { useMake } from './Decide'
+import { useInLine } from './Hand'
 import { ago, many, t, when } from './i18n'
 import { TONE, type Check } from './List'
 import { inline } from './md'
 import { need, openPull, theirs, type Need } from './need'
 import { useQueue } from './queue'
-import { copy, run, TextArea, useHere } from './parts'
+import { copy, run, useHere, useMinute, type MenuItem } from './parts'
 import { Link } from './router'
+import { clock, Pulse, QUIET, useNow } from './Timeline'
 import { Button } from './ui/Button'
-import type { Hue } from './ui/Chip'
-import { Icon, type IconName } from './ui/Icon'
+import { Icon } from './ui/Icon'
 
-/** Something to try: the steps, what they should see, and what they saw. */
-function Try({ of: a, ref_, n }: { of: Ask; ref_: string; n: number }) {
-  const { project, edit } = useHere()
-  const [wrong, setWrong] = useState<string>()
-  const [cant, setCant] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const answer = async (body: object, said: string) => {
-    setBusy(true)
-    await run(() => ask('POST', `/projects/${project.slug}/changes/${ref_}/answer`, { line: a.line, ...body }), said)
-    setBusy(false)
-  }
+const Clock = ({ since }: { since: number }) => (
+  <span role="timer" aria-live="off" className="tabular-nums">
+    {clock(useNow() - since)}
+  </span>
+)
+
+/** Who is at work, and for how long only while they give a sign. */
+function Working({ c }: { c: Change }) {
+  useMinute()
+  const w = c.work!
+  const quiet = w.quiet || Date.now() / 1000 - w.beat > QUIET
   return (
-    <li className="flex gap-3 border-t border-soft px-4 py-4">
-      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-hue-soft text-meta font-semibold text-hue">
-        {n}
+    <>
+      <Pulse on={!quiet} />
+      <span className="min-w-0">
+        <span className="font-medium text-strong wrap-anywhere">{w.who}</span>
+        {c.done < c.tasks && <>, {t('step {n} of {all}', { n: c.done + 1, all: c.tasks })}</>}
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="max-w-3xl text-body font-medium text-strong wrap-anywhere">{inline(a.text, true)}</p>
-        {a.steps.length > 0 && (
-          <ol className="mt-2 grid max-w-3xl list-decimal gap-1 ps-5 text-body wrap-anywhere marker:text-muted">
-            {a.steps.map((s, i) => (
-              <li key={i}>{inline(s, true)}</li>
-            ))}
-          </ol>
-        )}
-        {a.expect && (
-          <p className="mt-2 flex max-w-3xl gap-2 text-body wrap-anywhere">
-            <Icon name="circle-check" className="mt-[3px] text-success" />
-            <span>
-              <span className="font-medium text-strong">{t('What you should see:')}</span> {inline(a.expect, true)}
-            </span>
-          </p>
-        )}
-        {edit &&
-          (wrong === undefined ? (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="primary" disabled={busy} onClick={() => answer({ works: true }, t('Good. It is done.'))}>
-                <Icon name="check" />
-                {t('It works')}
-              </Button>
-              <Button disabled={busy} onClick={() => (setCant(false), setWrong(''))}>
-                <Icon name="triangle-alert" />
-                {t('Something is wrong')}
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                data-tip={t('Without the device for it, say. The agents look for another way.')}
-                onClick={() => (setCant(true), setWrong(''))}
-              >
-                <Icon name="circle-slash" />
-                {t('I can’t try this')}
-              </Button>
-            </div>
-          ) : (
-            <form
-              className="mt-3 grid max-w-3xl gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (cant) void answer({ cant, text: wrong }, t('The agents look for another way to check it.'))
-                else if (wrong.trim())
-                  void answer({ text: wrong }, t('The agents know, and give it back once it is fixed.'))
-              }}
-            >
-              <TextArea
-                label={cant ? t('What do you lack for it? (optional)') : t('What did you see?')}
-                autoFocus
-                rows={3}
-                value={wrong}
-                onChange={(e) => setWrong(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Button type="submit" variant="primary" disabled={(!cant && !wrong.trim()) || busy}>
-                  {t('Send')}
-                </Button>
-                <Button variant="ghost" onClick={() => setWrong(undefined)}>
-                  {t('Cancel')}
-                </Button>
-              </div>
-            </form>
-          ))}
-      </div>
-    </li>
+      {quiet ? (
+        <span className="whitespace-nowrap text-warning">{t('last sign {time}', { time: ago(w.beat) })}</span>
+      ) : (
+        <Clock since={w.started} />
+      )}
+    </>
   )
 }
 
+/** What a person can try now: not before it is built. */
+export const tries = (c: FullChange): Ask[] =>
+  c.stage === 'review' || c.stage === 'release' || c.stage === 'shipped' || c.stage === 'building' ? (c.asks ?? []) : []
+
+/** The bar of a change: how it stands, and the buttons for what is the person's now. */
+export function ChangeBar({
+  c,
+  at,
+  chat,
+  menu,
+  hand,
+  release,
+}: {
+  c: FullChange
+  /** What is asked for now, of what there is to try. */
+  at?: Ask
+  chat: { count: number; can: boolean; open: () => void }
+  menu: (MenuItem | null | false)[]
+  hand: () => void
+  release: () => void
+}) {
+  const { project, edit } = useHere()
+  const base = `/projects/${project.slug}`
+  const make = useMake()
+  const [saying, setSaying] = useState<'wrong' | 'cant' | 'turned'>()
+  const [busy, setBusy] = useState(false)
+  const line = useQueue().find(c.ref)
+  const inLine = useInLine(line, c.talk)
+  const now = need(c, project)
+  const over = c.stage === 'shipped'
+  const asked = !over && c.stage !== 'dropped' && c.decisions.find((d) => d.state === 'open' || d.state === 'heard')
+  const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
+  const queued =
+    now !== 'try' &&
+    !c.work &&
+    (handed ||
+      now === 'merge' ||
+      (['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) && (project.starts || c.waiting)))
+  const pr = openPull(c)
+  const left = theirs(c)
+
+  const answer = (body: { works?: boolean; cant?: boolean; text?: string }, said: string) =>
+    run(
+      () =>
+        at
+          ? ask('POST', `${base}/changes/${c.ref}/answer`, { line: at.line, ...body })
+          : ask('POST', `${base}/changes/${c.ref}/tried`, { works: false, ...body }),
+      said,
+    )
+  const press = async (what: () => Promise<unknown>) => {
+    setBusy(true)
+    await what()
+    setBusy(false)
+  }
+  const primary = (name: string, what: () => unknown, icon: 'check' | 'play' | 'rocket' = 'check') => (
+    <Button size="lg" variant="primary" disabled={busy} onClick={what}>
+      <Icon name={icon} />
+      {name}
+    </Button>
+  )
+  const second = (name: string, what: () => void) => (
+    <Button size="lg" disabled={busy} onClick={what}>
+      {name}
+    </Button>
+  )
+  const change = second(t('Change something'), chat.open)
+
+  type Say = { state: ReactNode; acts?: ReactNode }
+  const says: Record<Need, () => Say> = {
+    decide: () => {
+      const [yes] = make.proposed(c, true).choices
+      return {
+        state: c.waiting ? (
+          <Stands icon="clock" hue="blue">
+            {t('An agent answers you first')}
+          </Stands>
+        ) : (
+          <Stands icon="bell" hue="orange">
+            {t('Waits for your yes')}
+          </Stands>
+        ),
+        acts: (
+          <>
+            {change}
+            {primary(yes.label, () => press(yes.do))}
+          </>
+        ),
+      }
+    },
+    try: () => ({
+      state: (
+        <Stands icon="bell" hue="orange">
+          {many('One thing to try|{n} things to try', Math.max(1, c.asks?.length ?? 0))}
+        </Stands>
+      ),
+      acts: (
+        <>
+          {second(t('Something is wrong'), () => setSaying('wrong'))}
+          {primary(t('It works'), () => press(() => answer({ works: true }, t('Good. It is done.'))))}
+        </>
+      ),
+    }),
+    look: () => ({
+      state: (
+        <>
+          <Stands icon="eye" hue="orange">
+            {t('Built, look at it')}
+          </Stands>
+          {left > 0 && <span>{many('{n} task still open|{n} tasks still open', left)}</span>}
+        </>
+      ),
+      acts: (
+        <>
+          {edit && change}
+          <a href={pr?.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--lg">
+            <Icon name="git-pull-request" />
+            {t('Open the pull request')}
+          </a>
+        </>
+      ),
+    }),
+    release: () => ({
+      state: (
+        <Stands icon="rocket" hue="teal">
+          {t('Built. Do people have it?')}
+        </Stands>
+      ),
+      acts: primary(t('Mark as released'), release, 'rocket'),
+    }),
+    start: () => ({
+      state: (
+        <Stands icon="circle-dashed" hue={c.left ? 'yellow' : 'slate'}>
+          {c.left ? t('Begun, and nobody is on it') : t('Nobody is on it')}
+        </Stands>
+      ),
+      acts: (
+        <>
+          {c.left && second(t('Mark as released'), release)}
+          {primary(t('Hand to an agent'), hand, 'play')}
+        </>
+      ),
+    }),
+    wait: () => ({
+      state: (
+        <Stands icon="clock" hue="slate">
+          {t('Waits for {refs}', { refs: c.waits.join(', ') })}
+        </Stands>
+      ),
+    }),
+    agents: () => ({
+      state: (
+        <>
+          <Stands icon="circle-dashed" hue="slate">
+            {t('Nobody is on it')}
+          </Stands>
+          {left > 0 && <span>{many('{n} task still open|{n} tasks still open', left)}</span>}
+        </>
+      ),
+      acts: primary(t('Hand to an agent'), hand, 'play'),
+    }),
+    merge: () => ({
+      state: (
+        <Stands icon="circle-check" hue="green">
+          {t('Built, the agents merge it')}
+        </Stands>
+      ),
+    }),
+    unclear: () => ({
+      state: (
+        <Stands icon="pencil" hue="slate">
+          {t('The steps to try are not written yet')}
+        </Stands>
+      ),
+      acts: (
+        <Button
+          size="lg"
+          data-tip={t('Claude can write them: paste it the request.')}
+          onClick={() => void copy(wish(project.slug, c.ref, c.unclear ?? []), t('Copied. Paste it to Claude.'))}
+        >
+          <Icon name="copy" />
+          {t('Copy the request')}
+        </Button>
+      ),
+    }),
+    nothing: () =>
+      c.stage === 'dropped'
+        ? {
+            state: (
+              <Stands icon="circle-slash" hue="slate">
+                {t('Given up')}
+              </Stands>
+            ),
+          }
+        : {
+            state: (
+              <Stands icon="circle-check" hue="green">
+                {c.wordsOnly
+                  ? t('The new words are in place')
+                  : c.shipped
+                    ? t('Released on {date}', { date: when(c.shipped) })
+                    : t('Released')}
+              </Stands>
+            ),
+            acts: over && !c.wordsOnly && second(t('Say how it turned out'), () => setSaying('turned')),
+          },
+  }
+  const { state, acts }: Say = asked
+    ? {
+        state: (
+          <Stands icon="circle-help" hue="orange">
+            {t('A choice waits for you')}
+          </Stands>
+        ),
+        acts: (
+          <Link href={`/${project.slug}/decisions/${asked.ref}`} className="ui-btn ui-btn--primary ui-btn--lg">
+            {t('Answer it')}
+          </Link>
+        ),
+      }
+    : c.work && !['try', 'look', 'release'].includes(now)
+      ? { state: <Working c={c} /> }
+      : (queued && inLine) || says[now]()
+
+  const close = () => setSaying(undefined)
+  const fields: Record<'wrong' | 'cant' | 'turned', Field> = {
+    wrong: {
+      label: t('What did you see?'),
+      close,
+      send: (text) =>
+        answer(
+          { text },
+          at
+            ? t('The agents know, and give it back once it is fixed.')
+            : t('It is in the feedback, for an agent to take up.'),
+        ),
+    },
+    cant: {
+      label: t('What do you lack for it? (optional)'),
+      optional: true,
+      close,
+      send: (text) => answer({ cant: true, text }, t('The agents look for another way to check it.')),
+    },
+    turned: {
+      label: t('Say how it turned out'),
+      close,
+      send: (text) =>
+        run(
+          () =>
+            ask('POST', base + '/inputs', {
+              kind: 'feedback',
+              feature: c.features[0] ?? '',
+              text: `${text}\n\n(${c.ref})`,
+            }),
+          t('It is in the feedback, for an agent to take up.'),
+        ),
+    },
+  }
+  return (
+    <Bar
+      state={state}
+      chat={chat}
+      field={saying && fields[saying]}
+      menu={[
+        edit &&
+          !!at &&
+          now === 'try' && {
+            name: t('I can’t try this'),
+            hint: t('Without the device for it, say. The agents look for another way.'),
+            icon: 'circle-slash',
+            do: () => setSaying('cant'),
+          },
+        ...(edit && now === 'decide'
+          ? make
+              .proposed(c, true)
+              .choices.slice(1)
+              .map((o, n, all) => ({
+                name: o.label,
+                hint: o.effect,
+                icon: n === all.length - 1 ? ('x' as const) : ('clock' as const),
+                do: () => void o.do(),
+              }))
+          : []),
+        ...menu,
+      ]}
+    >
+      {(edit || (now === 'look' && !asked && !queued)) && acts}
+    </Bar>
+  )
+}
+
+/** On the page, what goes with the bar: the steps of the one thing it asks for, or how to look at what was built. */
+export function Todo({ c, at, choose }: { c: FullChange; at?: Ask; choose: (line: string) => void }) {
+  const { project } = useHere()
+  const now = need(c, project)
+  const all = tries(c)
+  if (now === 'try' && !at && c.trial)
+    return (
+      <section className="panel px-4 py-3.5">
+        <h2 className="mb-1 text-meta font-semibold text-muted">{t('It is out. Try this:')}</h2>
+        <p className="text-body text-strong wrap-anywhere">{inline(c.trial, true)}</p>
+      </section>
+    )
+  if (now === 'try' && at)
+    return (
+      <section aria-label={t('To try')} className="panel overflow-hidden">
+        {all.map((a) =>
+          a !== at ? (
+            <button
+              key={a.line}
+              type="button"
+              onClick={() => choose(a.line)}
+              className="flex min-h-11 w-full items-center gap-3 border-t border-soft px-4 py-2 text-start text-body text-muted first:border-0 hover:bg-hover"
+            >
+              <Icon name="circle-dashed" />
+              <span className="line-clamp-1 min-w-0 wrap-anywhere">{inline(a.text)}</span>
+            </button>
+          ) : (
+            <div key={a.line} aria-current="step" className="border-t border-soft px-4 py-4 first:border-0">
+              <p className="flex gap-3 text-body font-medium text-strong">
+                <Icon name="circle-dot" className="mt-[3px] text-warning" />
+                <span className="min-w-0 wrap-anywhere">{inline(a.text, true)}</span>
+              </p>
+              <div className="ps-7">
+                {a.steps.length > 0 && (
+                  <ol className="mt-2 grid list-decimal gap-1 ps-5 text-body wrap-anywhere marker:text-muted">
+                    {a.steps.map((s, i) => (
+                      <li key={i}>{inline(s, true)}</li>
+                    ))}
+                  </ol>
+                )}
+                {a.expect && (
+                  <p className="mt-3 text-body wrap-anywhere">
+                    <span className="font-medium text-strong">{t('What you should see:')}</span>{' '}
+                    {inline(a.expect, true)}
+                  </p>
+                )}
+              </div>
+            </div>
+          ),
+        )}
+      </section>
+    )
+  if (now === 'look')
+    return (
+      <details className="group panel overflow-hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 text-body text-default hover:bg-hover">
+          <Icon name="circle-help" className="text-muted" />
+          <span className="flex-1">{t('How to look at it and take it in')}</span>
+          <Icon name="chevron-right" size="xs" className="text-muted transition-transform group-open:rotate-90" />
+        </summary>
+        <TakeIn c={c} />
+      </details>
+    )
+  return null
+}
+
 /** How a person takes in what was built: what it brings, how to see it, what to press on GitHub, and what comes then. */
-function TakeIn({ c, left }: { c: FullChange; left: number }) {
+function TakeIn({ c }: { c: FullChange }) {
   const { project } = useHere()
   return (
-    <div className="grid gap-2">
-      {left > 0 && (
-        <p className="text-warning">
-          {many(
-            'Better wait: the agents still have one task open.|Better wait: the agents still have {n} tasks open.',
-            left,
-          )}
-        </p>
-      )}
+    <div className="grid gap-2 px-4 pb-4 text-body">
       <ol className="grid list-decimal gap-1 ps-5 marker:text-muted">
         <li>
           {c.images.length
@@ -151,220 +440,16 @@ function TakeIn({ c, left }: { c: FullChange; left: number }) {
   )
 }
 
-/** The open tasks that are the agents', each up to how it is checked. */
-const agentTasks = (c: FullChange) =>
-  c.taskList
-    .split('\n')
-    .filter((l) => /^\s*[-*]\s+\[ \]\s/.test(l) && ![...(c.asks ?? []), ...(c.unclear ?? [])].some((a) => a.line === l))
-    .map((l) =>
-      l
-        .replace(/^\s*[-*]\s+\[ \]\s+(\d+(\.\d+)*\.?\s+)?(@agent\b:?\s*)?/i, '')
-        .replace(/\s*\b(Verif(y|ied)|Expect)\b[\s\S]*$/, ''),
-    )
+// Written for the agent it is pasted to, so not translated.
+const wish = (
+  project: string,
+  ref: string,
+  all: Ask[],
+) => `In OpenTodo Factory, project ${project}, change ${ref}: these open tasks seem to need a person, but do not tell them what to do.
 
-export function Yours({ c, hand, release }: { c: FullChange; hand: () => void; release: () => void }) {
-  const { edit, project } = useHere()
-  const { find } = useQueue()
-  const link = useRefLink()
-  const make = useMake()
-  const now = need(c, project)
-  if (c.stage === 'dropped') return null
-  const pr = openPull(c)
-  const line = find(c.ref)
-  const handed = c.talk.some((n) => n.waits && (n.wish === 'go' || n.wish === 'look'))
-  const queued =
-    line &&
-    !c.work &&
-    (handed ||
-      now === 'merge' ||
-      (!c.asks?.length &&
-        ['start', 'agents', 'unclear', 'nothing', 'wait'].includes(now) &&
-        (project.starts || c.waiting)))
-  const early = c.stage === 'proposed' || c.stage === 'next' || c.stage === 'backlog'
-  const over = c.stage === 'shipped'
-  const asks = early ? [] : (c.asks ?? [])
-  const rest = early || over ? [] : agentTasks(c)
-  const start = (
-    <Button variant="primary" onClick={hand}>
-      <Icon name="play" />
-      {t('Hand to an agent')}
-    </Button>
-  )
-  const isOut = (first: boolean) => (
-    <Button variant={first ? 'primary' : 'ghost'} onClick={release}>
-      <Icon name="circle-check" />
-      {t('Mark as released')}
-    </Button>
-  )
-  type Say = { hue: Hue; icon: IconName; title: string; said?: ReactNode; foot?: ReactNode }
-  const left = theirs(c)
-  const nothing = { hue: 'green', icon: 'circle-check' } as const
-  const says: Record<typeof now, Say> = {
-    decide: {
-      hue: 'violet',
-      icon: 'circle-help',
-      title: c.wordsOnly ? t('Say whether the new words are right') : t('Decide whether it is built'),
-      said: c.wordsOnly ? (
-        t(
-          'The product stays as it is: only its description is corrected. Your yes puts the new words in place at once.',
-        )
-      ) : (
-        <>
-          {c.byKind === 'agent' ? t('{name} suggests it.', { name: c.by }) : t('{name} wishes it.', { name: c.by })}{' '}
-          {t('Nobody builds it until you say so.')}
-        </>
-      ),
-      foot: <Answers turn={{ ...make.proposed(c, true), words: undefined }} />,
-    },
-    try: {
-      hue: 'orange',
-      icon: 'bell',
-      title: over
-        ? t('Try it: it is out')
-        : many('One thing only you can try|{n} things only you can try', asks.length),
-      said: over
-        ? c.trial && inline(c.trial, true)
-        : t('The agents cannot do this. Say how it went, and they go on from there.'),
-      foot: over && c.trial ? <Answers turn={make.trial(c)} /> : undefined,
-    },
-    look: {
-      hue: 'orange',
-      icon: 'eye',
-      title: t('Look at what was built, and take it in if you like it'),
-      said: <TakeIn c={c} left={left} />,
-      foot: pr && (
-        <a href={pr.url} target="_blank" rel="noreferrer noopener" className="ui-btn ui-btn--primary ui-btn--md">
-          <Icon name="git-pull-request" />
-          {t('Open the pull request')}
-        </a>
-      ),
-    },
-    release: {
-      hue: 'orange',
-      icon: 'rocket',
-      title: t('Say when people have it'),
-      said: t(
-        'It is built, and nothing is left to do. Once it has gone out, mark it as released: that publishes nothing, it only keeps the record right.',
-      ),
-      foot: isOut(true),
-    },
-    start: {
-      hue: c.left ? 'yellow' : 'blue',
-      icon: 'play',
-      title:
-        c.left || c.done ? t('Have it finished: nobody is on it') : t('Hand it to an agent when you want it built'),
-      said: c.left
-        ? t(
-            'It was begun and left. An agent goes on from where it stands. If people have it already, mark it as released.',
-          )
-        : t(
-            'It does not start by itself. The agent gets the whole brief: what to do, how it has to behave, and what to check.',
-          ),
-      foot: (
-        <div className="flex flex-wrap gap-2">
-          {start}
-          {c.left && isOut(false)}
-        </div>
-      ),
-    },
-    wait: {
-      ...nothing,
-      title: t('Nothing for now'),
-      said: (
-        <span className="flex flex-wrap gap-x-2">
-          {t('These have to go out first:')} {c.waits.map(link)}
-        </span>
-      ),
-    },
-    agents: {
-      ...nothing,
-      title: c.work
-        ? t('Nothing for you to do: {name} is on it', { name: c.work.who })
-        : many(
-            'Nothing to try or decide: the agents have one task left|Nothing to try or decide: the agents have {n} tasks left',
-            left,
-          ),
-      said: c.work
-        ? c.waiting
-          ? t('Your message is read with the next report.')
-          : t('It began {time}. You are asked here when you are needed.', { time: ago(c.work.started) })
-        : t('Nobody is on it now, and no agent starts by itself. Hand it over when you want it finished.'),
-      foot: c.work ? undefined : start,
-    },
-    merge: {
-      ...nothing,
-      title: t('Nothing for you to do: the agents merge it'),
-      said: t(
-        'It is built. An agent merges the pull request once its checks pass, and repairs what fails. You are asked here when you are needed.',
-      ),
-    },
-    unclear: {
-      ...nothing,
-      title: t('Nothing for now'),
-      said: t('Everything is built. What is left may need a try by you, but the steps are not written yet.'),
-    },
-    nothing: {
-      ...nothing,
-      title: c.wordsOnly ? t('Done: the new words are in place') : t('Done: people have it'),
-      said: c.shipped
-        ? t('Since {date}. Nothing is left to do.', { date: when(c.shipped) })
-        : t('Nothing is left to do.'),
-    },
-  }
-  const say = says[now]
-  const agents = rest.length > 0 && (
-    <details className="group border-t border-default bg-raised">
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2.5 px-4 text-body text-muted hover:text-default">
-        <Icon name="bot" />
-        <span className="flex-1">
-          {many('The agents still have one task to do|The agents still have {n} tasks to do', rest.length)}
-        </span>
-        <Icon name="chevron-right" size="xs" className="transition-transform group-open:rotate-90" />
-      </summary>
-      <ul className="grid gap-1.5 px-4 pb-3 ps-11 text-body wrap-anywhere">
-        {rest.map((x, n) => (
-          <li key={n} className="list-disc marker:text-faint">
-            {inline(x)}
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-  const tries = asks.length > 0 && (
-    <ol>
-      {asks.map((a, n) => (
-        <Try key={a.line} of={a} ref_={c.ref} n={n + 1} />
-      ))}
-    </ol>
-  )
-  if (queued)
-    return (
-      <InLine item={line} talk={c.talk}>
-        {tries}
-        {!early && c.stage !== 'building' && <Path c={c} now={now} />}
-        {agents}
-      </InLine>
-    )
-  return (
-    <section data-hue={say.hue} className="overflow-hidden rounded-card border border-hue-solid/50 bg-surface">
-      <header className="flex gap-3 bg-[color-mix(in_oklab,var(--hue-solid)_7%,var(--ot-surface))] px-4 py-3.5">
-        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-control bg-hue-soft text-hue-solid">
-          <Icon name={say.icon} size="md" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-meta font-semibold text-hue">{t('What you have to do')}</p>
-          <h2 className="text-title text-strong wrap-anywhere">{say.title}</h2>
-          {say.said && <div className="mt-0.5 max-w-3xl text-body text-default wrap-anywhere">{say.said}</div>}
-        </div>
-      </header>
-      {tries}
-      {say.foot && (edit || now === 'look') && <div className="border-t border-soft px-4 py-3">{say.foot}</div>}
-      <Path c={c} now={now} />
-      {!early && !over && c.unclear?.length ? <Unclear c={c} all={c.unclear} /> : null}
-      {agents}
-    </section>
-  )
-}
+${all.map((a) => `${a.line.trim()}\n  (${a.lacks})`).join('\n')}
+
+For each: if you can check it yourself, do so, or mark it @agent. Otherwise rewrite it with @person for someone who never saw the code: what to try in one sentence, “Expect:” with what they will see, and the steps on indented lines. No code and no file names. Send the whole checklist with report_work.`
 
 function useRefLink() {
   const { project } = useHere()
@@ -372,33 +457,6 @@ function useRefLink() {
     <Link key={ref} href={`/${project.slug}/changes/${ref}`} className="text-accent hover:underline">
       {ref}
     </Link>
-  )
-}
-
-/** Tasks that may be a person's and do not say what to do: they are not asked, the agents have to write them first. */
-function Unclear({ c, all }: { c: FullChange; all: Ask[] }) {
-  const { project } = useHere()
-  // Written for the agent it is pasted to, so not translated.
-  const wish = `In OpenTodo Factory, project ${project.slug}, change ${c.ref}: these open tasks seem to need a person, but do not tell them what to do.
-
-${all.map((a) => `${a.line.trim()}\n  (${a.lacks})`).join('\n')}
-
-For each: if you can check it yourself, do so, or mark it @agent. Otherwise rewrite it with @person for someone who never saw the code: what to try in one sentence, “Expect:” with what they will see, and the steps on indented lines. No code and no file names. Send the whole checklist with report_work.`
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-soft px-4 py-3">
-      <Icon name="pencil" className="text-muted" />
-      <p className="min-w-0 flex-1 basis-72 text-body text-default">
-        {many(
-          'One try may need you, but its steps are not written yet.|{n} tries may need you, but their steps are not written yet.',
-          all.length,
-        )}{' '}
-        <span className="text-muted">{t('Claude can write them: paste it the request.')}</span>
-      </p>
-      <Button size="sm" onClick={() => void copy(wish, t('Copied. Paste it to Claude.'))}>
-        <Icon name="copy" />
-        {t('Copy the request')}
-      </Button>
-    </div>
   )
 }
 
@@ -480,56 +538,5 @@ export function Known({ c, others = [] }: { c: FullChange; others?: Change[] }) 
         )}
       </ul>
     </section>
-  )
-}
-
-/** The way to the end, from where it stands: whose each step is, and what comes after. */
-function Path({ c, now }: { c: FullChange; now: Need }) {
-  const { project } = useHere()
-  if (c.stage === 'shipped' || c.wordsOnly) return null
-  const built = c.stage === 'review' || c.stage === 'release'
-  const left = theirs(c)
-  const merged = c.links.some((l) => l.kind === 'pr' && l.state === 'merged')
-  const pr = openPull(c)
-  const steps: { you?: boolean; what: string; now?: boolean }[] = [
-    { you: true, what: t('say yes'), now: now === 'decide' },
-  ]
-  steps.push({ what: t('build it'), now: !built && now !== 'decide' })
-  if (built) {
-    if (c.asks?.length)
-      steps.push({ you: true, what: many('try one thing|try {n} things', c.asks.length), now: now === 'try' })
-    if (pr && !project.agentsMerge) steps.push({ you: true, what: t('merge the pull request'), now: now === 'look' })
-    const unclear = c.unclear?.length ?? 0
-    if (left) steps.push({ what: many('finish one task|finish {n} tasks', left + unclear), now: now === 'agents' })
-    else if (unclear) steps.push({ what: t('write the steps to try'), now: now === 'unclear' })
-    if (unclear) steps.push({ you: true, what: t('try it') })
-    if (pr && project.agentsMerge) steps.push({ what: t('merge it'), now: now === 'merge' })
-  } else steps.push({ you: true, what: t('try it, if there is something to try') })
-  // With the last task it goes where the project sends what is merged.
-  const itself = project.afterMerge === 'shipped' && (merged || pr || !built) && now !== 'release'
-  steps.push(
-    itself ? { what: t('it closes by itself') } : { you: true, what: t('mark it as released'), now: now === 'release' },
-  )
-  const at = steps.findIndex((s) => s.now)
-  return (
-    <ol
-      aria-label={t('The way to the end')}
-      className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-t border-soft px-4 py-2.5 text-meta"
-    >
-      {steps.map((s, n) => (
-        <li key={n} aria-current={n === at ? 'step' : undefined} className="flex items-center gap-1">
-          {n > 0 && <Icon name="chevron-right" size="xs" className="text-faint" />}
-          <span
-            className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 ${n === at ? 'bg-hue-soft font-medium text-strong' : 'text-muted'}`}
-          >
-            {n < at && <Icon name="check" size="xs" label={t('Done')} className="text-success" />}
-            {(s.you || !(itself && n === steps.length - 1)) && (
-              <span className={s.you ? 'font-semibold text-strong' : ''}>{s.you ? t('You:') : t('Agents:')}</span>
-            )}
-            {s.what}
-          </span>
-        </li>
-      ))}
-    </ol>
   )
 }

@@ -26,21 +26,9 @@ export function useTell() {
 }
 
 /** The two ways to hand something over, with a word to go with it. */
-export function HandOver({
-  refs,
-  brief,
-  more,
-  done,
-}: {
-  refs: string[]
-  /** The field for a word only when it is asked for: there is one to write in on the same page. */
-  brief?: boolean
-  more?: ReactNode
-  done?: () => void
-}) {
+export function HandOver({ refs, done }: { refs: string[]; done?: () => void }) {
   const { tell } = useTell()
   const [text, setText] = useState('')
-  const [open, setOpen] = useState(!brief)
   const [busy, setBusy] = useState(false)
   const hand = async (wish: Wish) => {
     setBusy(true)
@@ -52,15 +40,12 @@ export function HandOver({
   }
   return (
     <div className="grid gap-3">
-      {open && (
-        <TextArea
-          label={t('Anything the agent should know? (optional)')}
-          rows={2}
-          autoFocus={brief}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-      )}
+      <TextArea
+        label={t('Anything the agent should know? (optional)')}
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
       <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="primary"
@@ -79,12 +64,6 @@ export function HandOver({
           <Icon name="search" />
           {t('Look into it first')}
         </Button>
-        {!open && (
-          <Button variant="ghost" onClick={() => setOpen(true)}>
-            {t('With a note')}
-          </Button>
-        )}
-        {more}
       </div>
     </div>
   )
@@ -159,21 +138,13 @@ function Places({ at }: { at: number }) {
   )
 }
 
-/** That it waits for an agent: where in the line and for what, and how to take it back. */
-export function InLine({
-  item: q,
-  talk,
-  children,
-}: {
-  item: Queued & { place: number }
-  talk: Note[]
-  children?: ReactNode
-}) {
+/** That it waits for an agent, for the bar: where in the line and for what, and how to take it back. */
+export function useInLine(q: (Queued & { place: number }) | undefined, talk: Note[]) {
   const { status, edit } = useHere()
   const { tell, unsay, move } = useTell()
+  if (!q) return undefined
   const waits = talk.filter((n) => n.waits)
   const last = waits.findLast((n) => n.wish === 'go' || n.wish === 'look') ?? waits.at(-1)
-  const mine = last && last.by === status.me!.name
   const what =
     last?.wish === 'go'
       ? ''
@@ -187,41 +158,39 @@ export function InLine({
             shape: t('to be looked into'),
             answer: t('to be answered'),
           }[q.why]
-  return (
-    <section data-hue="blue" className="overflow-hidden rounded-card border border-hue-solid/50 bg-surface">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2 ps-3 pe-2">
-        <Places at={q.place} />
-        <p className="text-body text-muted">
-          <span className="inline-block font-semibold text-strong first-letter:uppercase">
-            {q.waits.length ? t('Waits for {refs}', { refs: q.waits.join(', ') }) : place(q.place)}
-          </span>
-          {what && <>, {what}</>}
-        </p>
-        {edit && (mine || q.why === 'build') && (
-          <div className="ms-auto flex items-center gap-1">
-            {mine ? (
-              <Button size="sm" onClick={() => unsay(last.id)}>
-                {t('Take it back')}
-              </Button>
-            ) : (
-              <>
-                {q.place > 1 && !q.waits.length && (
-                  <Button size="sm" onClick={() => tell([q.ref], '', 'go')}>
-                    <Icon name="arrow-up" />
-                    {t('Do it sooner')}
-                  </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={() => move({ refs: [q.ref], stage: 'backlog' })}>
-                  {t('Not now')}
-                </Button>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-      {children}
-    </section>
+  const state = (
+    <span data-hue="blue" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      <Places at={q.place} />
+      <span>
+        <span className="inline-block font-medium text-strong first-letter:uppercase">
+          {q.waits.length ? t('Waits for {refs}', { refs: q.waits.join(', ') }) : place(q.place)}
+        </span>
+        {what && <>, {what}</>}
+      </span>
+    </span>
   )
+  const acts =
+    edit &&
+    (last && last.by === status.me!.name ? (
+      <Button size="lg" onClick={() => unsay(last.id)}>
+        {t('Take it back')}
+      </Button>
+    ) : (
+      q.why === 'build' && (
+        <>
+          <Button size="lg" onClick={() => move({ refs: [q.ref], stage: 'backlog' })}>
+            {t('Not now')}
+          </Button>
+          {q.place > 1 && !q.waits.length && (
+            <Button size="lg" onClick={() => tell([q.ref], '', 'go')}>
+              <Icon name="arrow-up" />
+              {t('Do it sooner')}
+            </Button>
+          )}
+        </>
+      )
+    ))
+  return { state, acts }
 }
 
 /** Ideas or feedback as a list, of which several can be handed over at once. */
