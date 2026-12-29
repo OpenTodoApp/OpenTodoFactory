@@ -240,7 +240,7 @@ func (s *Store) Counts(ctx context.Context, project int64) (Counts, error) {
 	  (SELECT count(*) FROM decisions WHERE project_id = ?1 AND state IN ('open','heard')),
 	  (SELECT count(*) FROM changes c WHERE project_id = ?1 AND `+toTry+`),
 	  (SELECT count(*) FROM inputs WHERE project_id = ?1 AND state = 'new' AND kind = 'feedback'),
-	  (SELECT count(DISTINCT r.change_id) FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0)`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings, &c.Decisions, &c.Trials, &c.Feedback, &c.Working)
+	  (SELECT count(DISTINCT r.change_id) FROM runs r JOIN changes c ON c.id = r.change_id WHERE c.project_id = ?1 AND r.ended_at = 0 AND r.hold = '')`, project).Scan(&c.Features, &c.Requirements, &c.Inputs, &c.Findings, &c.Decisions, &c.Trials, &c.Feedback, &c.Working)
 	if err != nil {
 		return c, err
 	}

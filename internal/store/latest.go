@@ -58,15 +58,17 @@ type Run struct {
 	Who     string `json:"who"`
 	Started int64  `json:"started"`
 	Beat    int64  `json:"beat"`  // the last they said
-	Ended   int64  `json:"ended"` // 0 while they are on it
+	Ended   int64  `json:"ended"` // 0 while they are on it; what is built and waits ended when it began to
 }
+
+const runEnd = "iif(r.ended_at = 0 AND r.hold <> '', json_extract(r.hold, '$.since'), r.ended_at)"
 
 // Runs is who is at work and who was since a moment, the first to begin first.
 func (s *Store) Runs(ctx context.Context, project, since int64) ([]Run, error) {
 	return list(ctx, s.rd, func(r scanner) (x Run, err error) {
 		err = r.Scan(&x.Ref, &x.Title, &x.Who, &x.Started, &x.Beat, &x.Ended)
 		return
-	}, `SELECT p.key || '-' || c.num, c.title, r.who, r.started_at, r.beat_at, r.ended_at
+	}, `SELECT p.key || '-' || c.num, c.title, r.who, r.started_at, r.beat_at, `+runEnd+`
 	  FROM runs r JOIN changes c ON c.id = r.change_id JOIN projects p ON p.id = c.project_id
-	  WHERE c.project_id = ?1 AND (r.ended_at = 0 OR r.ended_at >= ?2) ORDER BY r.started_at, r.id`, project, since)
+	  WHERE c.project_id = ?1 AND (`+runEnd+` = 0 OR `+runEnd+` >= ?2) ORDER BY r.started_at, r.id`, project, since)
 }

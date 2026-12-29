@@ -167,6 +167,11 @@ func Follow(ctx context.Context, s *store.Store, p *store.Project, pulls []Pull)
 		}
 		moved := false
 		for _, pull := range pulls {
+			if c.Work != nil && c.Work.Hold.Waits() && strings.EqualFold(c.Work.Hold.Pull, pull.URL) && pull.State != "open" {
+				if err := s.Settled(ctx, bot, p, c.Ref, pull.URL); err != nil {
+					return err
+				}
+			}
 			link := slices.IndexFunc(c.Links, func(l store.Link) bool { return l.URL == pull.URL })
 			if link < 0 && !named(names, pull, c.Ref) || link >= 0 && c.Links[link].State == pull.Now() {
 				continue

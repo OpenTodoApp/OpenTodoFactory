@@ -48,6 +48,21 @@ func TestAPullRequestMovesTheChangeItNames(t *testing.T) {
 	p.AgentsMerge = true
 	stage(store.Backlog, stranger)
 	p.AgentsMerge = false
+	// What is built and waits for another pull request goes on when that is merged.
+	if err := s.Start(ctx, ada, p, []string{"one"}, "Claude", false); err != nil {
+		t.Fatal(err)
+	}
+	other := Pull{URL: "https://github.com/a/b/pull/9", Title: "First this", State: "open"}
+	if err := s.Report(ctx, ada, p, "one", "Claude", store.Report{Waiting: &store.Hold{Why: store.HoldPull, Note: "It needs the other.", At: "branch one", Pull: other.URL}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, waits := range []bool{true, false} {
+		stage(store.Building, other)
+		if c, err := s.Change(ctx, p, "one"); err != nil || c.Work.Hold.Waits() != waits {
+			t.Fatalf("it waits: not %v (%v)", waits, err)
+		}
+		other.State, other.Merged = "closed", ptr("2100-01-01T00:00:00Z")
+	}
 	stage(store.Review, Pull{URL: "https://github.com/a/b/pull/2", Title: "Do it (px-1)", State: "open"})
 	stage(store.Shipped, Pull{URL: "https://github.com/a/b/pull/2", Title: "Do it", State: "closed", Merged: ptr("2100-01-01T00:00:00Z")})
 	if f, _ := s.Feature(ctx, p.ID, "f"); f.Built != 1 {
