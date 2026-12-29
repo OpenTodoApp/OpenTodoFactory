@@ -656,6 +656,11 @@ func (s *Store) Move(ctx context.Context, who Actor, p *Project, refs []string, 
 			if to == "" {
 				to = c.stage
 			}
+			if (c.stage == Proposed || c.stage == Backlog) && (to == Next || to == Building) {
+				if err := t.understood(c.num); err != nil {
+					return err
+				}
+			}
 			if err := t.moveTo(&c, to, ""); err != nil {
 				return err
 			}

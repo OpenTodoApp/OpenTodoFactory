@@ -192,6 +192,25 @@ func (s *Server) workRoutes() {
 		}
 		return s.ok(w, nil, s.Store.Unsay(r.Context(), v.actor(), p, id))
 	})
+	s.byHand("POST /talk/{id}/points/{n}", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in struct {
+			Answer string `json:"answer"`
+			Text   string `json:"text"`
+		}
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		n, err2 := strconv.Atoi(r.PathValue("n"))
+		if err != nil || err2 != nil {
+			return errNotFound
+		}
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		ref, err := s.Store.SetRight(r.Context(), v.actor(), p, id, n, in.Answer, in.Text)
+		if err != nil || in.Text == "" {
+			return s.ok(w, nil, err)
+		}
+		return s.ok(w, nil, s.letAnswer(v, p, []string{ref}))
+	})
 	s.byHand("POST /talk", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in struct {
 			Refs []string `json:"refs"`

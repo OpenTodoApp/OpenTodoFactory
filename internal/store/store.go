@@ -246,6 +246,8 @@ ALTER TABLE decisions ADD COLUMN chosen TEXT NOT NULL DEFAULT ''; -- which answe
 ALTER TABLE decisions ADD COLUMN ruled INTEGER NOT NULL DEFAULT 0; -- a rule answered it
 ALTER TABLE decisions ADD COLUMN undone_at INTEGER NOT NULL DEFAULT 0; -- when a person took back what the rule decided
 `, `
+ALTER TABLE messages ADD COLUMN points TEXT NOT NULL DEFAULT ''; -- what an agent understood, one by one, as JSON
+`, `
 CREATE TABLE looks ( -- when agents asked what waits, of the last days, to know when they usually do
   project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   at INTEGER NOT NULL, PRIMARY KEY (project_id, at)) STRICT, WITHOUT ROWID;
