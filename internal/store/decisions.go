@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -46,9 +47,11 @@ type Decision struct {
 	DecidedBy   string   `json:"decidedBy"`
 	Place       string   `json:"place"` // where it was chosen, when not here: an address or a few words
 	Decided     int64    `json:"decided"`
-	By          string   `json:"by"`
-	ByKind      string   `json:"byKind"`
-	Created     int64    `json:"created"`
+	// Picked is the option that a person is said to have chosen elsewhere, -1 for their own words.
+	Picked  int    `json:"picked"`
+	By      string `json:"by"`
+	ByKind  string `json:"byKind"`
+	Created int64  `json:"created"`
 	// Takes is what answering takes of the person, one of Takes, or empty when the agent did not say.
 	Takes string `json:"takes"`
 	// Kind is what sort of question it is, when a rule can answer it, and Chosen which answer of the kind was given. Ruled says
@@ -61,6 +64,18 @@ type Decision struct {
 	Reply *Reply `json:"reply,omitempty"`
 	// Step says that it is something to do on a page elsewhere, and not a choice.
 	Step *Step `json:"step,omitempty"`
+}
+
+// entryRef is the number of an entry, and no feature.
+var entryRef = regexp.MustCompile(`^[A-Z][A-Z0-9]*-\d+$`)
+
+// About says whether a question is about one of these entries, or its answers are.
+func (d Decision) About(refs []string) bool {
+	mine := append(append([]string{}, d.Refs...), d.Accepts...)
+	for _, o := range d.Options {
+		mine = append(append(mine, o.Accepts...), o.Drops...)
+	}
+	return slices.ContainsFunc(refs, func(r string) bool { return entryRef.MatchString(r) && slices.Contains(mine, r) })
 }
 
 // Takes are a yes or no in a minute, a try on a phone, one at a computer, and something to look at in peace.
@@ -77,7 +92,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 		var d Decision
 		var num int64
 		var options, refs, accepts, reply, step string
-		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes, &reply, &step); err != nil {
+		if err := r.Scan(&num, &d.Question, &d.Context, &options, &d.Recommended, &d.Reason, &refs, &accepts, &d.State, &d.Answer, &d.DecidedBy, &d.Place, &d.Decided, &d.By, &d.ByKind, &d.Created, &d.Kind, &d.Chosen, &d.Ruled, &d.Undone, &d.Takes, &reply, &step, &d.Picked); err != nil {
 			return d, err
 		}
 		d.Ref = p.ref(num)
@@ -98,7 +113,7 @@ func (s *Store) Decisions(ctx context.Context, p *Project, state string, refs ..
 			return d, json.Unmarshal([]byte(reply), &d.Reply)
 		}
 		return d, nil
-	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes, reply, step FROM decisions
+	}, `SELECT num, question, context, options, recommended, reason, refs, accepts, state, answer, decided_by, place, decided_at, by, by_kind, created_at, kind, chosen, ruled, undone_at, takes, reply, step, picked FROM decisions
 	  WHERE project_id = ?1 AND (?2 = 'ruled' AND ruled = 1 OR ?2 <> 'ruled' AND (kind <> 'merge' OR ruled = 0 OR undone_at > 0)) AND (?2 IN ('','ruled') OR state = ?2 OR (?2 = 'waiting' AND state IN ('open','heard')))
 	  AND (?3 = '[]' OR EXISTS (SELECT 1 FROM json_each(refs) a JOIN json_each(?3) b ON a.value = b.value) OR EXISTS (SELECT 1 FROM json_each(accepts) a JOIN json_each(?3) b ON a.value = b.value))
 	  ORDER BY max(created_at, decided_at) DESC, id DESC LIMIT 500`, p.ID, state, string(about))
@@ -231,7 +246,7 @@ func (s *Store) AskOrRule(ctx context.Context, who Actor, p *Project, d Decision
 			slices.Sort(bad)
 			return bad
 		}
-		d.Refs, d.State, d.Ruled, d.Chosen = refs, Asked, false, ""
+		d.Refs, d.State, d.Ruled, d.Chosen, d.Picked = refs, Asked, false, "", -1
 		rule, option, no, err := t.ruling(&d)
 		if err != nil {
 			return err
@@ -301,7 +316,7 @@ func (s *Store) Record(ctx context.Context, who Actor, p *Project, d Decision) (
 			}
 			waits = waits || c.stage == Proposed
 		}
-		d.Recommended, d.State, d.Decided = -1, Decided, t.now
+		d.Recommended, d.Picked, d.State, d.Decided = -1, -1, Decided, t.now
 		if waits && who.Kind == Agent && !p.AgentsAccept {
 			d.State = Heard
 		}
@@ -346,93 +361,232 @@ func (t *tx) apply(accepts, drops []string) error {
 	return nil
 }
 
-// Decide is a person's answer: one of the options by its number, or, with -1, in their own words. On what was heard, it
-// confirms it. The answer does what the option says it does, and goes under the inputs it is about.
-func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, option int, words string) error {
+// find is a decision as it is now.
+func (s *Store) find(ctx context.Context, p *Project, ref string) (d Decision, num int64, err error) {
+	if num, err = ParseRef(p, ref); err != nil {
+		return d, 0, err
+	}
 	all, err := s.Decisions(ctx, p, "")
 	if err != nil {
-		return err
+		return d, 0, err
 	}
-	n, err := ParseRef(p, ref)
-	if err != nil {
-		return err
-	}
-	at := slices.IndexFunc(all, func(d Decision) bool { return d.Ref == p.ref(n) })
+	at := slices.IndexFunc(all, func(d Decision) bool { return d.Ref == p.ref(num) })
 	if at < 0 {
-		return ErrNotFound
+		return d, 0, ErrNotFound
 	}
-	d := all[at]
+	return all[at], num, nil
+}
+
+// Decide is a person's answer: one of the options by its number, or, with -1, in their own words. On what was heard, -1
+// without words confirms it. The answer does what the option says it does, and goes under the inputs it is about.
+func (s *Store) Decide(ctx context.Context, who Actor, p *Project, ref string, option int, words string) error {
 	return s.write(ctx, who, p, func(t *tx) error {
-		if d.State == Decided {
-			return problem("%s is decided: %s", d.Ref, d.Answer)
-		}
-		words = strings.TrimSpace(words)
-		accepts, drops, by, chosen := d.Accepts, []string(nil), who.Name, ""
-		switch {
-		case d.State == Heard:
-			words, by = d.Answer, d.DecidedBy
-		case option >= 0 && option < len(d.Options):
-			o := d.Options[option]
-			accepts, drops = o.Accepts, o.Drops
-			if words != "" {
-				words = o.Label + ". " + words
-			} else {
-				words, chosen = o.Label, o.Is
-			}
-		case words == "":
-			return problem("Choose an option, or answer in your own words.")
-		}
-		if err := t.exec("UPDATE decisions SET state = 'decided', answer = ?, chosen = ?, decided_by = ?, decided_at = ? WHERE project_id = ? AND num = ? AND state <> 'decided'", words, chosen, by, t.now, p.ID, n); err != nil {
+		d, _, err := s.find(ctx, p, ref)
+		if err != nil {
 			return err
 		}
-		if err := t.apply(accepts, drops); err != nil {
-			return err
-		}
-		if chosen == outAgain {
-			if err := t.takeOut(&d); err != nil {
-				return err
-			}
-		}
-		for _, r := range d.Refs { // the talk goes on from here, and an agent takes it up
-			num, err := ParseRef(p, r)
-			if err != nil {
-				continue
-			}
-			if d.Reply != nil && chosen != stay {
-				if err := t.waitsAgain(num); err != nil {
-					return err
-				}
-			}
-			var there bool
-			if err := t.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM inputs WHERE project_id = ?1 AND num = ?2 AND state = 'new') OR EXISTS (SELECT 1 FROM changes WHERE project_id = ?1 AND num = ?2 AND stage IN "+open+")", p.ID, num).Scan(&there); err != nil {
-				return err
-			} else if !there {
-				continue
-			}
-			if err := t.say(num, d.Question+"\n\n**"+words+"**", "", ""); err != nil {
-				return err
-			}
-			if err := t.exec("UPDATE inputs SET tended = 0 WHERE project_id = ? AND num = ?", p.ID, num); err != nil {
-				return err
-			}
-		}
-		return t.note("decided", d.Ref, d.Question, words)
+		return t.decide(&d, option, strings.TrimSpace(words))
 	})
 }
 
-// Withdraw takes a question back, or says that what was heard was never chosen.
-func (s *Store) Withdraw(ctx context.Context, who Actor, p *Project, ref string) error {
+// Seen is a recorded choice as a person had it in sight.
+type Seen struct {
+	Ref    string `json:"ref"`
+	Answer string `json:"answer"`
+}
+
+// Confirm says of recorded choices that they were made, all or none. One that says something else by now was not in sight.
+func (s *Store) Confirm(ctx context.Context, who Actor, p *Project, all []Seen) error {
 	return s.write(ctx, who, p, func(t *tx) error {
+		if len(all) == 0 {
+			return problem("Name what you confirm.")
+		}
+		var ds []Decision
+		for _, one := range all {
+			d, _, err := s.find(ctx, p, one.Ref)
+			if err != nil {
+				return err
+			}
+			if d.State != Heard || d.Answer != one.Answer {
+				return problem("%s has changed meanwhile. Nothing was confirmed: look again.", d.Ref)
+			}
+			if !slices.ContainsFunc(ds, func(x Decision) bool { return x.Ref == d.Ref }) {
+				ds = append(ds, d)
+			}
+		}
+		for i := range ds {
+			if err := t.decide(&ds[i], -1, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (t *tx) decide(d *Decision, option int, words string) error {
+	p := t.project
+	n, err := ParseRef(p, d.Ref)
+	if err != nil {
+		return err
+	}
+	if d.State == Decided {
+		return problem("%s is decided: %s", d.Ref, d.Answer)
+	}
+	var accepts, drops []string
+	by, chosen, place := t.who.Name, "", ""
+	switch {
+	case d.State == Heard && option == -1 && words == "":
+		words, by, place, accepts = d.Answer, d.DecidedBy, d.Place, d.Accepts
+		if d.Picked >= 0 && d.Picked < len(d.Options) {
+			drops, chosen = d.Options[d.Picked].Drops, d.Options[d.Picked].Is
+		}
+	case option >= 0 && option < len(d.Options):
+		o := d.Options[option]
+		accepts, drops = o.Accepts, o.Drops
+		if words != "" {
+			words = o.Label + ". " + words
+		} else {
+			words, chosen = o.Label, o.Is
+		}
+	case words == "":
+		return problem("Choose an option, or answer in your own words.")
+	}
+	if err := t.exec("UPDATE decisions SET state = 'decided', answer = ?, chosen = ?, decided_by = ?, place = ?, decided_at = ? WHERE project_id = ? AND num = ? AND state <> 'decided'", words, chosen, by, place, t.now, p.ID, n); err != nil {
+		return err
+	}
+	if err := t.apply(accepts, drops); err != nil {
+		return err
+	}
+	if chosen == outAgain {
+		if err := t.takeOut(d); err != nil {
+			return err
+		}
+	}
+	for _, r := range d.Refs { // the talk goes on from here, and an agent takes it up
+		num, err := ParseRef(p, r)
+		if err != nil {
+			continue
+		}
+		if d.Reply != nil && chosen != stay {
+			if err := t.waitsAgain(num); err != nil {
+				return err
+			}
+		}
+		var there bool
+		if err := t.QueryRowContext(t.ctx, "SELECT EXISTS (SELECT 1 FROM inputs WHERE project_id = ?1 AND num = ?2 AND state = 'new') OR EXISTS (SELECT 1 FROM changes WHERE project_id = ?1 AND num = ?2 AND stage IN "+open+")", p.ID, num).Scan(&there); err != nil {
+			return err
+		} else if !there {
+			continue
+		}
+		if t.who.Kind == Agent { // it knows, and its word is no answer to what people wrote there
+			if err := t.goOn(num, HoldPerson, words); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := t.say(num, d.Question+"\n\n**"+words+"**", "", ""); err != nil {
+			return err
+		}
+		if err := t.exec("UPDATE inputs SET tended = 0 WHERE project_id = ? AND num = ?", p.ID, num); err != nil {
+			return err
+		}
+	}
+	return t.note("decided", d.Ref, d.Question, words)
+}
+
+// Withdraw takes a question back, or says that what was heard was never chosen: a question that was asked here is open again
+// then.
+func (s *Store) Withdraw(ctx context.Context, who Actor, p *Project, ref string) (again bool, err error) {
+	err = s.write(ctx, who, p, func(t *tx) error {
 		n, err := ParseRef(p, ref)
 		if err != nil {
 			return err
 		}
-		q, err := one(text(t.QueryRowContext(ctx, "UPDATE decisions SET state = 'withdrawn', decided_at = ? WHERE project_id = ? AND num = ? AND state IN ('open','heard') RETURNING question", t.now, p.ID, n)))
+		q, err := text(t.QueryRowContext(ctx, `UPDATE decisions SET state = 'open', answer = '', decided_by = '', place = '', decided_at = 0, accepts = '[]', picked = -1
+		  WHERE project_id = ? AND num = ? AND state = 'heard' AND options <> '[]' RETURNING question`, p.ID, n))
+		if err == nil {
+			again = true
+			return t.note("not chosen", p.ref(n), q, "")
+		} else if !noRows(err) {
+			return err
+		}
+		q, err = one(text(t.QueryRowContext(ctx, "UPDATE decisions SET state = 'withdrawn', decided_at = ? WHERE project_id = ? AND num = ? AND state IN ('open','heard') RETURNING question", t.now, p.ID, n)))
 		if err != nil {
 			return err
 		}
 		return t.note("withdrew", p.ref(n), q, "")
 	})
+	return again, err
+}
+
+// Settle keeps on a question that is open what a person answered to it elsewhere. With an option it does what that says.
+// What accepts or gives up changes, or answers a question that a rule may answer, waits for a person where agents may not
+// accept.
+func (s *Store) Settle(ctx context.Context, who Actor, p *Project, ref string, option int, said Decision) (d Decision, err error) {
+	err = s.write(ctx, who, p, func(t *tx) error {
+		var n int64
+		if d, n, err = s.find(ctx, p, ref); err != nil {
+			return err
+		}
+		switch {
+		case d.Step != nil:
+			return problem("%s is a step a person does on a page elsewhere, and no choice. They say there how it went; take it back with “withdraw” when it is not needed.", d.Ref)
+		case d.State == Heard:
+			return problem("%s has an answer already, “%s” (%s), which waits for a person. When it is not what they said, take that back with “ref” and “withdraw” and record the right one.", d.Ref, d.Answer, d.DecidedBy)
+		case d.State != Asked:
+			return problem("%s is not open: it is %s.", d.Ref, d.State)
+		case option < -1 || option >= len(d.Options):
+			return problem("%s has the options 0 to %d.", d.Ref, len(d.Options)-1)
+		}
+		d.Answer, d.DecidedBy, d.Place = strings.TrimSpace(said.Answer), strings.TrimSpace(said.DecidedBy), strings.TrimSpace(said.Place)
+		if d.DecidedBy == "" || d.Place == "" || d.Answer == "" && option < 0 {
+			return problem("Say what was chosen (answer, or the number of the option), by whom (who) and where (where: an address, or a few words).")
+		}
+		if len(d.Answer) > 10_000 {
+			return problem("Keep it short: up to 10,000 characters.")
+		}
+		accepts, drops := append([]string{}, said.Accepts...), []string{}
+		if d.Picked = option; option >= 0 {
+			o := d.Options[option]
+			accepts, drops = append(accepts, o.Accepts...), o.Drops
+			if d.Answer == "" || strings.EqualFold(d.Answer, o.Label) {
+				d.Answer = o.Label
+			} else {
+				d.Answer = o.Label + ". " + d.Answer
+			}
+		}
+		if d.Accepts, err = t.onlyChanges(accepts); err != nil {
+			return err
+		}
+		waits := false
+		for _, ref := range d.Accepts {
+			c, err := t.change(ref)
+			if err != nil {
+				return err
+			}
+			waits = waits || c.stage == Proposed
+		}
+		for _, ref := range drops {
+			if c, err := t.change(ref); err == nil {
+				waits = waits || c.stage != Shipped && c.stage != Dropped
+			}
+		}
+		raw, _ := json.Marshal(d.Accepts)
+		d.State, d.Decided = Heard, t.now
+		if err := t.exec("UPDATE decisions SET state = 'heard', answer = ?, decided_by = ?, place = ?, decided_at = ?, accepts = ?, picked = ? WHERE project_id = ? AND num = ?", d.Answer, d.DecidedBy, d.Place, t.now, string(raw), option, p.ID, n); err != nil {
+			return err
+		}
+		if err := t.note("recorded", d.Ref, d.Question, d.DecidedBy+": "+short(d.Answer)); err != nil {
+			return err
+		}
+		if who.Kind == Agent && (d.Kind != "" || waits && !p.AgentsAccept) {
+			return nil
+		}
+		was := d
+		d.State = Decided
+		return t.decide(&was, -1, "")
+	})
+	return d, err
 }
 
 // Tried is what a person says of a change that is out: it works, or what is wrong, which comes back as feedback.

@@ -298,7 +298,8 @@ func (s *Server) workRoutes() {
 			return err
 		}
 		if in.Withdraw {
-			return s.ok(w, nil, s.Store.Withdraw(r.Context(), v.actor(), p, r.PathValue("ref")))
+			_, err := s.Store.Withdraw(r.Context(), v.actor(), p, r.PathValue("ref"))
+			return s.ok(w, nil, err)
 		}
 		if in.Option == 0 { // a step is not done because somebody says so, where GitHub can tell
 			if over, err := s.stepOver(r.Context(), p, r.PathValue("ref")); err != nil || over {
@@ -306,6 +307,13 @@ func (s *Server) workRoutes() {
 			}
 		}
 		return s.ok(w, nil, s.Store.Decide(r.Context(), v.actor(), p, r.PathValue("ref"), in.Option, in.Text))
+	})
+	s.byHand("POST /decisions/confirm", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		var in []store.Seen // only what the person had in sight
+		if err := read(r, &in); err != nil {
+			return err
+		}
+		return s.ok(w, nil, s.Store.Confirm(r.Context(), v.actor(), p, in))
 	})
 	s.byHand("POST /decisions/{ref}/undo", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		return s.ok(w, nil, s.Store.Undo(r.Context(), v.actor(), p, r.PathValue("ref")))

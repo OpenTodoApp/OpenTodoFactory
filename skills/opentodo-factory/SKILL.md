@@ -77,7 +77,7 @@ They open the factory for a minute, between other things. Make it possible to an
 - The context says in one or two plain sentences what it is about and why it comes up now. No numbers, no names from the code, nothing to look up.
 - Two to four options that lead to different products, each with what happens then. Recommend one, and say why.
 - When a look says more than words, add a picture of each variant with `add_image`.
-- Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press.
+- Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press. When it answers a question that is open here, give its number in `ref` and the number of the answer in `option`, counted from 0, or leave that out for their own words: then nobody is asked twice.
 - Give people the link that every answer has, and not only the number.
 
 ## When only a person can do it

@@ -41,7 +41,7 @@ func TestAStepForAPerson(t *testing.T) {
 	if d, there, err := step("https://github.com/a/b/actions/runs/70"); err != nil || there {
 		t.Errorf("another run is another step: %v %v", d.Ref, err)
 	}
-	if err := s.Withdraw(ctx, claude, p, first.Ref); err != nil {
+	if _, err := s.Withdraw(ctx, claude, p, first.Ref); err != nil {
 		t.Fatal(err)
 	}
 	if again, there, err := step("https://github.com/a/b/actions/runs/7"); err != nil || there {

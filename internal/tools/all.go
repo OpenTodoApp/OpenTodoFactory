@@ -284,7 +284,8 @@ var All = []Tool{
 			Withdraw  bool         `json:"withdraw"`
 		}) (string, error) {
 			if in.Withdraw {
-				return in.Ref + " is taken back.", c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				_, err := c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				return in.Ref + " is taken back.", err
 			}
 			d, there, err := c.Store.RequestStep(ctx, c.Actor, c.project, store.Decision{Question: in.Title, Context: in.Why, Takes: in.Takes, Refs: in.Refs, Step: &store.Step{Pages: in.Pages}}, in.Otherwise)
 			if err != nil {
@@ -320,9 +321,9 @@ var All = []Tool{
 			}
 			return "# Decisions\n\n" + dossier.Decisions(all), err
 		}),
-	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it accepts proposed changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more, or a step that is not needed.", true, nil,
-		Schema{"project": project, "question": str("What was to be decided."), "answer": str("What was chosen, in the person's words where you can."), "who": str("The person's name."), "where": str("An address, or a few words: “chat of 29 December”."),
-			"refs": array(text, "The features, changes and inputs it is about."), "accepts": array(text, "Proposed changes the person said yes to."), "ref": str("Of a question asked here, only to withdraw it."), "withdraw": Schema{"type": "boolean"}},
+	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it answers a question that is open here, name it in ref, and its answer in option: then no second entry is made. When it accepts or gives up changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more, or a step that is not needed.", true, nil,
+		Schema{"project": project, "question": str("What was to be decided. Not needed with ref."), "answer": str("What was chosen, in the person's words where you can."), "who": str("The person's name."), "where": str("An address, or a few words: “chat of 29 December”."),
+			"refs": array(text, "The features, changes and inputs it is about."), "accepts": array(text, "Proposed changes the person said yes to."), "ref": str("The open question it answers, such as OT-12, or the one to withdraw."), "option": Schema{"type": "integer", "description": "With ref: the number of the answer they chose, counted from 0. Left out for an answer in their own words."}, "withdraw": Schema{"type": "boolean"}},
 		func(ctx context.Context, c *call, in struct {
 			Project  string   `json:"project"`
 			Question string   `json:"question"`
@@ -332,15 +333,44 @@ var All = []Tool{
 			Refs     []string `json:"refs"`
 			Accepts  []string `json:"accepts"`
 			Ref      string   `json:"ref"`
+			Option   *int     `json:"option"`
 			Withdraw bool     `json:"withdraw"`
 		}) (string, error) {
 			if in.Withdraw {
-				return in.Ref + " is withdrawn.", c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				again, err := c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				if again {
+					return "The answer recorded on " + in.Ref + " is taken back, and the question is open again.", err
+				}
+				return in.Ref + " is withdrawn.", err
+			}
+			if in.Ref != "" {
+				option := -1
+				if in.Option != nil {
+					option = *in.Option
+				}
+				d, err := c.Store.Settle(ctx, c.Actor, c.project, in.Ref, option, store.Decision{Answer: in.Answer, DecidedBy: in.Who, Place: in.Where, Accepts: in.Accepts})
+				out := d.Ref + " has its answer: “" + d.Answer + "”. " + c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
+				if d.State == store.Heard {
+					out += "\nIt counts once the person confirms it there, with one press, together with others that wait. Give them the link."
+				}
+				return out, err
+			}
+			if in.Option != nil {
+				return "", refuse("“option” is the number of an answer of the question in “ref”. Name that too.")
 			}
 			d, err := c.Store.Record(ctx, c.Actor, c.project, store.Decision{Question: in.Question, Answer: in.Answer, DecidedBy: in.Who, Place: in.Where, Refs: in.Refs, Accepts: in.Accepts})
 			out := d.Ref + " is recorded: " + c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
 			if d.State == store.Heard {
 				out += "\nThe changes it accepts wait for the person to confirm it there, with one press. Give them the link."
+			}
+			if err != nil {
+				return out, err
+			}
+			open, err := c.Store.Decisions(ctx, c.project, store.Asked)
+			for _, q := range open {
+				if q.Step == nil && q.About(d.Refs) {
+					out += fmt.Sprintf("\n%s asks about the same and is still open: “%s” If this is its answer, withdraw %s and record it again with “ref”: %q, so that nobody is asked twice.", q.Ref, q.Question, d.Ref, q.Ref)
+				}
 			}
 			return out, err
 		}),

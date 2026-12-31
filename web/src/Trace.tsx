@@ -29,6 +29,7 @@ const VERB: Record<string, string> = {
   'rule on': 'switched a rule on',
   'rule off': 'switched a rule off',
   withdrew: 'took the question back',
+  'not chosen': 'says that it was not chosen',
   'to check': 'wants to check the code',
   checked: 'agreed to merge it',
   tried: 'tried it: it works',

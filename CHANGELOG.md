@@ -26,6 +26,9 @@ project can turn on.
   wrong with it is behind the dots.
 - “It works”, pressed too early or by mistake, can be taken back behind the dots, also after the release: what there was to try
   waits for you again with its steps. An agent whose note still asks for a try that was answered is told by whom and when.
+- What you answer in a chat is kept on the question that was open here, and no second one appears. When several such answers
+  wait for you, they are one thing to do: you see each in your words and confirm all with one press, or leave one out. If one
+  is not what you chose, say so, and its question is open again.
 - What only you can do elsewhere, such as approving a release or adding a key, comes to Home as one entry: why it is needed,
   what happens if you leave it, and the button to the exact page. Factory sees an approval on GitHub by itself and closes the
   entry; “Done” is refused while GitHub still waits. Agents of every project are told to ask this way.

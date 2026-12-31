@@ -331,6 +331,8 @@ export interface Decision {
   state: 'open' | 'heard' | 'decided' | 'withdrawn'
   answer: string
   decidedBy: string
+  /** Of those that were answered elsewhere, the option that was chosen, -1 for their own words. */
+  picked: number
   place: string
   decided: number
   by: string

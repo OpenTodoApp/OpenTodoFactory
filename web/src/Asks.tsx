@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { useData, type Change } from './api'
 import { Bubble, Teller } from './Chat'
-import { useTurns, type Turn } from './Decide'
+import { isFor, useTurns, type Turn } from './Decide'
 import { WhenRead } from './Hand'
 import { many, t } from './i18n'
 import { useHere } from './parts'
@@ -166,11 +166,11 @@ function Need({ of, asks = [] }: { of: string; asks?: string[] }) {
       </>
     )
   // What agents asked about it comes before what it waits for itself.
-  const turn = turns.find((d) => asks.includes(d.key)) ?? turns.find((d) => d.key.replace(/\?$/, '') === of)
+  const turn = turns.find((d) => asks.some((ref) => isFor(d, ref))) ?? turns.find((d) => isFor(d, of))
   return turn ? (
     <>
       <p>{t('This:')}</p>
-      <One turn={turn} here={!asks.includes(turn.key)} />
+      <One turn={turn} here={!asks.some((ref) => isFor(turn, ref))} />
     </>
   ) : (
     <p>{t('Nothing here waits for you.')}</p>

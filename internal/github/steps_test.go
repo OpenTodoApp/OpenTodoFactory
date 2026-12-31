@@ -78,7 +78,7 @@ func TestAStepEndsAsGitHubSays(t *testing.T) {
 		if got := all[0]; got.Ref != d.Ref || got.State != v.state || got.Answer != v.how || got.DecidedBy != v.by || got.Step.Seen != (v.state != store.Asked) {
 			t.Errorf("%s: %+v %+v", name, got, got.Step)
 		}
-		_ = s.Withdraw(ctx, bot, p, d.Ref)
+		_, _ = s.Withdraw(ctx, bot, p, d.Ref)
 	}
 	// Another repository is none of this project's business.
 	asked = 0

@@ -21,6 +21,8 @@ interface Step {
   here: string
   key: string
   href: string
+  /** The entries it is about, when it is several at once. */
+  of?: string[]
 }
 interface Round {
   project: string
@@ -49,7 +51,7 @@ function write(round?: Round) {
 }
 
 export function begin(project: string, turns: Turn[]) {
-  write({ project, all: turns.map((d) => ({ here: d.key.replace(/\?$/, ''), key: d.key, href: d.href })) })
+  write({ project, all: turns.map((d) => ({ here: d.key.replace(/\?$/, ''), key: d.key, href: d.href, of: d.of })) })
   go(turns[0].href)
 }
 export const leave = () => read() && write()
@@ -75,6 +77,7 @@ export function useRound(here: string | undefined, turns: Turn[] | undefined) {
   // First those after this one, then what was left out before it.
   const next = [...round.all.slice(at + 1), ...round.all.slice(0, at)].find(waits)
   const { last } = round
+  const about = last && answer?.refs.find((ref) => ref === last.here || last.of?.includes(ref))
   return {
     all: round.all.length,
     done: round.all.filter((s) => !waits(s)).length,
@@ -86,10 +89,10 @@ export function useRound(here: string | undefined, turns: Turn[] | undefined) {
     },
     answered: last?.here === here,
     back:
-      last && answer?.refs.includes(last.here)
+      last && about
         ? () =>
             run(async () => {
-              await ask('DELETE', `${base}/answer/${last.here}`)
+              await ask('DELETE', `${base}/answer/${about}`)
               write({ ...round, last: undefined })
               refresh()
               go(last.href)
