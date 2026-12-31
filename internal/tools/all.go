@@ -284,7 +284,8 @@ var All = []Tool{
 			Withdraw  bool         `json:"withdraw"`
 		}) (string, error) {
 			if in.Withdraw {
-				return in.Ref + " is taken back.", c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				_, err := c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				return in.Ref + " is taken back.", err
 			}
 			d, there, err := c.Store.RequestStep(ctx, c.Actor, c.project, store.Decision{Question: in.Title, Context: in.Why, Takes: in.Takes, Refs: in.Refs, Step: &store.Step{Pages: in.Pages}}, in.Otherwise)
 			if err != nil {
@@ -320,9 +321,9 @@ var All = []Tool{
 			}
 			return "# Decisions\n\n" + dossier.Decisions(all), err
 		}),
-	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it accepts proposed changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more, or a step that is not needed.", true, nil,
-		Schema{"project": project, "question": str("What was to be decided."), "answer": str("What was chosen, in the person's words where you can."), "who": str("The person's name."), "where": str("An address, or a few words: “chat of 29 December”."),
-			"refs": array(text, "The features, changes and inputs it is about."), "accepts": array(text, "Proposed changes the person said yes to."), "ref": str("Of a question asked here, only to withdraw it."), "withdraw": Schema{"type": "boolean"}},
+	tool("record_decision", "Record a decision made elsewhere", "Keeps a choice a person made outside Factory, in a chat, a pull request or a call: what was asked, what they chose, who and where. When it answers a question that is open here, name it in ref, and its answer in option: then no second entry is made. When it accepts or gives up changes, the person confirms it with one press in the app. Record only what a person really said. With ref and withdraw it takes back a question that needs no answer any more, or a step that is not needed.", true, nil,
+		Schema{"project": project, "question": str("What was to be decided. Not needed with ref."), "answer": str("What was chosen, in the person's words where you can."), "who": str("The person's name."), "where": str("An address, or a few words: “chat of 29 December”."),
+			"refs": array(text, "The features, changes and inputs it is about."), "accepts": array(text, "Proposed changes the person said yes to."), "ref": str("The open question it answers, such as OT-12, or the one to withdraw."), "option": Schema{"type": "integer", "description": "With ref: the number of the answer they chose, counted from 0. Left out for an answer in their own words."}, "withdraw": Schema{"type": "boolean"}},
 		func(ctx context.Context, c *call, in struct {
 			Project  string   `json:"project"`
 			Question string   `json:"question"`
@@ -332,15 +333,44 @@ var All = []Tool{
 			Refs     []string `json:"refs"`
 			Accepts  []string `json:"accepts"`
 			Ref      string   `json:"ref"`
+			Option   *int     `json:"option"`
 			Withdraw bool     `json:"withdraw"`
 		}) (string, error) {
 			if in.Withdraw {
-				return in.Ref + " is withdrawn.", c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				again, err := c.Store.Withdraw(ctx, c.Actor, c.project, in.Ref)
+				if again {
+					return "The answer recorded on " + in.Ref + " is taken back, and the question is open again.", err
+				}
+				return in.Ref + " is withdrawn.", err
+			}
+			if in.Ref != "" {
+				option := -1
+				if in.Option != nil {
+					option = *in.Option
+				}
+				d, err := c.Store.Settle(ctx, c.Actor, c.project, in.Ref, option, store.Decision{Answer: in.Answer, DecidedBy: in.Who, Place: in.Where, Accepts: in.Accepts})
+				out := d.Ref + " has its answer: “" + d.Answer + "”. " + c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
+				if d.State == store.Heard {
+					out += "\nIt counts once the person confirms it there, with one press, together with others that wait. Give them the link."
+				}
+				return out, err
+			}
+			if in.Option != nil {
+				return "", refuse("“option” is the number of an answer of the question in “ref”. Name that too.")
 			}
 			d, err := c.Store.Record(ctx, c.Actor, c.project, store.Decision{Question: in.Question, Answer: in.Answer, DecidedBy: in.Who, Place: in.Where, Refs: in.Refs, Accepts: in.Accepts})
 			out := d.Ref + " is recorded: " + c.Address + "/" + c.project.Slug + "/decisions/" + d.Ref
 			if d.State == store.Heard {
 				out += "\nThe changes it accepts wait for the person to confirm it there, with one press. Give them the link."
+			}
+			if err != nil {
+				return out, err
+			}
+			open, err := c.Store.Decisions(ctx, c.project, store.Asked)
+			for _, q := range open {
+				if q.Step == nil && q.About(d.Refs) {
+					out += fmt.Sprintf("\n%s asks about the same and is still open: “%s” If this is its answer, withdraw %s and record it again with “ref”: %q, so that nobody is asked twice.", q.Ref, q.Question, d.Ref, q.Ref)
+				}
 			}
 			return out, err
 		}),
@@ -514,7 +544,7 @@ var All = []Tool{
 			return "", store.Problems{"Say in “state” whether the main branch is closed or open."}
 		}),
 	tool("report_work", "Report progress", "Says how a change is going: people follow it live. Tick tasks, add the pull request, report tests, and move it on. When it is built and cannot go on yet, say so with “waiting”: then it is not quiet, and nobody else is sent to it.", true, []string{"ref"},
-		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones. The answer counts them, and names what does not fit your note or your links."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away."),
+		Schema{"project": project, "ref": str("The change, such as OT-12."), "as": as, "note": str("What is done or in the way, in one or two sentences."), "ticked": array(text, "The numbers of the tasks now done, such as 1.2. They add up from report to report: send only the new ones. The answer counts them, and names what does not fit your note or your links."), "unticked": array(text, "The numbers of tasks that are not done after all. Nothing else takes a tick away. Also for a try that has to be done again, after the release too; say why in the note."),
 			"tasks": str("The whole checklist, when its words changed. A task whose number and words stay the same keeps its tick, also when you send it open. A task only a person can do has @person after its number, “Expect: …” for what they should see, and its steps on indented lines under it, in plain words without code or file names. A page they have to open has its whole address, with https://: it becomes a button."), "try": str("What a person still has to try once it is out: “reminders on an iPhone”. They are asked for it when it ships. Empty when a person tried it and it works."), "links": links, "tests": reports,
 			"stage": oneOf("review when it waits to be reviewed; release when it is merged and waits to go out; shipped when people have it (a pull request or commit has to be linked); next to give it back.", stages...),
 			"waiting": object([]string{"why", "note"}, Schema{"why": oneOf("branch: the branch it goes to is closed. pull: another pull request has to be merged first. person: they have to try or answer something, which is asked with @person, ask or request_step.", store.Holds...), "note": str("Why, in a sentence that a person understands."),
@@ -532,7 +562,7 @@ var All = []Tool{
 			if err != nil {
 				return "", err
 			}
-			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref) + dossier.Standing(now)
+			out := "Noted. " + dossier.ChangeLine(now.Change) + ". Stage: " + now.Stage + ". " + c.at(now.Ref) + dossier.Standing(now) + dossier.TriedAlready(now, in.Note)
 			if w := now.Work; w != nil && w.Hold.Waits() {
 				out += "\n\nIt stays built and waiting until " + map[string]string{store.HoldPull: "that pull request is merged, or until ", store.HoldPerson: "the person has answered, or until "}[w.Hold.Why] + "you go on with it: start_work, or report the stage."
 				if w.Hold.Why == store.HoldBranch && c.project.Closed == "" {

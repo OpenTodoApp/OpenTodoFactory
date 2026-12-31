@@ -54,7 +54,7 @@ A tool that reads several refs answers for those it finds and names the others a
 8. Built, but it cannot go on yet (the branch is closed, another pull request comes first, a person has to try it): `report_work` with `waiting`: `why`, a sentence, and `at`, where the work is; with `pull`, the address of the pull request it waits for. It is shown as built and waiting, is never quiet, counts for no limit and is offered to nobody else. When you go on, `start_work` or report the stage. `otf report OT-12 -waiting branch -note "…" -at COMMIT`.
    When you find the main branch closed, or open again, say it once for everybody with `main_branch` (`state`, and `why` when it is closed; `otf branch closed "…"`, `otf branch open`). While it is closed, `next`, `start_work` and `brief` say so: build and check, push nothing. When it opens, what waited for it is first in the line, for two hours only for the agent that built it.
 9. A task only a person can do has `@person` after its number, in plain words, with `Expect: …` and its steps on indented lines: `- [ ] 2.3 @person Lock the iPhone and tell Siri to add a task. Expect: it is in the Inbox.` No code and no file names; a page they have to open, such as an approval on GitHub, has its whole address, with https://, and becomes a button. “Expect” is something they can see, not a build that passes. Without steps or with code in it nobody is asked, and stage `review` is refused. They find it at the top of the change and answer with a button. Every other open task counts as yours. One that comes back with `@agent` was found wrong, or they could not try it: what they said is under it.
-10. What only a person can see once it is out goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback.
+10. What only a person can see once it is out goes in `try` of `report_work`. They are asked for it when it ships, and what they find comes back as feedback. A try they answered counts as done. When it has to be tried again, also after the release, say why in the note and open its task with `unticked`, or ask with `try`.
 
 ## Asked to turn ideas, feedback or issues into work
 
@@ -77,7 +77,7 @@ They open the factory for a minute, between other things. Make it possible to an
 - The context says in one or two plain sentences what it is about and why it comes up now. No numbers, no names from the code, nothing to look up.
 - Two to four options that lead to different products, each with what happens then. Recommend one, and say why.
 - When a look says more than words, add a picture of each variant with `add_image`.
-- Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press.
+- Look in `decisions` first: it may be decided already. When a person decides outside the factory, `record_decision` keeps who chose what and where; if it accepts proposed changes, they confirm it with one press. When it answers a question that is open here, give its number in `ref` and the number of the answer in `option`, counted from 0, or leave that out for their own words: then nobody is asked twice.
 - Give people the link that every answer has, and not only the number.
 
 ## When only a person can do it

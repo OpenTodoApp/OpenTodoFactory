@@ -285,6 +285,8 @@ ALTER TABLE messages ADD COLUMN calm INTEGER NOT NULL DEFAULT 0; -- an agent sai
 UPDATE messages SET calm = 1 WHERE by_kind = 'agent' AND text LIKE 'nothing needed from you%';
 `, `
 ALTER TABLE decisions ADD COLUMN step TEXT NOT NULL DEFAULT ''; -- what only a person can do, with its pages, as JSON
+`, `
+ALTER TABLE decisions ADD COLUMN picked INTEGER NOT NULL DEFAULT -1; -- the answer that a person is said to have chosen elsewhere
 `}
 
 // Open opens the database of a data folder, making both when they are not there.

@@ -2,7 +2,7 @@
 // the chat. The page that is open fills them.
 import { createContext, use, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useTurns, type Turn } from './Decide'
+import { isFor, useTurns, type Turn } from './Decide'
 import { many, t } from './i18n'
 import { Menu, TextArea, useHere, type MenuItem } from './parts'
 import { leave, useRound } from './Round'
@@ -78,16 +78,16 @@ function Words({ of: f }: { of: Field }) {
  * they come back to it later. */
 function useNext(here?: string, turns?: Turn[], over?: boolean) {
   const [waited, setWaited] = useState<string>()
-  const waits = !!here && !!turns?.some((d) => d.key.replace(/\?$/, '') === here)
+  const waits = !!here && !!turns?.some((d) => isFor(d, here))
   if (waits && waited !== here) setWaited(here)
   if (!turns || !here || !(over || (!waits && waited === here))) return undefined
-  const others = turns.filter((d) => d.key.replace(/\?$/, '') !== here)
+  const others = turns.filter((d) => !isFor(d, here))
   return { turn: others[0], left: others.length }
 }
 
 /** While it waits and others do too: the one after it, in the order they wait in, the first again after the last. */
 function after(here?: string, turns: Turn[] = []) {
-  const at = turns.findIndex((d) => d.key.replace(/\?$/, '') === here)
+  const at = turns.findIndex((d) => isFor(d, here))
   return at >= 0 && turns.length > 1 ? turns[(at + 1) % turns.length] : undefined
 }
 

@@ -28,6 +28,8 @@ interface Choice {
 /** Something that waits for a person, and what they can answer. */
 export interface Turn {
   key: string
+  /** The entries it is about, when it is several at once. */
+  of?: string[]
   /** What answering takes of the person. */
   takes: Takes
   /** What is wanted, in a list. */
@@ -56,6 +58,18 @@ export interface Turn {
 
 type Look = Pick<Turn, 'kind' | 'icon' | 'hue'>
 
+/** Whether something that waits is answered on the page of an entry. */
+export const isFor = (d: Turn, ref?: string) => d.key.replace(/\?$/, '') === ref || (!!ref && !!d.of?.includes(ref))
+
+/** What an answer given elsewhere accepts and gives up. */
+export const does = (d: Decision) =>
+  [
+    d.accepts.length && t('Accepts {refs}.', { refs: d.accepts.join(', ') }),
+    d.options[d.picked]?.drops?.length && t('Gives up {refs}.', { refs: d.options[d.picked].drops!.join(', ') }),
+  ]
+    .filter(Boolean)
+    .join(' ')
+
 /** Where a number or a slug leads. */
 export function useWhere() {
   const { project } = useHere()
@@ -81,8 +95,15 @@ export function useTurns(): Turn[] | undefined {
     d.step || d.refs.some((r) => changes.some((c) => c.ref === r && (c.stage === 'building' || c.stage === 'review')))
       ? 0
       : 1
+  // Several that were chosen elsewhere are one thing to do.
+  const heard = decisions.filter((d) => d.state === 'heard')
+  const together = heard.length > 1
   return [
-    ...decisions.toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created).map(make.decision),
+    ...(together ? [make.heard(heard)] : []),
+    ...decisions
+      .filter((d) => !together || d.state !== 'heard')
+      .toSorted((a, b) => urgent(a) - urgent(b) || a.created - b.created)
+      .map(make.decision),
     ...changes
       .filter((c) => c.stage === 'review' || c.stage === 'release')
       .filter(
@@ -126,7 +147,25 @@ export function useMake() {
   const at = (to: string) => `/${project.slug}${to}`
   const move = (ref: string, stage: string, said: string) =>
     run(() => ask('POST', base + '/move', { refs: [ref], stage }), said)
+  // What is out is answered with its open task, when it has one.
+  const tried = (c: Change, said: { works: boolean; text?: string }) =>
+    c.asks?.length
+      ? ask('POST', `${base}/changes/${c.ref}/answer`, { line: c.asks[0].line, ...said })
+      : ask('POST', `${base}/changes/${c.ref}/tried`, said)
   return {
+    heard: (all: Decision[]): Turn => ({
+      key: 'confirm',
+      of: all.map((d) => d.ref),
+      takes: 'minute',
+      kind: t('To confirm'),
+      icon: 'circle-help',
+      hue: 'orange',
+      href: at('/decisions/confirm'),
+      question: t('{n} choices you made elsewhere', { n: all.length }),
+      asks: all.map((d) => d.question),
+      context: '',
+      choices: [],
+    }),
     decision: (d: Decision): Turn => {
       const look = { icon: 'circle-help', hue: 'orange', href: at('/decisions/' + d.ref) } as const
       const put = (option: number, text = '') =>
@@ -149,13 +188,15 @@ export function useMake() {
           choices: [
             {
               label: t('Yes, that is right'),
-              effect: t('Accepts {refs}.', { refs: d.accepts.join(', ') }),
+              effect: does(d) || t('It counts, and whoever works on it goes on.'),
               best: true,
               do: () => put(-1),
             },
             {
               label: t('No, it was not chosen'),
-              effect: t('The record goes, and the changes stay proposed.'),
+              effect: d.options.length
+                ? t('The question is open again, with all its answers.')
+                : t('The record goes, and the changes stay proposed.'),
               do: () => run(() => ask('PUT', `${base}/decisions/${d.ref}`, { withdraw: true, option: -1 })),
             },
           ],
@@ -274,23 +315,26 @@ export function useMake() {
       question: c.trial || c.title,
       asks: c.asks?.map((a) => a.text),
       context: c.title + (c.summary ? '. ' + c.summary : ''),
-      choices: [
-        {
-          label: t('It works'),
-          effect: t('Nothing is left to do.'),
-          best: true,
-          do: () =>
-            run(() => ask('POST', `${base}/changes/${c.ref}/tried`, { works: true }), t('Good. It is finished.')),
-        },
-      ],
-      words: {
-        ask: t('Something is wrong'),
-        do: (text) =>
-          run(
-            () => ask('POST', `${base}/changes/${c.ref}/tried`, { works: false, text }),
-            t('It is in the feedback, for an agent to take up.'),
-          ),
-      },
+      // Of several things to try, each is answered on the page of the change.
+      choices:
+        (c.asks?.length ?? 0) > 1
+          ? []
+          : [
+              {
+                label: t('It works'),
+                effect: t('Nothing is left to do.'),
+                best: true,
+                do: () => run(() => tried(c, { works: true }), t('Good. It is finished.')),
+              },
+            ],
+      words:
+        (c.asks?.length ?? 0) > 1
+          ? undefined
+          : {
+              ask: t('Something is wrong'),
+              do: (text) =>
+                run(() => tried(c, { works: false, text }), t('It is in the feedback, for an agent to take up.')),
+            },
       more: { name: t('What it does'), href: at('/changes/' + c.ref) },
     }),
     review: (c: Change): Turn => ({

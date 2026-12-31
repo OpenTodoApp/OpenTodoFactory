@@ -124,8 +124,10 @@ type FullChange struct {
 	Decisions    []Decision     `json:"decisions"`
 	Images       []Image        `json:"images"`
 	Talk         []Note         `json:"talk"`
-	// Tried is the last a person said of a try.
+	// Tried is the last a person said of a try and did not take back.
 	Tried *TriedBy `json:"tried,omitempty"`
+	// Works are the tasks a person tried and found working.
+	Works []Worked `json:"-"`
 	// Repo is what the repository says of its tasks, when it is something else.
 	Repo *RepoTasks `json:"repo,omitempty"`
 	// Amiss is what does not fit between the last note of whoever is on it, the tasks and the links.
@@ -361,14 +363,14 @@ func (s *Store) Change(ctx context.Context, p *Project, ref string) (*FullChange
 	if c.Decisions, err = s.Decisions(ctx, p, "", append([]string{c.Ref}, c.Inputs...)...); err != nil {
 		return nil, err
 	}
-	var tried TriedBy
-	err = s.rd.QueryRowContext(ctx, `SELECT by, at, verb = 'tried' FROM events WHERE project_id = ? AND ref = ? AND by_kind = 'human' AND verb IN ('tried','found wrong')
-	  ORDER BY id DESC LIMIT 1`, p.ID, c.Ref).Scan(&tried.By, &tried.At, &tried.Works)
-	if err == nil {
-		c.Tried = &tried
-	} else if !noRows(err) {
+	said, err := triesOf(ctx, s.rd, p.ID, c.Ref)
+	if err != nil {
 		return nil, err
 	}
+	if len(said) > 0 {
+		c.Tried = &said[len(said)-1].TriedBy
+	}
+	c.Works = worked(c.TaskList, said)
 	if c.Stage != Shipped && c.Stage != Dropped {
 		theirs, err := text(s.rd.QueryRowContext(ctx, "SELECT repo_tasks FROM changes WHERE id = ?", c.ID))
 		if err != nil {

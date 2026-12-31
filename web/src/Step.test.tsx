@@ -19,6 +19,7 @@ const step: Decision = {
   accepts: [],
   state: 'open',
   answer: '',
+  picked: -1,
   decidedBy: '',
   place: '',
   decided: 0,

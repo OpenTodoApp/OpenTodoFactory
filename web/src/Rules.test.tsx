@@ -19,6 +19,7 @@ const decided: Decision = {
   accepts: [],
   state: 'decided',
   answer: 'Post and close',
+  picked: -1,
   decidedBy: 'Ada',
   place: '',
   decided: 2,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ask, useData, type Decision } from '../api'
 import { Bar, Stands } from '../Bar'
+import { Confirm } from '../Confirm'
 import { Decided } from '../Decide'
 import { many, t } from '../i18n'
 import { Dialog, Empty, Page, ProductTabs, run, TextArea, useHere, Waiting } from '../parts'
@@ -22,6 +23,7 @@ export default function DecisionsPage({ open }: { open?: string }) {
         <Waiting error={error} />
       </Page>
     )
+  if (open === 'confirm') return <Confirm all={data.filter((d) => d.state === 'heard')} />
   if (open) {
     const d = data.find((x) => x.ref === open)
     return (
