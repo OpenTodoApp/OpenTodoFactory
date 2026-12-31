@@ -476,6 +476,14 @@ export function ChangeBar({
             icon: 'message-square',
             do: () => setSaying('wrong'),
           },
+        edit &&
+          !!c.tried?.works &&
+          c.stage !== 'dropped' && {
+            name: t('Take back “It works”'),
+            hint: t('What there was to try waits for you again'),
+            icon: 'rotate-cw',
+            do: () => void run(() => ask('DELETE', `${base}/changes/${c.ref}/tried`), t('Taken back.')),
+          },
         ...menu,
       ]}
     >

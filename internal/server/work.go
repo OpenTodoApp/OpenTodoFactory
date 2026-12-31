@@ -341,6 +341,9 @@ func (s *Server) workRoutes() {
 		ref, err := s.Store.Tried(r.Context(), v.actor(), p, r.PathValue("ref"), in.Works, in.Text)
 		return s.ok(w, map[string]string{"ref": ref}, err)
 	})
+	s.byHand("DELETE /changes/{ref}/tried", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
+		return s.ok(w, nil, s.Store.Untry(r.Context(), v.actor(), p, r.PathValue("ref")))
+	})
 	s.byHand("POST /changes/{ref}/answer", func(w http.ResponseWriter, r *http.Request, v *visitor, p *store.Project) error {
 		var in store.Answer
 		if err := read(r, &in); err != nil {

@@ -1008,3 +1008,26 @@ func TestAStepIsDoneWhenGitHubSaysSo(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestAReportSaysWhoAnsweredTheTryItAsksFor(t *testing.T) {
+	s := started(t)
+	token := s.setUp()
+	const req = "It SHALL work.\n\n#### Scenario: It does\n- **WHEN** used\n- **THEN** it works"
+	const task = "- [ ] 3.1 @person Try it on a watch. Expect: it rings."
+	if out, ok := s.tool(token, "propose", map[string]any{"features": []any{map[string]any{"slug": "watch", "title": "Watch", "purpose": "Be told."}},
+		"changes": []any{map[string]any{"slug": "rings", "title": "It rings", "summary": "The watch rings.", "tasks": task + "\n  1. Wait.",
+			"requirements": []any{map[string]any{"feature": "watch", "op": "add", "name": "Ring", "text": req}}}}}); !ok {
+		t.Fatal(out)
+	}
+	s.must("", "POST", "/api/v1/projects/demo/move", map[string]any{"refs": []string{"DM-1"}, "stage": "review"}, nil)
+	s.must("", "POST", "/api/v1/projects/demo/changes/DM-1/answer", map[string]any{"line": task, "works": true}, nil)
+	const note = "Merged. Needed from you: the try on a real watch, 3.1."
+	out, ok := s.tool(token, "report_work", map[string]any{"ref": "DM-1", "note": note, "stage": "shipped", "links": []any{map[string]any{"url": "https://github.com/a/b/pull/7", "state": "merged"}}})
+	if !ok || !strings.Contains(out, "asks for 3.1, which ") || !strings.Contains(out, "“unticked”: [\"3.1\"]") {
+		t.Fatal(out)
+	}
+	s.must("", "DELETE", "/api/v1/projects/demo/changes/DM-1/tried", nil, nil)
+	if out, _ := s.tool(token, "report_work", map[string]any{"ref": "DM-1", "note": note}); strings.Contains(out, "still asks for") || !strings.Contains(out, "Open, for a person: 3.1") {
+		t.Fatal(out)
+	}
+}

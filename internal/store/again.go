@@ -164,6 +164,7 @@ func (s *Store) TakeBack(ctx context.Context, who Actor, p *Project, ref string)
 			return problem("There is no answer to take back here any more.")
 		}
 		var a answered
+		tried := int64(0) // the change whose try was answered
 		from := json.NewDecoder(bytes.NewReader([]byte(what)))
 		from.UseNumber()
 		if err := from.Decode(&a); err != nil {
@@ -179,6 +180,9 @@ func (s *Store) TakeBack(ctx context.Context, who Actor, p *Project, ref string)
 				return fmt.Errorf("an answer names the table %q", d.Table)
 			}
 			names := slices.Sorted(maps.Keys(d.Is))
+			if d.Table == "changes" && (slices.Contains(names, "tasks") || slices.Contains(names, "trial")) {
+				tried = d.ID
+			}
 			is, was := []any{d.ID}, []any{}
 			for _, name := range names {
 				is, was = append(is, number(d.Is[name])), append(was, number(d.Was[name]))
@@ -211,6 +215,13 @@ func (s *Store) TakeBack(ctx context.Context, who Actor, p *Project, ref string)
 			if err := t.exec("UPDATE inputs SET state = 'dismissed', outcome = 'Taken back.', closed_at = ? WHERE id = ?", t.now, id); err != nil {
 				return err
 			}
+		}
+		if tried > 0 {
+			num, title := int64(0), ""
+			if err := t.QueryRowContext(ctx, "SELECT num, title FROM changes WHERE id = ?", tried).Scan(&num, &title); err != nil {
+				return err
+			}
+			return t.note(untried, p.ref(num), title, "")
 		}
 		return t.note("took back", strings.ToUpper(ref), "", "")
 	})

@@ -255,3 +255,13 @@ test('A step on another site: the bar has the button that opens it, and only for
   fireEvent.click(screen.getByText('Thing 2'))
   expect(acts(bar)).toEqual(['Something is wrong', 'It works'])
 })
+
+test('“It works” is taken back behind the dots, also after the release', async () => {
+  const tried = { by: 'Ada', at: now(), works: true }
+  const bar = await show({ stage: 'shipped', shipped: 1, tried })
+  fireEvent.click([...bar.querySelectorAll('[role=menuitem]')].find((b) => b.textContent!.startsWith('Take back'))!)
+  await waitFor(() => expect(calls.join()).toContain('DELETE /api/v1/projects/factory/changes/FAC-3/tried'))
+  cleanup()
+  const wrong = await show({ stage: 'shipped', shipped: 1, tried: { ...tried, works: false } })
+  expect(behind(wrong).some((b) => b.startsWith('Take back'))).toBe(false)
+})

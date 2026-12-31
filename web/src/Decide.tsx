@@ -126,6 +126,11 @@ export function useMake() {
   const at = (to: string) => `/${project.slug}${to}`
   const move = (ref: string, stage: string, said: string) =>
     run(() => ask('POST', base + '/move', { refs: [ref], stage }), said)
+  // What is out is answered with its open task, when it has one.
+  const tried = (c: Change, said: { works: boolean; text?: string }) =>
+    c.asks?.length
+      ? ask('POST', `${base}/changes/${c.ref}/answer`, { line: c.asks[0].line, ...said })
+      : ask('POST', `${base}/changes/${c.ref}/tried`, said)
   return {
     decision: (d: Decision): Turn => {
       const look = { icon: 'circle-help', hue: 'orange', href: at('/decisions/' + d.ref) } as const
@@ -274,23 +279,26 @@ export function useMake() {
       question: c.trial || c.title,
       asks: c.asks?.map((a) => a.text),
       context: c.title + (c.summary ? '. ' + c.summary : ''),
-      choices: [
-        {
-          label: t('It works'),
-          effect: t('Nothing is left to do.'),
-          best: true,
-          do: () =>
-            run(() => ask('POST', `${base}/changes/${c.ref}/tried`, { works: true }), t('Good. It is finished.')),
-        },
-      ],
-      words: {
-        ask: t('Something is wrong'),
-        do: (text) =>
-          run(
-            () => ask('POST', `${base}/changes/${c.ref}/tried`, { works: false, text }),
-            t('It is in the feedback, for an agent to take up.'),
-          ),
-      },
+      // Of several things to try, each is answered on the page of the change.
+      choices:
+        (c.asks?.length ?? 0) > 1
+          ? []
+          : [
+              {
+                label: t('It works'),
+                effect: t('Nothing is left to do.'),
+                best: true,
+                do: () => run(() => tried(c, { works: true }), t('Good. It is finished.')),
+              },
+            ],
+      words:
+        (c.asks?.length ?? 0) > 1
+          ? undefined
+          : {
+              ask: t('Something is wrong'),
+              do: (text) =>
+                run(() => tried(c, { works: false, text }), t('It is in the feedback, for an agent to take up.')),
+            },
       more: { name: t('What it does'), href: at('/changes/' + c.ref) },
     }),
     review: (c: Change): Turn => ({

@@ -379,7 +379,12 @@ func WholeAddress(at string) string {
 
 // Asks are the open tasks of a checklist that a person has to do, and those that seem to be a person's but are no clear
 // request, which say what they lack.
-func Asks(md string) []Ask {
+func Asks(md string) []Ask { return asks(md, false) }
+
+// Answered are the tasks of a checklist that were a person's and are done.
+func Answered(md string) []Ask { return asks(md, true) }
+
+func asks(md string, ticked bool) []Ask {
 	var all []Ask
 	var marked []bool
 	mine := false // the lines that follow belong to the last ask
@@ -402,7 +407,7 @@ func Asks(md string) []Ask {
 		mine = false
 		head := taskOwner.FindStringSubmatch(m[2])
 		owner := strings.ToLower(head[2])
-		if m[1] != " " || owner == "agent" || owner == "" && !byPerson.MatchString(m[2]) {
+		if (m[1] != " ") != ticked || owner == "agent" || owner == "" && !byPerson.MatchString(m[2]) {
 			continue
 		}
 		a := Ask{Number: strings.Trim(head[1], ". "), Text: m[2][len(head[0]):], Steps: []string{}, Line: line}
@@ -535,4 +540,13 @@ func Hand(line, to string) string {
 	}
 	head := taskOwner.FindStringSubmatch(line[m[4]:])
 	return line[:m[4]] + head[1] + "@" + to + " " + line[m[4]+len(head[0]):]
+}
+
+// Reopen takes the tick off the line of a task.
+func Reopen(line string) string {
+	m := taskLine.FindStringSubmatchIndex(line)
+	if m == nil {
+		return line
+	}
+	return line[:m[2]] + " " + line[m[3]:]
 }

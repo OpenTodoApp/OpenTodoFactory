@@ -910,6 +910,18 @@ func Doc(d store.Doc) string {
 	return b.String()
 }
 
+// TriedAlready says who answered a try that a note still asks for, and how to ask for it again.
+func TriedAlready(c *store.FullChange, note string) (out string) {
+	for _, w := range c.StillAsked(note) {
+		name, again := cmp.Or(w.Number, "“"+w.Text+"”"), w.Number
+		if again == "" {
+			again = w.Text
+		}
+		out += fmt.Sprintf("\n\nYour note still asks for %s, which %s answered with “It works” on %s. When it has to be tried again, say why in the note and open it with “unticked”: [%q].", name, w.By, stamp(w.At), again)
+	}
+	return out
+}
+
 // Standing is how many tasks of a change are done, which are open and whose, and what does not fit in what was reported.
 func Standing(c *store.FullChange) string {
 	if c.Tasks == 0 {
